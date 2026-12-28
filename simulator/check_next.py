@@ -133,8 +133,16 @@ with sync_playwright() as pw:
         restart()
         p.locator('[data-go="5"]').click()
         screen('Smart')
-        if not mask&1:tap(155,205)
-        if not mask&2:tap(325,205)
+        if mask==3:
+            assert not any(r[0] in ('사용','해제') for r in get_draw_calls('fillText'))
+            tap(155,205);tap(325,205);screen('Smart')
+            assert 'sim:goals' not in run('Array.from(store.keys())')
+            shot('smart')
+        for x,bit in [(155,1),(325,2)]:
+            if mask&bit:continue
+            tap(x,182);screen('Number');wait(f'm.c.number(98,0)==={bit}')
+            tap(290,125);wait(f'!(store.get("sim:goals")[0]&{bit})')
+            tap(240,400);screen('Smart')
         if mask==1:shot('time')
         tap(240,395);screen('Shot');wait(f's[2]===1 && m.c.smartMask()==={mask}')
         run('m.c.advance(12000);s=m.state();paint()')

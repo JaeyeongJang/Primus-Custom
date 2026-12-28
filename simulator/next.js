@@ -304,9 +304,10 @@ const face=(()=>{
    if(y>=241&&y<=289)return !(n(90)&2)&&x>=208&&x<=415?action('scheduleHeat'):{ignore:true}
   }
   if(mode==='Smart'){
-   if(y>=181&&y<=230&&Math.abs(x-240)<166)return action('goalToggle')
+   const cx=x<240?155:325
+   if(Math.abs(x-cx)<=77&&Math.abs(y-143)<=50)return at(cx,130)
+   if(y<300)return {ignore:true}
    if(near(240,395,42))return action('smartRun')
-
   }
   if(mode==='Brewing'||mode==='BrewStep'){
    const edit=mode==='BrewStep'
@@ -732,7 +733,7 @@ const face=(()=>{
   if(p.action==='sensor'){if(!p.moved)m.c.layoutSensor(p.i);return}
   if(p.action==='goalToggle'){
    if(!p.moved){
-    goals^=p.bit||(p.x<240?1:2)
+    goals^=p.bit
     store.set('sim:goals',Uint8Array.of(goals))
    }
    return
@@ -937,22 +938,19 @@ const face=(()=>{
   text('스마트 추출',240,53,25)
   ;['목표 시간','목표 무게'].forEach((label,i)=>{
    const x=155+170*i,c=i?gold:accent,on=goals&(1<<i)
-   box(x,128,154,85,21,card)
-   text(label,x,106,16,on?c:sub)
-   if(on)value(x,144,i?f(n(56)):n(55),i?'g':'s',c,35)
-   else text('설정 안 함',x,143,19,sub)
-   box(x,205,154,40,20,on?c+'1c':card,on?c+'59':edge)
-   text(on?'사용':'해제',x-26,205,16,on?c:sub)
-   toggle(x+31,205,on,c)
+   box(x,143,154,100,21,card)
+   text(label,x,118,17,on?c:sub)
+   if(on)value(x,162,i?f(n(56)):n(55),i?'g':'s',c,37)
+   else text('설정 안 함',x,162,19,sub)
   })
   if(goals===3){
-   text(w(34),240,249,16,sub)
-   line(90,291,390,291,edge)
-   ctx.setLineDash([5,6]);line(90,291,390,266,accent,2);ctx.setLineDash([])
-   dot(390,266,4,gold)
+   text(w(34),240,225,16,sub)
+   line(90,279,390,279,edge)
+   ctx.setLineDash([5,6]);line(90,279,390,247,accent,2);ctx.setLineDash([])
+   dot(390,247,4,gold)
   }else{
-   text(['직접 정지','시간 도달 시 정지','무게에 맞춰 예측 정지'][goals],240,255,19,ink)
-   text('가상 유량 1.5 mL/s  ·  최대 120초',240,285,15,sub)
+   text(['직접 정지','시간 도달 시 정지','무게에 맞춰 예측 정지'][goals],240,232,19,ink)
+   text('가상 유량 1.5 mL/s  ·  최대 120초',240,268,15,sub)
   }
   scaleBadge(240,322);keys('play',false,true,n(57)&&weight()!=null)
  }
@@ -1135,7 +1133,7 @@ const face=(()=>{
    if(n(111))return '작동을 멈추고 나가려면 왼쪽 뒤로가기 버튼을 길게 누르세요.'
    if(w(63))return n(106)===2?'오른쪽 버튼을 누르면 배수를 종료해요.':'오른쪽 버튼으로 헹굼 단계로 이동해요.'
   }
-  if(mode==='Smart')return '목표별 사용 버튼을 눌러 설정을 해제하거나 다시 켤 수 있어요.'
+  if(mode==='Smart')return '목표 시간이나 목표 무게를 누르면 값과 사용 여부를 바꿀 수 있어요.'
   if(mode==='Mirror'||mode==='App')return '가상 웹 연결 화면이에요. 실제 기기 연결이나 인증서 발급은 진행되지 않아요.'
   if(mode==='Editor')return '그래프에서 단계를 고른 다음 값을 누르거나 위아래로 미세요. 오른쪽 물방울은 프리인퓨전 설정이에요.'
   if(n(99))return '화면이 꺼졌어요. LCD를 빠르게 두 번 눌러 깨우세요.'
