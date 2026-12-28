@@ -15,7 +15,7 @@ static void arc_scale(int start,int end,int count,int major,float part,unsigned 
     if(tip!=start)sweep(240,240,224,start<end?start:tip,start<end?tip:start,3,c);
     for(int i=0;i<=count;i++){
         float a=90+start+(end-start)*(float)i/count;
-        dl_ray(a,i%major?229:226,231,i<=part*count&&part>0?c:SAND,1);
+        dl_ray(a,i%major?229:226,231,i<=part*count&&part>0?c:i%major?PL_DIM:nk_th()==TH_CREAM?0x9d8269:0x8e7460,1);
     }
     if(part>0)dot(dl_px(224,90+tip),dl_py(224,90+tip),3,c);
 }
@@ -38,11 +38,13 @@ static void pl_scale(int y){
     float w=0;
     bool off=g_prefs.scale_off,ok=!off&&mk_scale_weight(&w)&&isfinite(w);
     unsigned c=off?SAND:ok?GOLD:CORAL;
-    tile(240,y,112,34,17,PL_CARD,PL_EDGE);
-    stroke(195,y-6,213,y-6,2,c);
-    dl_frame(197,y-2,15,9,3,c,1);dot(204,y+2,2,c);
-    if(off)stroke(194,y-9,214,y+9,2,CORAL);
-    neo(252,y,15,ok?INK:c,off?"꺼짐":ok?fmt("%.1f g",(double)w):"미연결");
+    int width=y==278?100:116,x=240-width/2+21;
+    if(off)tile(240,y,width,35,18,PL_CARD,PL_EDGE);
+    else dl_box(240-width/2,y-17,width,35,18,PL_CARD);
+    symbol(&ci_scale,x,y,c);
+    if(off){stroke(x-9,y-9,x+9,y+9,5,NIGHT);stroke(x-9,y-9,x+9,y+9,2,CORAL);}
+    else if(!ok){dot(x+8,y-7,6,CORAL);neo(x+8,y-7,14,NIGHT,"!");}
+    fit_label(253,y,width==100?15:17,width-42,ok?INK:c,off?"꺼짐":ok?fmt("%.1f g",(double)w):"미연결");
 }
 static void pl_guide(void){
     static const int x[]={0,99,381,240,240},y[]={0,222,222,365,91};
@@ -51,7 +53,8 @@ static void pl_guide(void){
         bool on=i==pl_direction;
         stroke(240,222,x[i],y[i],2,on?GOLD:PL_DIM);
         tile(x[i],y[i],146,54,27,on?GOLD:PL_CARD,on?GOLD:PL_EDGE);
-        neo(x[i],y[i],18,on?NIGHT:INK,names[i]);
+        symbol(i==1?&ci_drop:i==2?&ci_pressure:i==3?&ci_cup:&ci_time,x[i]-50,y[i],on?NIGHT:GOLD);
+        fit_label(x[i]+12,y[i],17,104,on?NIGHT:INK,names[i]);
     }
     keycap(240,222,29,4,true);
     neo(240,417,15,SAND,pl_direction==5?"원하는 방향으로 미세요":"손을 떼면 선택돼요");
@@ -69,56 +72,124 @@ static void milk_home(void){
     if(md_vis(245,0,479,234))pl_steam_gauge(s,steam,hp.cell==2);
     if(md_vis(0,236,244,479))arc_scale(90,180,pl_limit_divisions(),h_flow()?10:1,h_max()/h_range(),PL_MINT);
     if(md_vis(245,245,479,479))arc_scale(86,4,100,10,(pl_weight_paused&&!target&&hp.cell!=1?g_prefs.tw_last:target)/100,weight?PL_GOLD:SAND);
-    neo(240,65,15,hv.can?GOLD:CORAL,hv.l1);
-    tile(240,111,276,42,21,PL_CARD,PL_EDGE);
-    pl_title(hv.pf?228:240,111,hv.pf?222:255,hv.l2,hv.pf?INK:PL_GOLD);
-    if(hv.pf){stroke(344,109,349,114,2,GOLD);stroke(349,114,354,109,2,GOLD);}
-    stroke(62,221,187,221,1,PL_EDGE);stroke(293,221,418,221,1,PL_EDGE);
-    thermo(81,164);neo(127,164,15,boiler?GOLD:SAND,"목표 온도");
-    for(int j=0;j<3;j++){int x=326+5*j;stroke(x,158,x+2,164,1,hot?CORAL:SAND);stroke(x+2,164,x,170,1,hot?CORAL:SAND);}
-    neo(366,164,15,hot?CORAL:SAND,"스팀");
-    if(boiler){neo(109,195,29,INK,fmt("%.0f",(double)temp));neo(145,199,15,GOLD,"°C");}
-    else neo(121,195,22,SAND,"꺼짐");
-    if(hot){neo(348,195,29,INK,fmt("%d",steam));neo(373,199,15,CORAL,"단");}
-    else neo(357,195,22,SAND,"꺼짐");
-    keycap(240,209,29,4,true);
-    neo(119,246,15,PL_MINT,h_flow()?"패들 유량":"패들 압력");
-    neo(102,276,29,INK,fmt(h_flow()?"%.1f":"%.0f",(double)h_max()));
-    neo(150,281,15,PL_MINT,h_flow()?"mL/s":"bar");
-    neo(359,246,15,weight?PL_GOLD:SAND,"목표 무게");
-    if(weight){int w=neo(350,276,29,INK,fmt("%g",(double)target));neo(362+w/2,281,15,PL_GOLD,"g");}
-    else neo(359,276,22,SAND,"꺼짐");
-    pl_scale(277);
-    int n=pl_sensor_count(),j=0;
-    dl_box(90,305,300,36,18,PL_CARD);
+    int sw=neo_width(15,hv.l1);
+    dot(234-(sw<0||sw>194?194:sw)/2,65,3,hv.can?GOLD:CORAL);
+    fit_label(247,65,15,194,hv.can?GOLD:CORAL,hv.l1);
+    tile(240,111,276,44,22,PL_CARD,PL_EDGE);
+    fit_label(hv.pf?230:240,111,hv.pf?22:18,hv.pf?192:222,hv.pf?INK:PL_GOLD,hv.l2);
+    if(hv.pf)symbol(&ci_more,348,111,GOLD);
+    stroke(55,222,193,222,1,PL_EDGE);stroke(287,222,425,222,1,PL_EDGE);
+    const char *labels[]={"목표 온도","스팀",h_flow()?"패들 유량":"패들 압력","목표 무게"};
+    const dl_mask_t *icons[]={&ci_heat,&ci_steam,h_flow()?&ci_flow:&ci_pressure,&ci_weight};
+    const unsigned colors[]={boiler?GOLD:SAND,hot?CORAL:SAND,PL_MINT,weight?PL_GOLD:SAND};
+    for(int i=0;i<4;i++){
+        int x=i%2?364:116,y=i<2?162:249;
+        symbol(icons[i],x-neo_width(16,labels[i])/2-4,y,colors[i]);
+        neo(x+12,y,16,colors[i],labels[i]);
+        if((i==0&&!boiler)||(i==1&&!hot)||(i==3&&!weight))neo(x,y+32,24,SAND,"꺼짐");
+    }
+    if(boiler)measure(116,194,34,132,fmt("%.0f",(double)temp),"°C",INK,GOLD);
+    if(hot)measure(364,194,34,132,fmt("%d",steam),"단",INK,CORAL);
+    measure(116,281,34,132,fmt(h_flow()?"%.1f":"%.0f",(double)h_max()),h_flow()?"mL/s":"bar",INK,PL_MINT);
+    if(weight)measure(364,281,34,132,fmt("%g",(double)target),"g",INK,PL_GOLD);
+    keycap(240,209,30,4,true);pl_scale(278);
+    int n=pl_sensor_count(),j=0,step=n==3?101:109;
+    dl_box(240-(n*step+9)/2,308,n*step+9,37,18,PL_CARD);
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
-        int x=240+(2*j++-n+1)*50;
-        neo(x-21,323,15,SAND,i==1?"그룹":pl_sensor_names[i]);
-        neo(x+24,323,15,i==0?GOLD:i==1?PL_MINT:CORAL,fmt("%s°",pl_reading(s,i)));
+        int x=240+(2*j-n+1)*step/2;
+        if(j++)stroke(x-step/2,319,x-step/2,333,1,PL_EDGE);
+        neo(x-21,326,14,SAND,i==1?"그룹":pl_sensor_names[i]);
+        neo(x+23,326,117,i==0?GOLD:i==1?PL_MINT:CORAL,fmt("%s°",pl_reading(s,i)));
     }
     keys(true,hv.can,false);
 }
+static void page_marks(int index,int count){
+    if(count>10){neo(240,333,15,SAND,fmt("%d / %d",index+1,count));return;}
+    for(int i=0;i<count;i++){
+        int x=240+(2*i-count+1)*17/2,w=i==index?13:6;
+        dl_box(x-w/2,329,w,6,3,i==index?GOLD:PL_DIM);
+    }
+}
+static void card_shell(int x,bool side){
+    unsigned fill=nk_th()==TH_CREAM?0xfffdf8:PL_CARD;
+    if(side)tile(x,225,230,172,25,tint(NIGHT,fill,140),tint(NIGHT,PL_EDGE,140));
+    else tile(x,216,254,192,28,fill,tint(fill,GOLD,134));
+}
+/* Chart helpers consume centiseconds and hundredths of a bar. Restore the
+   shared plot viewport before any other screen uses it. */
+static void card_line(int x,bool side,const uint16_t *t,const uint16_t *v,int n,unsigned color){
+    if(!t||!v||n<2||!t[n-1])return;
+    int x0=SC_X0,x1=SC_X1,y0=SC_Y0,y1=SC_Y1;
+    int half=side?92:102;
+    SC_X0=x-half;SC_X1=x+half;SC_Y0=side?204:192;SC_Y1=side?262:257;
+    int peak=100;
+    for(int i=0;i<n;i++)if(v[i]>peak)peak=v[i];
+    if(side)color=tint(PL_CARD,color,126);
+    stroke(SC_X0,SC_Y1,SC_X1,SC_Y1,1,PL_EDGE);
+    float span=(t[n-1]+.1f)*.01f,high=(peak+.1f)*.01f;
+    bool raw=md_raw;md_raw=true;
+    sc_fill(t,v,n,span,high,color,side?40:82,8);
+    sc_series(t,v,n,span,high,color,3);
+    md_raw=raw;SC_X0=x0;SC_X1=x1;SC_Y0=y0;SC_Y1=y1;
+}
 static void milk_profile(void){
-    dial_base();sweep(240,240,229,0,360,1,PL_EDGE);
+    dial_base();
     tile(240,87,286,46,23,PL_CARD,PL_EDGE);
     const char *labels[]={"즐겨찾기","프로필","히스토리"};
     for(int i=0;i<3;i++){
         int x=147+i*93;
         if(p_tab==i)dl_box(x-47,67,94,40,20,GOLD);
-        neo(x,87,18,p_tab==i?NIGHT:SAND,labels[i]);
+        neo(x,87,p_tab==i?117:17,p_tab==i?NIGHT:SAND,labels[i]);
     }
-    if(pv.empty)neo(240,218,18,INK,p_tab==TAB_HIST?"아직 추출 기록이 없어요":"저장된 프로필이 없어요");
-    else{
-        for(int d=-1;d<=1;d+=2)if(d<0?pv.prev:pv.next||pv.plus){
-            tile(240+276*d,225,230,172,24,PL_CARD,PL_EDGE);
-            int x=240+189*d;stroke(x-6*d,215,x+2*d,223,2,GOLD);stroke(x-6*d,231,x+2*d,223,2,GOLD);
+    bool hist=p_tab==TAB_HIST;
+    int idx[PROFILE_COUNT],count=hist?mk_hist_count():prof_shown(idx),pos=hist?p_hk:p_k;
+    if(pv.empty||!count||pos<0||pos>=count){
+        neo(240,209,20,INK,hist?"아직 추출 기록이 없어요":"저장된 프로필이 없어요");
+        neo(240,248,17,SAND,hist?"추출이 끝나면 여기에 저장돼요":"프로필 탭에서 추가하세요");
+    }else{
+        for(int j=-1;j<=1;j++){
+            if(j&&count<2)continue;
+            int x=240+276*j,i=(pos+j+count)%count;
+            card_shell(x,j!=0);
+            if(hist){
+                const mk_shot_t *h=mk_hist_get(i);
+                if(!h)continue;
+                card_line(x,j!=0,h->t,h->p,h->n,PL_MINT);
+                if(!j){
+                    neo(x,174,14,SAND,"추출 기록  ·  압력");
+                    neo(x,286,15,INK,fmt("%.1f초  ·  %.1f g",(double)h->dur_s,(double)h->final_g));
+                }
+            }else{
+                const profile_t *pr=&g_profiles[idx[i]];
+                if(chb_mem){
+                    uint16_t *tt=chb(1),*vv=chb(2);
+                    int n=MK_HIST_PTS<144?MK_HIST_PTS:144;
+                    float duration=profile_duration(pr);
+                    bool flow=false;
+                    for(int k=0;k<n;k++){
+                        uint8_t kind=0;float v=0;
+                        profile_setpoint(pr,duration*k/n,&kind,&v);
+                        if(kind==SEG_FLOW)flow=true;
+                        tt[k]=k;vv[k]=u100(v);
+                    }
+                    card_line(x,j!=0,tt,vv,n,flow?GOLD:PL_MINT);
+                }
+                if(!j){
+                    char meta[96],summary[128];snprintf(meta,sizeof meta,"%s",pv.sub);
+                    char *sep=strstr(meta," · ");if(sep)*sep=0;
+                    neo(x,174,14,SAND,meta);
+                    snprintf(summary,sizeof summary,"%s",pv.val);
+                    char *m=strstr(summary,"최대 ");if(m)memmove(m,m+strlen("최대 "),strlen(m+strlen("최대 "))+1);
+                    m=strstr(summary,"목표 꺼짐");if(m)strcpy(m,"무게 해제");
+                    fit_label(x,286,15,225,INK,summary);
+                }
+            }
+            if(!j){
+                fit_label(x-6,148,20,196,INK,!hist&&pv.fav?fmt("★ %s",pv.name):pv.name);
+                for(int k=-1;k<=1;k++)dot(x+105,148+k*6,2,GOLD);
+            }
         }
-        tile(240,216,254,192,28,PL_CARD,GOLD);
-        pl_title(233,148,192,pv.name,INK);
-        for(int j=-1;j<=1;j++)dot(345,148+j*6,2,GOLD);
-        dl_tc(240,174,D_SUB,pv.sub,224);
-        const lv_area_t a={139,192,341,256};p_plot_paint(&a);
-        neo(240,285,15,INK,pv.val);
+        page_marks(pos,count);
     }
     keys(false,!pv.empty,false);
 }

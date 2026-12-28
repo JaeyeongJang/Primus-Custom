@@ -2,27 +2,33 @@ static int pl_slider_x(float v){
     float span=N.max-N.min;
     return PL_SLIDER_X+(span>0?lroundf(PL_SLIDER_W*fmaxf(0,fminf(1,(v-N.min)/span))):0);
 }
+static unsigned control_color(void){
+    return N.set==set_steam?CORAL:pl_limit_key()?PL_MINT:N.set==set_tw?PL_GOLD:GOLD;
+}
 static void pl_mark(float v){
     int x=pl_slider_x(v);
     const char *label=N.set==bs_t_set?pl_clock_text(v):v==N.max&&n_top_txt?n_top_txt:
         v==N.min&&N.zero_txt?"끔":fmt("%g",(double)v);
     dot(x,266,2,v<N.v?NIGHT:SAND);
-    neo(x,297,15,SAND,label);
+    neo(x,297,15,fabsf(v-N.v)<.001f?control_color():SAND,label);
 }
 static void pl_slider_paint(void){
-    int x=pl_slider_x(N.v);
+    bool muted=(N.set==set_steam&&!g_prefs.steam_on)||(N.set==set_brew_temp&&!g_prefs.heat_on)||pl_special_value();
+    float shown=pl_special_value()&&pl_weight_paused?g_prefs.tw_last:N.v;
+    int x=pl_slider_x(shown);
+    unsigned c=muted?SAND:control_color();
     bool word=(N.zero_txt&&N.v<=N.min)||(n_top_txt&&N.v>=N.max)||pl_special_value();
     const char *value=N.set==bs_t_set?pl_clock_text(N.v):pl_special_value()?"꺼짐":num_txt(N.v);
     const char *unit=word||N.set==bs_t_set||!N.unit?"":N.unit;
-    int u=*unit?dl_w(&nkt20,unit):0;
-    int width=neo(240-u/2,202,word||strlen(value)>=5?29:48,INK,value);
-    if(u)neo(244+width/2,209,18,GOLD,unit);
+    if(pl_special_value())measure(240,202,49,184,fmt("%g",(double)shown),"g",SAND,SAND);
+    else if(word)fit_label(240,202,32,178,c,value);
+    else measure(240,202,49,184,value,unit,muted?SAND:INK,c);
     for(int d=-1;d<=1;d+=2){
         int a=240+135*d;
         pl_disc(a,202,29,PL_CARD,PL_EDGE,1);
-        stroke(a-8,202,a+8,202,2,INK);if(d>0)stroke(a,194,a,210,2,INK);
+        symbol(d>0?&ci_plus:&ci_minus,a,202,INK);
     }
-    stroke(72,266,408,266,8,PL_DIM);stroke(72,266,x,266,8,GOLD);
+    stroke(72,266,408,266,8,PL_DIM);stroke(72,266,x,266,8,c);
     float span=N.max-N.min;
     pl_mark(N.min);
     if(span>0){
@@ -43,7 +49,7 @@ static void pl_slider_paint(void){
         }
         pl_mark(N.max);
     }
-    dot(x,266,17,dl_c(D_FACE));dot(x,266,14,GOLD);dot(x,266,6,NIGHT);
+    dot(x,266,17,dl_c(D_FACE));dot(x,266,14,c);dot(x,266,6,NIGHT);
     const ctrl_status_t *s=ctrl_status();
     if(N.set==set_steam)neo(240,337,18,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
     else if(N.set==set_brew_temp||N.set==bs_tm_set||N.back==M_BREWING)neo(240,337,15,SAND,pl_heat_text(s));

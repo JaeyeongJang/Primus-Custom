@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.18 · KD360X 캐러멜 11 화면 적용
+
+[설치 및 변경 사항](firmware/v0.18/README.md) · [수동 설치 BIN](firmware/v0.18/Primus-Local-v0.18-KD360X-test.bin) · [SHA-256](firmware/v0.18/Primus-Local-v0.18-KD360X-test.bin.sha256) · [LCD 코드 미리보기](firmware/v0.18/LCD.png)
+
+홈, 프로필, 브루잉, 설정과 그래프를 시뮬레이터 디자인에 맞췄습니다. 0.17의 머신 HTTPS와 오프라인 PWA를 유지합니다. 실기 확인 전인 수동 설치 시험판이며 자동 업데이트 목록은 기존 0.16입니다.
+
 ## 0.17 · KD360X 캐러멜 LCD와 오프라인 PWA
 
 [0.17 설치 안내](firmware/v0.17/README.md) · [수동 설치용 BIN](firmware/v0.17/Primus-Local-v0.17-KD360X-test.bin) · [아이폰 최초 설정과 동기화](pwa/README.md) · [LCD 미리보기](firmware/v0.17/LCD.png)
