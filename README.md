@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.16 · KD360X 테마와 화면 구성
+
+[0.16 설치 안내](firmware/v0.16/README.md) · [수동 설치용 BIN](firmware/v0.16/Primus-Local-v0.16-KD360X-test.bin) · [SHA-256](firmware/v0.16/Primus-Local-v0.16-KD360X-test.bin.sha256) · [화면 미리보기](firmware/design/previews/README.md)
+
+설정 → 테마 설정에서 색상 8종, 스팀 설정의 버튼형과 슬라이더형, 홈에 표시할 온도를 고를 수 있습니다. 0.13~0.15에서 LCD로 업데이트를 승인할 수 있는 실물 검증 전 시험판입니다.
+
 ## 0.15 · KD360X 스팀 세기와 실시간 온도 게이지
 
 [0.15 화면과 설치 안내](firmware/v0.15/README.md) · [수동 설치용 BIN](firmware/v0.15/Primus-Local-v0.15-KD360X-test.bin) · [SHA-256](firmware/v0.15/Primus-Local-v0.15-KD360X-test.bin.sha256)
