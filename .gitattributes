@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.woff2 binary
+*.zip binary
+*.patch -text
+Primus-Local.html linguist-generated=true
+demo/*.html linguist-generated=true

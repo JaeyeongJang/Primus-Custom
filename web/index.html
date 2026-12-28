@@ -1,0 +1,39 @@
+<!doctype html><html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>프리머스 · 로컬 추출실</title>
+<style>/*STYLES*/</style></head>
+<body><header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 40 40" width="39" height="39"><rect width="40" height="40" rx="13" fill="#714c38"/><g fill="none" stroke="#fff9ef" stroke-width="2" stroke-linecap="round"><path d="M10 17h18v4a9 9 0 01-18 0zM28 18q8 0 1 7H27M11 32h17M16 13q-2-2 0-5m5 5q-2-2 0-5"/></g></svg>PRIMUS</div>
+<nav><button data-tab="home" class="active">추출 모니터</button><button data-tab="library">레시피 보관함</button><button data-tab="history">추출 기록</button></nav>
+<button id="connect" class="chip">가상 머신</button>
+</div></header>
+<main class="wrap">
+<div class="line heading"><h1 id="heading">나의 프리머스</h1><span class="tag">KD360X</span><button id="import" class="primary edge">＋ 레시피 붙여넣기</button></div>
+<div id="alert" role="status" hidden></div>
+<div id="other" class="line" hidden><b id="otherStatus"></b><button id="back" class="small edge">모니터 열기</button></div>
+<div id="home" class="view split">
+ <section class="card recipe">
+ <div class="line"><span class="badge" id="rtype">브루잉</span><button id="choose" class="text edge">레시피 변경 ↗</button></div>
+ <h2 id="name"></h2><p class="sub" id="desc"></p>
+ <div id="details"></div>
+ <div class="line controls"><button class="primary" id="play">▶ 가상 추출 시작</button><select id="speed" aria-label="배속"><option value="1">1배속</option><option value="5">5배속</option><option value="10" selected>10배속</option></select></div>
+ <p id="hint" class="sub"></p>
+ </section>
+ <section class="card monitor">
+ <div class="line"><h3 id="graphTitle">예상 주입 곡선</h3><span class="edge badge" id="phase"></span></div>
+ <div class="metrics" id="metrics"></div>
+ <div class="plot" id="plot"></div><div id="legend"></div>
+ <div class="line footer"><span id="foot" class="sub"></span><button class="soft edge" id="copy" disabled>결과 코드 복사</button></div>
+ </section>
+</div>
+<div class="view" id="library" hidden><p class="sub">이 브라우저에 저장한 레시피입니다. 선택해도 실제 머신에는 전송되지 않습니다.</p><div class="cards" id="recipes"></div></div>
+<div class="view" id="history" hidden><div class="split"><div id="records"></div><div class="card" id="review"></div></div></div>
+<section id="guide" class="line"><b>온도와 주고받기</b><span>온도 레시피의 공유 코드를 붙여넣고, 추출을 마치면 결과 코드를 커피 일지에 붙여넣으세요.</span><button class="text edge" id="help">사용 안내 ↗</button></section>
+</main>
+<dialog id="dialog"><div class="line"><h2 id="title"></h2><button id="close" class="edge" aria-label="닫기">×</button></div>
+<div id="content"></div><div role="alert" id="warning"></div>
+<div class="line"><button id="cancel" class="soft">취소</button><button class="primary edge" id="ok">확인</button></div>
+</dialog>
+<script>/*EXCHANGE*/</script>
+<script>/*SITE*/</script>
+</body></html>

@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict')
+require('../web/exchange.js')
+const E=PrimusExchange
+const code=o=>'ONDO.'+Buffer.from(JSON.stringify(o)).toString('base64')
+const recipe={name:'꽃향 · V60',method:'V60',type:'ICE',iceEnabled:true,ice:105,steps:[{time:0,water:40},{time:31,water:84}],duration:110,temp:92,dose:16}
+const r=E.recipe('https://example.org/#recipe='+encodeURIComponent(code(recipe)))
+assert.equal(r.ice,105)
+const p=E.plan(E.convert(r))
+assert.deepEqual(p.rows,[[40,0,4,0],[85,30,4,0]])
+assert.throws(()=>E.recipe('ONDO.invalid'))
+assert.throws(()=>E.recipe('ONDO.'+'A'.repeat(30000)))
+assert.throws(()=>E.convert({...recipe,steps:Array(14).fill({time:0,water:5})}))
+assert.throws(()=>E.plan({...p,rows:[[40,0,4,0],[20,0,4,0]]}))
+assert.throws(()=>E.plan({...p,rows:[[100,0,9.5,0]]}))
+const shot={mode:'brew',source:'machine',name:p.name,samples:[[0,0,0,0],[500,304,410,20]],time:Date.now(),temp:92,outcome:'complete',plan:p}
+assert.deepEqual(E.read(E.encode(shot)),shot)
+assert.throws(()=>E.encode({...shot,samples:[[1,0,1,2],[0,500,10,11]]}))
+assert.throws(()=>E.encode({...shot,samples:[[0,0,0,0],[2,'bad',20,11]]}))
+assert.throws(()=>E.read('PRIMUS.2.foo'))
+console.log('PASS codec, URL, validation and time order')
