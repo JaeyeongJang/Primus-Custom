@@ -1,5 +1,6 @@
 """Exercise gzip assets from the built BIN over loopback. No real machine or commands."""
-import gzip
+import gzip, math
+from urllib.parse import parse_qsl, urlsplit
 import json
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release').glob('*.bin')).read_bytes()
+image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release08').glob('*.bin')).read_bytes()
 version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
 pages = {}
 for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -20,7 +21,7 @@ for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
         data = stream.decompress(image[m.start():], 1024 * 1024)
         if not stream.eof:
             continue
-        for name, marker in [('check', '머신 연결 확인'), ('primus', '로컬 추출실')]:
+        for name, marker in [('check', '머신 연결 확인'), ('primus', '로컬 대시보드')]:
             if marker.encode() in data:
                 pages['/a/'+name+'.html'] = image[m.start():len(image)-len(stream.unused_data)]
     except zlib.error:
@@ -65,22 +66,60 @@ class MockLCD(BaseHTTPRequestHandler):
         if path == '/' and 'nkw=view' in cookies:
             return self.send('<script>window.NK={fw:"'+version+'",csrf:"'+'d'*32+'"}</script>',
                              mime='text/html', cookie='nkm=ui')
-        if path == '/live' and 'nkm=ui' in cookies:
-            if self.server.failure:
-                return self.send('offline',503)
-            x = dict(scr=1, link_ok=self.server.link, err=0, pressure=0.25, flow=0,
-                     t_hw=28.2, t_gp=26.7, act=0, weight=0, ctl=0, hist_n=0)
-            return self.send(json.dumps(x),mime='application/json')
+        if 'nkm=ui' not in cookies:
+            return self.send('auth',403)
+        s=self.server
+        query=dict(parse_qsl(urlsplit(self.path).query))
+        def response(**data):
+            self.send(json.dumps(data),mime='application/json')
+        def pts(count):
+            start=int(query.get('from','0'))
+            if start>s.n: start=0
+            rng=range(start,min(start+count,s.n))
+            return {'from':start,'n':len(rng),'p':[round(min(880,40+j*8) - max(0,j-134)*1.8) for j in rng],
+                    'f':[int(180+120*math.cos(j/45)) for j in rng],'w':[max(0,(j-40)*16) for j in rng],
+                    'sp':[300 if j<55 else 900 for j in rng],'spk':[0]*len(rng)}
+        if path=='/live':
+            if s.failure:return self.send('offline',503)
+            s.seq+=1
+            return response(state=3,link_ok=s.link,act=int(s.mode in ('e','b')),scr=3 if s.mode in ('b','done') else 2 if s.mode in ('e','stop') else 1,
+                pressure=0.25,flow=1.3,weight=35,sw=31.4 if s.ble else None,t_hw=96.6,t_gp=94.3,t_st=129,
+                tgt_hw=97,tgt_gp=95,tgt_st=130,err=0,shot=s.shot,hist_n=s.n,pts=pts(40),seq=s.seq,
+                prof='에티오피아 내추럴',phase=3,bt=93,scale=1,heat=1,steam=1,so=0,slp=0,rdy=1,sc='1;31,7,30,93,5',
+                uptime_ms=120000+s.seq*400,setpoint=4,stop_reason='목표 도달')
+        if path=='/info':
+            return response(scale_link=2 if s.ble else 0,registered='BOOKOO Mini',scale_kind='Bookoo',scale_stage=6 if s.ble else 1,
+                model=1,scale_error=0,battery=76 if s.ble else -1,viewers=1,tare_start=1,frames=318,age_ms=36)
+        if path=='/prof':
+            p=[dict(i=3,n='클래식',b=1,tg=40,mx=9,fl=0),dict(i=8,n='에티오피아 내추럴',b=0,tg=36,mx=10,fl=0)]
+            if 'i' not in query:return response(cur=8,list=p,full=0,ctl=0)
+            i=int(query['i'])
+            return response(**next(item for item in p if item['i']==i),pi=[1,0,2,1,4,0,2],
+                gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3,5,1,0,0,0],[9,25,2,1,1,36]])
+        if path=='/brew':
+            if s.mode=='b':s.el+=0.4
+            return response(cur=1,ps=[dict(n=2,t=90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
+                st=1 if s.mode=='b' else 2 if s.mode=='done' else 0,i=0,el=s.el,got=125 if s.mode=='done' else s.el*4,
+                sw=32,pour=int(s.mode=='b'),tc=93.4,left=[5,90],end='주입 완료')
+        if path=='/shot':
+            s.backfill+=1
+            return response(**pts(200),hist_n=s.n,shot=s.shot,hz=10)
+        if path=='/history':
+            i=int(query['slot'])
+            if i not in (0,11):return response(empty=True)
+            d=dict(slot=i,seq=i+3,n=185,name='저장된 추출 '+str(i),duration=34,final=35.6,target=36,drop_ms=6100)
+            if 'from' in query:
+                j=int(query['from'])
+                d.update({'from':j,'points':[[k*15,700,190,850,2] for k in range(j,min(185,j+160))]})
+            return response(**d)
         return self.send('missing',404)
-
-
 def run(browser, origin, server):
     page = browser.new_page(viewport={'width':375,'height':800})
     page.set_default_timeout(5000)
     errors = []
-    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html?v=07')
+    page.goto(origin+'/a/check.html?v=08')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -102,16 +141,67 @@ def run(browser, origin, server):
     login('012345')
     expect(page.locator('#app')).to_be_visible()
     page.click('#app')
-    expect(page.locator('#connect')).to_have_text('127.0.0.1')
-    expect(page.locator('#play')).to_be_disabled()
-    expect(page.locator('#play')).to_have_text('읽기 전용')
-    expect(page.locator('#phase')).to_have_text('연결됨')
-    assert server.posts == 0 and not errors, (server.posts,errors)
+    expect(page.locator('#status')).to_contain_text('연결됨')
+    expect(page.locator('#scale')).to_contain_text('76%')
+    expect(page.locator('#selection')).to_contain_text('프리셋 2')
+    expect(page.locator('#scale')).to_contain_text('31.4')
+    assert '30s' in page.inner_text('#plot')
+    page.screenshot(path=str(ROOT/'build/home08.png'),full_page=True)
+    def tab(k):
+        page.click('[data-tab='+k+']')
+    tab('espresso')
+    expect(page.locator('#detail')).to_contain_text('에티오피아 내추럴')
+    page.click('[data-profile="3"]')
+    expect(page.locator('#detail')).to_contain_text('클래식')
+    tab('brew')
+    expect(page.locator('#preset')).to_contain_text('125 g')
+    page.click('[data-preset="2"]')
+    expect(page.locator('#preset')).to_contain_text('135 g')
+    tab('device')
+    expect(page.locator('#deviceCards')).to_contain_text('BOOKOO Mini')
+    server.ble=False
+    expect(page.locator('#deviceCards')).not_to_contain_text('76%')
+    server.ble=True
+    server.mode='e';server.n=260
+    expect(page.locator('#monitorFoot')).to_contain_text('260개')
+    assert server.backfill>=2
+    page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso08.png'))
+    server.n=265;server.shot+=1;server.mode='stop'
+    expect(page.locator('#title')).to_have_text('최근 추출 결과')
+    expect(page.locator('#monitorFoot')).to_contain_text('265개')
+    page.wait_for_timeout(600)
+    assert page.evaluate("JSON.parse(localStorage['primus08.shots']).length")==1
+    server.mode='b'
+    expect(page.locator("#phase")).to_have_text("주입 중")
+    page.wait_for_timeout(1250)
+    server.mode='done'
+    expect(page.locator('#title')).to_have_text('최근 추출 결과')
+    expect(page.locator('#metrics')).to_contain_text('125.0')
+    tab('history')
+    expect(page.locator('#records button')).to_have_count(2)
+    server.mode='idle'
+    page.click('[data-source=machine]')
+    expect(page.locator('#histMsg')).to_contain_text('저장 2건',timeout=12000)
+    expect(page.locator('#record')).to_contain_text('185개')
+    page.click('[data-record="1"]')
+    expect(page.locator('#record')).to_contain_text('저장된 추출 0')
+    for width in [320,390,1024]:
+        page.set_viewport_size(dict(width=width,height=850))
+        for k in ['home','espresso','brew','device','history']:
+            tab(k)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,k)
+    server.failure=True
+    expect(page.locator('#offline')).to_be_visible(timeout=6000)
+    server.failure=False
+    expect(page.locator('#offline')).to_be_hidden(timeout=6500)
+    page.reload()
+    tab('history')
+    expect(page.locator('#records button')).to_have_count(2)
+    assert server.posts==0 and not errors,(server.posts,errors)
     page.close()
-    print('PASS BIN pages, PIN, live, link loss, HTTP failure, reconnect, graph, no POST')
-
-
+    print('PASS v0.8 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, GET only')
 with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
+    server.ble=True;server.shot=0;server.seq=0;server.mode="idle";server.n=0;server.el=0;server.backfill=0
     server.posts, server.link, server.failure = 0,1,False
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:

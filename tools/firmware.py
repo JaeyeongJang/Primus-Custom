@@ -12,14 +12,14 @@ import sys
 import tarfile
 import zipfile
 
-from build import R, bundle
+from build import R
 
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release'
+OUT = R / 'build/release08'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.7-KD360X-test.bin'
+BIN = 'Primus-Local-v0.8-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -71,7 +71,7 @@ def prepare():
     path = FW / 'src/web/nk_mirror.c'
     s = path.read_text(encoding='utf8')
     start = s.index('    if (url) { wp_load(); if (WP.pin[0])')
-    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=07", addr);\n' + s[s.index('\n', start)+1:]
+    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=08", addr);\n' + s[s.index('\n', start)+1:]
     s = replace(s, 'dev_load(); mp_load(); ctl = MP.ctl == 1;', 'dev_load(); mp_load(); ctl = false;')
     s = replace(s, '    if (v == ctl) return;', '    if (v || v == ctl) return;')
     s = replace(s, 'bool nk_mirror_ext(void) { return MP.pad[0] == 1; }',
@@ -96,6 +96,9 @@ def prepare():
     path = PORT / 'hal_esp32.cpp'
     s = replace(path.read_text(encoding='utf8'), '    if (http_alive || sta_st != 2 || !url) return false;',
                 '    return false; // No placeholder HTTP requests (logs, Internet RC, OTA list).')
+    # RSSI is queried by the web worker outside the LCD lock. No scanning or new connection.
+    anchor = 'extern "C" const char *hal_wifi_line(void)\n{\n    static char b[200];'
+    s = replace(s, anchor, 'extern "C" int pl_wifi_rssi(void) { return radio == 1 && sta_st == 2 ? WiFi.RSSI() : 0; }\n' + anchor)
     write(path, s)
     # The vendor uses sample Internet addresses. Keep them out of every active endpoint.
     for filename in ('src/ui/ui_naoken_more.inc', 'src/core/nk_syslog.h', 'src/web/nk_rc.c',
@@ -103,17 +106,41 @@ def prepare():
         path = FW / filename
         text = path.read_text(encoding='utf8')
         write(path, re.sub(r'https?://google[.]com/primus/', 'about:blank#disabled/', text))
-    # No changes to the board protocol, machine control, safety or DFU code.
-    html = bundle(True)
-    html = replace(html, 'const allowed=online()&&l?.ctl', 'const allowed=false')
-    html = replace(html, '머신에서 원격 조작을 허용하세요.', '통신 시험판 · 실제 조작은 머신에서만 가능합니다.')
-    html = replace(html, "set('play',recording?", "set('play',!demo?'읽기 전용':recording?")
-    html = replace(html, 'sim=simulate(plan);paint(true)\n</script>', '''sim=simulate(plan);paint(true)
-if(embedded && location.hash==='#monitor'){
-  $('connect').click()
-  $('ok').click()
-}
-</script>''')
+    # New endpoints share Naoken's subnet + PIN session checks and HTTP worker.
+    path = FW / 'src/web/nk_mirror.c'
+    s = path.read_text(encoding='utf8')
+    s = replace(s, 'R_STOK };', 'R_STOK, R_PL_HISTORY, R_PL_INFO };')
+    anchor = 'void fw_mirror_take(const fw_mreq_t *rq)'
+    s = replace(s, anchor, '#include "monitor.inc"\n' + anchor)
+    anchor = '    if (!strcmp(rq->path, "/brew")) {'
+    s = replace(s, anchor, """    if (!strcmp(rq->path, "/history") || !strcmp(rq->path, "/info")) {
+        if (!se) { Q.kind = R_AUTH; return; }
+        pl_capture(rq, s);
+        return;
+    }
+""" + anchor)
+    anchor = 'size_t fw_mirror_format(char *out, size_t cap, fw_mresp_t *rs)'
+    s = replace(s, anchor, '#include "format.inc"\n' + anchor)
+    anchor = '    switch (Q.kind) {'
+    s = replace(s, anchor, anchor + """
+    case R_PL_INFO: case R_PL_HISTORY:
+        snprintf(rs->ctype, sizeof rs->ctype, "application/json");
+        pl_format(&b); break;""")
+    write(path, s)
+    for name in ['monitor.inc','format.inc']:
+        write(path.parent / name, (R/'firmware'/name).read_bytes())
+    path = FW / 'src/core/profiles.c'
+    write(path, path.read_bytes() + b'\n' + (R/'firmware/history.inc').read_bytes())
+    path = FW / 'src/ui/ui_naoken_more.inc'
+    s = replace(path.read_text(encoding='utf8'),
+                'float el = run ? (hal_millis() - bw_t0) / 1000.0f : 0;',
+                'float el = run ? (hal_millis() - bw_t0) / 1000.0f : bw_st >= 2 ? (bw_t1 - bw_t0) / 1000.0f : 0;')
+    write(path, s)
+    write(FW/'tools/build_number.txt', '1 20261228 1\n')
+    dash = R / 'firmware/dashboard'
+    html = (dash / 'index.html').read_text(encoding='utf8')
+    for name in ['style.css', 'app.js']:
+        html = replace(html, '/*' + name + '*/', (dash / name).read_text(encoding='utf8'))
     write(FW / 'web/primus.html', html)
     write(FW / 'web/check.html', (R / 'firmware/check.html').read_bytes())
     path = FW / 'tools/embed_web.py'
@@ -131,7 +158,7 @@ def verify(data):
     for name in ['primus.html', 'check.html']:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require(b'/a/check.html?v=07' in data, 'LCD QR target')
+    require(b'/a/check.html?v=08' in data, 'LCD QR target')
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:
         require(marker not in data, 'Unexpected HTTP URL')
 
