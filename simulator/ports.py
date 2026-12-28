@@ -72,3 +72,40 @@ s=replace_once(s,'s->paddle_mode ? "" : pr->name','s->paddle_mode ? "" : sim_goa
 s=replace_once(s,'ev_b_again(lv_event_t *e) { (void)e;',
                'ev_b_again(lv_event_t *e) { (void)e; sim_goals=-1;')
 p.write_text(s)
+
+# Five rows on the new canvas. The LVGL hit test and fling use the same step.
+sub('ui_naoken_list','#define GL_N (cur==M_DIAG?5:4)',
+    '#define GL_N ((cur==M_DIAG||sim_next)?5:4)')
+sub('ui_naoken_list','#define GL_H (cur==M_DIAG?38:52)',
+    '#define GL_H (cur==M_DIAG?38:sim_next?42:52)')
+sub('scroll','cur==M_PLSET?53:GL_H','cur==M_PLSET&&!sim_next?53:GL_H')
+# Share the native sensor preference checks with the layout tab.
+sub('touch','''static void pl_sensor(lv_event_t *e){
+    int bit=1<<(intptr_t)lv_event_get_user_data(e);''','''static void sim_sensor_bit(int bit);
+static void pl_sensor(lv_event_t *e){
+    sim_sensor_bit(1<<(intptr_t)lv_event_get_user_data(e));
+}
+static void sim_sensor_bit(int bit){''')
+sub('ui_naoken_more','clock_wanted(s) && idle >= CLK_IDLE_MS',
+    'clock_wanted(s) && (preview_pending || idle >= CLK_IDLE_MS)')
+
+# Keep the exact discrete choices from each menu behind the shared editor.
+p=ui/'ui_naoken.c'
+s=replace_once(p.read_text(),'static void ev_ex_react(lv_event_t *e) {', '''
+static void sim_reaction(float v){react_set((int)v);}
+static void ev_ex_react(lv_event_t *e) {
+    if(sim_next){num_open("펌프 반응 속도","",0,2,1,0,g_prefs.pump_react,sim_reaction,NULL);return;}
+''')
+s=replace_once(s,'static void ev_cl_alarm(lv_event_t *e) {', '''
+static void sim_alarm(float v){g_prefs.clean_alarm_l=CL_L[(int)v];}
+static void ev_cl_alarm(lv_event_t *e) {
+    if(sim_next){
+        int i=0;while(i<5&&CL_L[i]!=g_prefs.clean_alarm_l)i++;
+        num_open("세척 알림","L",0,5,1,0,i,sim_alarm,NULL);return;
+    }
+''')
+p.write_text(s)
+# Theme/language changes recreate every LVGL object, including the duplicate.
+s=replace_once(s,'set_text(v_theme, T.name);',
+               'set_text(v_theme, T.name); vis(lv_obj_get_parent(v_theme),!sim_next);')
+p.write_text(s)

@@ -1,6 +1,9 @@
 /* Browser-only virtual hardware. Nothing here is linked into the device. */
 #include "fw_dll_api.h"
 #include "ports.h"
+static int sim_next;
+static int preview_pending;
+void sim_expire_idle(void);
 int sim_goals=-1; // smart shot mask (time=1, weight=2), -1 for native runs
 #include "ui/ui_naoken.c"
 #define API(f) __attribute__((export_name(#f)))
@@ -151,7 +154,14 @@ API(start) int start(uint32_t unix_s){
  return (int)pixels;
 }
 API(advance) int advance(int ms){
- while(ms>0){int d=ms>10?10:ms;ms-=d;now+=d;plant(d*.001f);fw_dll_loop();
+ while(ms>0){int d=ms>10?10:ms;ms-=d;now+=d;plant(d*.001f);
+  if(preview_pending){
+   if(touches||pad||cur!=M_HOME||preview_pending++>100)preview_pending=0;
+   else if(g_prefs.heat_on||g_prefs.steam_on)sim_expire_idle();
+   else if(g_prefs.aoff_screen){if(!so_on)so_enter("auto-off preview");preview_pending=0;}
+   else{clock_tick();if(cur==M_CLOCK)preview_pending=0;}
+  }
+  fw_dll_loop();
   if(sim_goals>=0&&ctrl_status()->act!=ACT_BREW&&cur!=M_BREW)sim_goals=-1;}
  int f=dirty;dirty=0;return f;
 }
@@ -240,4 +250,72 @@ API(pourAction) void pour_action(int action,int value){
  }else if(action==3&&(value==1||value==-1)){
   if(cur==M_BREWING)bw_shift(value);else bs_sel(bw_edit+value);
  }
+}
+
+// Browser-specific presentation only. Keep the classic tab's row geometry.
+API(activity) void sim_activity(void){
+ if(!sim_next||so_on)return;
+ ctrl_user_activity();
+ lv_display_trigger_activity(NULL);
+}
+API(design) void sim_design(int next){
+ if(sim_next==!!next)return;
+ sim_next=!!next;
+ if(v_theme)vis(lv_obj_get_parent(v_theme),!sim_next);
+ if(cur==M_PLSET||gl[cur].box){
+  lv_anim_delete(&gl[cur],gl_shift);
+  gl_rows();
+  dp_all();
+ }
+}
+API(layoutSensor) void layout_sensor(int i){
+ if(cur==M_PLTHEME&&sim_next&&!ov_o&&i>=0&&i<3)sim_sensor_bit(1<<i);
+}
+API(adjust) void adjust(int kind,int value){
+ if(!sim_next||ov_o||so_on||rb_note||confirm_wait||g_nk_safe||ctrl_status()->act!=ACT_NONE)return;
+ if(cur==M_NUM){
+  if(kind==0&&value>=0&&value<=336)num_apply(N.min+(N.max-N.min)*value/336.f);
+  if(kind==1&&(value==1||value==-1))nw_step(0,value);
+ }else if(cur==M_AOFF&&kind==2&&value>=0&&value<=5&&AO_MIN[value]!=g_prefs.auto_off_min)ao_min(value);
+ else if(cur==M_SCHEDE&&se_rim()&&kind==3&&value>=70&&value<=98)se_rset((value-70)/30.f);
+}
+static void sim_hours(float v){se()->h=(uint8_t)v;}
+static void sim_minutes(float v){se()->m=(uint8_t)v;}
+API(scheduleField) void schedule_field(int minutes){
+ if(cur!=M_SCHEDE||!sim_next||ov_o||so_on||!SE.n)return;
+ if(minutes)num_open("예약 시각","분",0,59,1,0,se()->m,sim_minutes,NULL);
+ else num_open("예약 시각","시",0,23,1,0,se()->h,sim_hours,NULL);
+}
+API(pourGrams) void pour_grams(int i,int grams){
+ if(cur!=M_BREWING||bw_st||ov_o||so_on||!sim_next||i<bw_view()||i>=bw_view()+ww_n())return;
+ if(grams<5||grams>500||grams%5||bp()->g[i]==grams)return;
+ int j=i-bw_view();
+ ww_step(j,lroundf((grams-bp()->g[i])/5));
+ ww_end(j);
+ page_values(cur);
+}
+
+API(previewIdle) int preview_idle(void){
+ if(!sim_next||cur!=M_AOFF||ov_o||so_on||!g_prefs.auto_off_heat||!g_prefs.auto_off_min||
+    pad||ctrl_status()->act!=ACT_NONE||ctrl_steam_running()||ctrl_status()->err)return 0;
+ show(M_HOME);
+ preview_pending=1;
+ return 1;
+}
+API(settingsHome) void settings_home(void){
+ if(!sim_next||ov_o||so_on||g_nk_safe||in_service||rb_note||confirm_wait||ctrl_status()->act!=ACT_NONE)return;
+ if(cur==M_NUM&&view_num(102,0)){
+  ev_num_back(NULL);
+  if(ov_o)return;
+ }
+ switch(cur){
+ case M_SCREG:sr_leave();break;
+ case M_UPD:if(gp[cur].nb)return;break;
+ case M_PREINF:if(pi_mode)return;break;
+ case M_WATER:case M_SCALE:case M_EXTRACT:case M_SCHED:case M_CLEAN:case M_SYSTEM:
+ case M_PLTHEME:case M_AOFF:case M_SCHEDE:case M_WIFI:case M_INFO:case M_PLTEMP:
+ case M_MPAIR:case M_PLSET:break;
+ default:return;
+ }
+ ev_to_home(NULL);
 }

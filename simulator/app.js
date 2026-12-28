@@ -18,7 +18,7 @@ tabs.forEach((b,i)=>{
   next=b.dataset.design==='next'
   document.documentElement.dataset.skin=b.dataset.design
   tabs.forEach(t=>t.setAttribute('aria-selected',t===b))
-  if(ready){paint();show();plot()}
+  if(ready){m.c.design(+next);paint();show();plot()}
  }
  b.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
@@ -166,7 +166,7 @@ async function boot(clear){
  $('boot').textContent='머신 준비 중'
  try{
   m=await machine(binary,store)
-  m.c.advance(6100);s=m.state()
+  m.c.advance(6100);m.c.design(+next);s=m.state()
   $('boot').textContent='';ready=true;paint();show()
   prev=performance.now();frameId=requestAnimationFrame(tick)
  }catch(e){fail(e)}
@@ -178,8 +178,9 @@ function touch(e,down){
  if(!press)press=next?face.hit(x,y):{x,y,dx:0,dy:0}
  if(!press.ignore&&Math.hypot(x-press.x,y-press.y)>6)press.moved=true
  if(press.action){
+  if(down)m.c.activity()
   press.u=x;press.v=y
-  if(!down)face.release(press)
+  if(down)face.move(press);else face.release(press)
  }else if(press.rim){
   // Keep the initial quadrant and track the same angle even a little inside
   // the dial. LVGL handles previews, snapping, cancellation and committing.

@@ -13,6 +13,7 @@ fi
 shopt -s dotglob
 python "$R/simulator/ports.py" "$O"
 "$CC" $opts -Isrc/core -c "$O/sim_smart.c" -o "$O/src_core_mk_smart.c.o"
+"$CC" $opts -Isrc/core -c "$R/simulator/idle.c" -o "$O/src_core_ctrl.c.o"
 "$CC" -I"$O" $opts -mexec-model=reactor -Wl,-z,stack-size=2097152 -Wl,--strip-all -Wl,--gc-sections "$R/simulator/host.c" "$O"/*.o -o "$R/build/simulator.wasm"
 cd "$R"
 python simulator/pack.py

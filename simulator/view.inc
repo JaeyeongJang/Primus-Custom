@@ -7,7 +7,7 @@ API(view) const char *view_name(void){
   if(ask_o==ov_o&&!ov_fn)return "Question";
   return "Native";
  }
- if(cur==M_PLSET || (gl[cur].box && gp[cur].more==gl_page && cur!=M_UPD && !gp[cur].nb)){
+ if(cur==M_PLSET || (gl[cur].box && gp[cur].more==gl_page && !gp[cur].nb)){
   gl_rows();return "List";
  }
  return ui_naoken_screen_name(cur);
@@ -46,6 +46,7 @@ API(number) float view_num(int k,int i){
  case 9:return pl_direction;
  // Value editor and layout
  case 10:return N.v;
+ case 98:return N.set==sm_set_s?1:N.set==sm_set_g?2:0;
  case 11:return N.min;
  case 12:return N.max;
  case 14:return N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;
@@ -130,6 +131,13 @@ API(number) float view_num(int k,int i){
  case 94:return b_goal(b_shot(bv.run),bv.run);
  case 95:return mk_scale_time_only();
  case 96:return pl_cert_page;
+ case 99:return so_on;
+ case 100:{int64_t t=0;hal_clock(&t);return t%60;}
+ case 101:return ck.warn;
+ case 102:return N.back==M_SYSTEM||N.back==M_EXTRACT||N.back==M_WATER||N.back==M_CLEAN||N.back==M_SCALE||N.back==M_SCHEDE||(N.back==M_PREINF&&!pi_mode);
+ case 103:return nk_log_on();
+ case 105:return gl_n;
+ case 104:return N.set==sim_alarm?6:N.set==sim_reaction?3:0;
  }
  return 0;
 }
@@ -140,7 +148,11 @@ API(word) const char *view_word(int k,int i){
  case 1:return hv.l2;
  case 2:return pl_dirs[pl_direction];
  case 3:return N.title;
- case 4:return num_txt(N.v);
+ case 4:
+  if(N.set==sim_alarm)return fmt("%d",CL_L[(int)N.v]);
+  if(N.set==sim_reaction)return REACT_T[(int)N.v];
+  return num_txt(N.v);
+ case 52:return N.set==sim_alarm?fmt("%d",CL_L[i]):REACT_T[i];
  case 5:return N.unit;
  case 6:return n_sub_dose>0?fmt("%.1f g · 1 : %.2f",(double)n_sub_dose,(double)N.v/n_sub_dose):n_sub_txt;
  case 7:return num_txt(n_def);
@@ -164,6 +176,15 @@ API(word) const char *view_word(int k,int i){
  case 20:return bv.pv;
  case 21:return bv.fv;
  case 22:return bv.wv;
+ case 47:return ck.date;
+ case 48:return ck.time;
+ case 49:return ck.sub[0]?ck.sub:ck.next;
+ case 50:return ck.temp;
+ case 51:return lv_label_get_text(i_text);
+ case 53:return lv_label_get_text(sr_name);
+ case 54:return lv_label_get_text(sr_model);
+ case 55:return lv_label_get_text(sr_state);
+ case 56:return lv_label_get_text(sr_hint);
  case 23:return wv.l1;
  case 24:return wv.g;
  case 25:return wv.tm;
