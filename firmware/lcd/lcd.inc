@@ -129,6 +129,25 @@ static void weight_chip(int y){
 static void thermo(int x,int y){
     dl_frame(x-2,y-7,5,13,2,GOLD,1);dot(x,y+5,4,GOLD);dot(x,y+5,2,NIGHT);stroke(x,y-1,x,y+5,1,GOLD);
 }
+/* 190 °C is the top of the display scale, independent of the changing
+ * standby / dispensing target. Invalid readings leave the track empty. */
+static bool pl_steam_valid(const ctrl_status_t *s){
+    return s->have_resp && s->link_ok && !s->err && pl_valid(s->t_st);
+}
+static int pl_steam_arc(const ctrl_status_t *s){
+    if(!g_prefs.steam_on || !pl_steam_valid(s))return 0;
+    return (int)lroundf(81*fminf(1,s->t_st/190.0f));
+}
+static void pl_steam_gauge(const ctrl_status_t *s,int power,bool preview){
+    for(int j=0;j<7;j++){
+        bool active=(g_prefs.steam_on||preview)&&j>=7-power;
+        sweep(240,240,236,274+12*j,283+12*j,6,active?(preview?GOLD:CORAL):0x554e45);
+    }
+    if(g_prefs.steam_on){
+        sweep(240,240,226,274,355,2,0x554e45);
+        sweep(240,240,226,355-pl_steam_arc(s),355,2,CORAL);
+    }
+}
 static void milk_home(void){
     const ctrl_status_t *s=ctrl_status();
     dial_base();
@@ -142,7 +161,7 @@ static void milk_home(void){
         sweep(240,240,236,184,t,4,GOLD);sweep(240,240,223,184,t,3,GOLD);
         dl_ray(90+t,223,237,GOLD,2);dot(dl_px(223,90+t),dl_py(223,90+t),4,GOLD);
     }
-    for(int j=0;j<7;j++)sweep(240,240,236,274+12*j,283+12*j,6,(g_prefs.steam_on||hp.cell==2)&&j>=7-steam?(hp.cell==2?GOLD:0x997346):0x554e45);
+    pl_steam_gauge(s,steam,hp.cell==2);
     sweep(240,240,236,4,86,4,0x554e45);
     if(target>0&&!g_prefs.scale_off){
         int a=86-lroundf(82*target/100);sweep(240,240,236,a,86,4,CORAL);dl_ray(90+a,224,238,CORAL,2);dot(dl_px(223,90+a),dl_py(223,90+a),4,CORAL);
@@ -155,13 +174,12 @@ static void milk_home(void){
     if(hp.rim)dl_ray(angle,209,239,GOLD,4);
     keycap(240,76,31,4,true);
     thermo(87,95);neo(135,95,15,SAND,"목표 온도");
-    if(g_prefs.steam_on&&!g_prefs.heat_on)
-        neo(366,95,15,CORAL,fmt("스팀 %s°C",pl_reading(s,2)));
-    else neo(364,95,15,SAND,g_prefs.steam_on?"스팀 켜짐":"스팀 꺼짐");
-    for(int j=0;j<3;j++){int x=311+5*j;stroke(x,90,x+2,94,1,SAND);stroke(x+2,94,x,100,1,SAND);}
+    uint32_t steam_color=g_prefs.steam_on?CORAL:SAND;
+    neo(364,95,15,SAND,g_prefs.steam_on?"스팀 켜짐":"스팀 꺼짐");
+    for(int j=0;j<3;j++){int x=311+5*j;stroke(x,90,x+2,94,1,steam_color);stroke(x+2,94,x,100,1,steam_color);}
     if(g_prefs.heat_on||hp.cell==0){neo(118,126,29,INK,fmt("%.0f",(double)temp));neo(155,132,15,GOLD,"°C");}
     else neo(130,126,18,SAND,"꺼짐");
-    neo(350,126,29,INK,fmt("%d",steam));neo(374,130,15,SAND,"단");
+    neo(350,126,29,INK,fmt("%d",steam));neo(374,130,15,steam_color,"단");
     int n=!!(pl_sensors&1)+!!(pl_sensors&2)+!!(pl_sensors&4),j=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
         int x=240+(2*j++-n+1)*(n==3?47:58);

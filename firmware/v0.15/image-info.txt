@@ -1,0 +1,42 @@
+esptool.py v4.5.1
+
+ESP32S3 image header
+====================
+Image version: 1
+Entry point: 0x403778b0
+Segments: 5
+Flash size: 16MB
+Flash freq: 80m
+Flash mode: DIO
+
+ESP32S3 extended image header
+=============================
+WP pin: 0xee
+Flash pins drive settings: clk_drv: 0x0, q_drv: 0x0, d_drv: 0x0, cs0_drv: 0x0, hd_drv: 0x0, wp_drv: 0x0
+Chip ID: 9
+Minimal chip revision: v0.0, (legacy min_rev = 0)
+Maximal chip revision: v655.35
+
+Segments information
+====================
+Segment   Length   Load addr   File offs  Memory types
+-------  -------  ----------  ----------  ------------
+      1  0xefddc  0x3c190020  0x00000018  DROM
+      2  0x00214  0x3fc9a4c0  0x000efdfc  BYTE_ACCESSIBLE, MEM_INTERNAL, DRAM
+      3  0x18afc8  0x42000020  0x000f0018  IROM
+      4  0x05af0  0x3fc9a6d4  0x0027afe8  BYTE_ACCESSIBLE, MEM_INTERNAL, DRAM
+      5  0x164b4  0x40374000  0x00280ae0  MEM_INTERNAL, IRAM
+
+ESP32S3 image footer
+====================
+Checksum: 0xc2 (valid)
+Validation hash: be64e45bb1bcc258f50ff8f8034af8070bfb3a74382bf59ef24feaebc33da289 (valid)
+
+Application information
+=======================
+Project name: naoken
+App version: 20261228_8_8_T
+Compile time: Dec 28 2026 22:09:32
+ELF file SHA256: 699fc74245fbdd32da983f7d39baf5fd4bd008e40cf8569627f5ae41192c99ef
+ESP-IDF: v4.4.6-dirty
+Secure version: 0

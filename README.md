@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.15 · KD360X 스팀 세기와 실시간 온도 게이지
+
+[0.15 화면과 설치 안내](firmware/v0.15/README.md) · [수동 설치용 BIN](firmware/v0.15/Primus-Local-v0.15-KD360X-test.bin) · [SHA-256](firmware/v0.15/Primus-Local-v0.15-KD360X-test.bin.sha256)
+
+홈 오른쪽 위를 터치하면 스팀 설정이 열립니다. 1초간 누르면 스팀 예열을 켜거나 끄고, 드래그하면 세기만 바뀝니다. 추출 예열을 끄면 스팀도 꺼집니다. 0.13과 0.14에서 LCD로 업데이트를 승인할 수 있습니다. 실물 검증 전 시험판입니다.
+
 ## 0.14 · KD360X 연속 스크롤과 홈 게이지 조절
 
 [0.14 설치와 조작 안내](firmware/v0.14/README.md) · [수동 설치용 BIN](firmware/v0.14/Primus-Local-v0.14-KD360X-test.bin) · [SHA-256](firmware/v0.14/Primus-Local-v0.14-KD360X-test.bin.sha256)

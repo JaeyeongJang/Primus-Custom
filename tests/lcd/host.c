@@ -159,7 +159,22 @@ int main(){
   host.http_start=get_ota;host.http_read=read_ota;host.http_status=status_ota;host.wifi_status=connected;
   host.fw_begin=begin_slot;host.fw_write=write_slot;host.fw_end=end_slot;host.fw_abort=abort_slot;
  }
+ const char *boot=getenv("PL_BOOT");
+ if(boot){
+  prefs_t saved; prefs_defaults(&saved);
+  saved.heat_on=boot[0]=='1';
+  saved.steam_keep=boot[1]=='1';
+  saved.steam_on=true;
+  assert(save_item("prefs",&saved,sizeof saved));
+ }
  fw_dll_start(&host);
+ if(boot){
+  assert(g_prefs.heat_on==(boot[0]=='1'));
+  assert(g_prefs.steam_keep==(boot[1]=='1'));
+  assert(g_prefs.steam_on==(boot[0]=='1'&&boot[1]=='1'));
+  printf("PASS boot with heat=%c, steam_keep=%c, saved steam=on\n",boot[0],boot[1]);
+  return 0;
+ }
  ctrl_status_t *st=(void*)ctrl_status();
  st->state=MS_READY;st->link_ok=1;st->have_resp=1;st->err=0;st->t_gp=92;st->t_hw=95;st->t_st=135;st->act=ACT_NONE;
  g_prefs.heat_on=1;g_prefs.steam_on=1;g_prefs.brew_temp=92;g_prefs.target_weight=36;g_prefs.scale_off=0;g_prefs.steam_power=4;g_prefs.ctrl_mode=CTRL_PRESSURE;g_prefs.max_pres=9;
@@ -224,9 +239,10 @@ int main(){
  finger(357,112,0,0,50);assert(cur==M_NUM);show(M_HOME);
  finger(122,112,0,-32,50);assert(g_prefs.brew_temp==94);
  finger(357,112,0,25,50);assert(g_prefs.steam_power==3);
- finger(357,112,0,0,540);assert(!g_prefs.steam_on);
- finger(357,112,0,0,540);assert(g_prefs.steam_on);
- finger(122,112,0,0,540);assert(!g_prefs.heat_on);
+ finger(357,112,0,0,540);assert(cur==M_NUM&&g_prefs.steam_on);show(M_HOME);
+ finger(357,112,0,0,1050);assert(!g_prefs.steam_on);
+ finger(357,112,0,0,1050);assert(g_prefs.steam_on);
+ finger(122,112,0,0,540);assert(!g_prefs.heat_on&&!g_prefs.steam_on);
  finger(122,112,0,0,540);assert(g_prefs.heat_on);
  finger(240,159,0,0,50);assert(cur==M_PLTEMP);
  finger(240,280,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);

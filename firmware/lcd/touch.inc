@@ -29,8 +29,8 @@ static void pl_home_update(const ctrl_status_t *s){
         (int)(h_top()*10),hp.cell,(int)(hp.cell==0?hp.temp:g_prefs.brew_temp),
         hp.cell==2?hp.steam:g_prefs.steam_power,(int)(mk_dose()*2),pl_sensors,g_prefs.scale_off));
     mode^=md_hs(hv.l1)^md_hs(hv.l2);
-    if(g_prefs.steam_on&&!g_prefs.heat_on)mode^=md_hs(pl_reading(s,2));
     bool all=md_chg(&hd,0,mode,NULL);
+    if(md_chg(&hd,4,pl_steam_arc(s),NULL)&&!all)dp_put(245,0,479,236);
     uint32_t temperatures=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i))temperatures=temperatures*211+md_hs(pl_reading(s,i));
     float w=0;
@@ -54,6 +54,7 @@ static void pl_toggle_pi(void){
     mk_prof_set_pi(id,&pi);
     home_msg(pi.end?"프리인퓨전 켜짐":"프리인퓨전 꺼짐");
 }
+enum {PL_STEAM_HOLD_MS=1000};
 enum {PL_TEMP,PL_STEAM,PL_NAME,PL_MODE,PL_TARGET,PL_BPRE,PL_BRIM};
 static struct {uint32_t start;int x,y,kind,delta,page;bool moved,held,alive;} pl_g;
 static void pl_gesture(lv_event_t *e){
@@ -68,12 +69,17 @@ static void pl_gesture(lv_event_t *e){
     }
     if(!pl_g.alive||k!=pl_g.kind)return;
     if(c==LV_EVENT_PRESS_LOST||pl_g.page!=cur||ask_o||so_on||hal_touch_count()>1||
+       (k==PL_STEAM&&ctrl_status()->act!=ACT_NONE)||
        (cur==M_BREWING&&bw_st!=0)){
         pl_g.alive=false;hp.cell=-1;pl_direction=0;return;
     }
     int dx=p.x-pl_g.x,dy=p.y-pl_g.y;
     unsigned elapsed=hal_millis()-pl_g.start;
     if(abs(dx)>10||abs(dy)>10)pl_g.moved=true;
+    if(k==PL_STEAM&&!pl_g.moved&&!pl_g.held&&elapsed>=PL_STEAM_HOLD_MS){
+        pl_g.held=true;
+        steam_toggle();
+    }
     if(c==LV_EVENT_PRESSING&&!pl_g.held){
         if(k==PL_NAME&&elapsed>=420){
             int d=abs(dx)<42&&abs(dy)<42?0:abs(dx)>abs(dy)?(dx<0?1:2):(dy<0?0:3);
@@ -84,10 +90,9 @@ static void pl_gesture(lv_event_t *e){
                 hw_step(k==PL_TEMP?0:2,delta-pl_g.delta);pl_g.delta=delta;
                 pl_home_update(ctrl_status());
             }
-        }else if(!pl_g.moved&&elapsed>=500&&ctrl_status()->act==ACT_NONE){
+        }else if(k!=PL_STEAM&&!pl_g.moved&&elapsed>=500&&ctrl_status()->act==ACT_NONE){
             pl_g.held=true;
             if(k==PL_TEMP)heat_toggle();
-            if(k==PL_STEAM)steam_toggle();
             if(k==PL_MODE)ev_h_mode(NULL);
             if(k==PL_TARGET&&!g_prefs.scale_off)ev_tw_edit(NULL);
         }

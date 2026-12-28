@@ -261,3 +261,43 @@ static void pl_gp_sync(int id){
         ('dk_back(f, DW_COM, &BS_BACK);','pl_move_pour(dk_back(f, DW_COM, &BS_BACK));'),
         ('240, 383, 84, 84, ev_bs_ok','PL_MID, PL_POUR_ACTION, 84, 84, ev_bs_ok')
     ])
+
+    # The home tile and power editor arm the heater only. Leave delivery
+    # to the physical steam switch and Naoken's controller.
+    for name in ('', 'more'):
+        patch(name,[('ctrl_heat_set(!g_prefs.heat_on);',
+                     'g_prefs.steam_on = false; ctrl_heat_set(!g_prefs.heat_on);')])
+    patch('',[
+        ('return g_prefs.steam_on ? "스팀 전용" : "머신 대기";','return "머신 대기";'),
+        (('static void steam_toggle(void)', 'static void tw_toggle(void)'),r'''static void steam_toggle(void)
+{
+    const ctrl_status_t *s = ctrl_status();
+    if ((cur != M_HOME && !(cur == M_NUM && N.set == set_steam)) ||
+        ask_o || so_on || g_nk_safe || ctrl_machine_off_now() || s->act != ACT_NONE ||
+        update_status()->st != UPD_IDLE) return;
+    if (!g_prefs.steam_on) {
+        if (!g_prefs.heat_on) {
+            ask("스팀 설정", "왼쪽 목표 온도에서\n가열을 먼저 켜 주세요", NULL, NULL);
+            return;
+        }
+        if (!s->link_ok || !s->have_resp || s->err || !ctrl_paddle_at_zero() ||
+            (s->state != MS_PREHEAT && s->state != MS_READY)) return;
+    }
+    g_prefs.steam_on = !g_prefs.steam_on;
+    prefs_save();
+    page_values(cur);
+}
+'''),
+        ('if (value_press(e)) num_open("스팀 세기",', '(void)e; num_open("스팀 설정",'),
+        ('    else steam_toggle();\n}', '}'),
+        ('case M_BREW: update_brew(s); break;\n    case M_RUN: update_run(s); break;\n    case M_SCREG: update_screg(); break;',
+         '''case M_BREW: update_brew(s); pl_steam_tick(s); break;
+    case M_NUM: if(N.set==set_steam)pl_steam_tick(s); break;
+    case M_RUN: update_run(s); break;
+    case M_SCREG: update_screg(); break;''')
+    ])
+    # Leave space for the steam rings beside the live flow legend.
+    patch('',[
+        ('sc_word(418, 131, GF, "mL/s");','sc_word(402, 131, GF, "mL/s");'),
+        ('md_vis(SC_X1 - 7, 122, SC_X1 + 53, 140)','md_vis(SC_X1 - 30, 122, SC_X1 + 53, 140)')
+    ])

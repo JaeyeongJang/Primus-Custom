@@ -1,7 +1,7 @@
 /* All four arcs use the initial quadrant for the entire press. Only preview
  * fields change during movement. The native setters run once on release. */
 enum { EDGE_TEMP, EDGE_WEIGHT, EDGE_STEAM, EDGE_LIMIT };
-static struct {int kind,x,y;bool active,moved,flow;} edge;
+static struct {int kind,x,y;uint32_t start;bool active,moved,flow;} edge;
 static bool edge_ready(void){
     const ctrl_status_t *s=ctrl_status();
     return cur==M_HOME && !ask_o && !so_on && !g_nk_safe &&
@@ -30,14 +30,18 @@ static void edge_event(lv_event_t *e){
     if(c==LV_EVENT_PRESSED){
         edge.kind=y<0?(x<0?EDGE_TEMP:EDGE_STEAM):(x<0?EDGE_LIMIT:EDGE_WEIGHT);
         edge.x=x;edge.y=y;edge.moved=false;edge.flow=h_flow();
-        edge.active=edge_ready();return;
+        edge.start=hal_millis();edge.active=edge_ready();return;
     }
     if(!edge.active)return;
     int u=edge.x<0?-x:x,v=edge.y<0?-y:y;
     if(!edge_ready()||u< -35||v< -35||x*x+y*y<164*164){edge_reset();return;}
     if(!edge.moved && abs(x-edge.x)+abs(y-edge.y)<10){
-        if(c==LV_EVENT_RELEASED){
+        if(edge.kind==EDGE_STEAM&&hal_millis()-edge.start>=PL_STEAM_HOLD_MS){
             edge.active=false;
+            steam_toggle();
+        }else if(c==LV_EVENT_RELEASED){
+            edge.active=false;
+            if(edge.kind==EDGE_STEAM)hw_tap(2);
             if(edge.kind==EDGE_WEIGHT)ev_tw_edit(e); // existing weight shortcut
         }
         return;

@@ -83,6 +83,14 @@ static void pl_build_index(void){
 }
 
 static bool pl_heat_key(void){return N.set==set_temp_heat||N.set==set_steam;}
+static void pl_steam_tick(const ctrl_status_t *s){
+    static md_dirty_t dirty;
+    unsigned key=g_prefs.steam_on?256*g_prefs.steam_power+pl_steam_arc(s):0;
+    if(cur==M_NUM){
+        dp_chg(&dirty,0,pl_steam_valid(s)?1+lroundf(s->t_st):0,140,262,340,291);
+        dp_chg(&dirty,1,key,140,0,479,236);
+    }else dp_chg(&dirty,2,key,245,0,479,236);
+}
 static void pl_num_page(void){
     dial_base();pl_heading(N.title);
     if(pl_heat_key()){
@@ -97,6 +105,11 @@ static void pl_num_page(void){
     const char *v=num_txt(N.v);
     neo(240,199,strlen(v)>5?29:48,CORAL,v);
     if(N.unit)neo(240,249,18,INK,N.unit);
+    if(N.set==set_steam){
+        const ctrl_status_t *s=ctrl_status();
+        pl_steam_gauge(s,g_prefs.steam_power,false);
+        neo(240,276,15,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
+    }
     for(int i=0;i<2;i++){
         int x=i?375:105;uint32_t c=(i?N.v<N.max:N.v>N.min)?INK:0x736c64;
         dot(x,213,32,0x353230);
@@ -360,5 +373,6 @@ static void pl_timer_fields(lv_obj_t *f){
     pl_key(f,PL_MID,PL_ACTION,PL_RADIUS,ev_se_ok);
 }
 static void pl_shot_over(void){
+    if(bv.run&&g_prefs.steam_on)pl_steam_gauge(ctrl_status(),g_prefs.steam_power,false);
     if(bv.run && bn.ned>=184 && bn.ned<=268)dl_ray(bn.ned,212,238,GOLD,3);
 }
