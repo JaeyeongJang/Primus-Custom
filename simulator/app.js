@@ -4,7 +4,31 @@ const store=new Map(),binary=Uint8Array.from(atob($('module').textContent.trim()
 let m,s,ready=false,paused=false,speed=1,prev=0,hold=0,pointer=null,connected=true,timer,frameId,wasActive=false,ending=0,dirtyPlot=true,points=[],started=0,duration=0,shot='',message='',lastPlot=0,prevScreen='',weightTop=40
 const f=n=>Number(n||0).toFixed(1)
 function say(msg){$('toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2600)}
-function paint(){ctx.putImageData(new ImageData(m.frame(),480,480),0,0)}
+let next=true,press=null
+function paint(){
+ const size=next?960:480
+ if(lcd.width!==size)lcd.width=lcd.height=size
+ if(next)face.draw()
+ else ctx.putImageData(new ImageData(m.frame(),480,480),0,0)
+}
+const tabs=all('[data-design]')
+tabs.forEach((b,i)=>{
+ b.onclick=()=>{
+  cancelTouch()
+  next=b.dataset.design==='next'
+  document.documentElement.dataset.skin=b.dataset.design
+  tabs.forEach(t=>t.setAttribute('aria-selected',t===b))
+  if(ready){paint();show();plot()}
+ }
+ b.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+   e.preventDefault()
+   const t=tabs[e.key==='Home'?0:e.key==='End'?1:1-i]
+   t.focus();t.click()
+  }
+ }
+})
+tabs[1].click()
 function plot(){
  const w=chart.clientWidth,h=chart.clientHeight,d=Math.min(devicePixelRatio||1,3)
  if(!w||!h)return
@@ -24,7 +48,7 @@ function plot(){
  for(let i=0;i<=ticks;i++)g.fillText(Math.round(span*i/ticks)+'s',x(span*i/ticks),h-7)
  g.setLineDash([]);g.lineWidth=2.2;g.lineJoin='round';g.lineCap='round'
  if(!points.length)return
- ;['#c86638','#3387a0','#53834a'].forEach((color,i)=>{
+ ;(next?['#377da7','#00856c','#be8032']:['#c86638','#3387a0','#53834a']).forEach((color,i)=>{
   const max=i===2?weightTop:12
   g.strokeStyle=color;g.beginPath()
   for(let j=0;j<points.length;j+=step){
@@ -85,6 +109,10 @@ function show(){
  $('scale').querySelector('span').textContent=connected?'저울 연결됨':'저울 연결'
  $('tare').disabled=!connected
  $('hint').textContent=paused?'재생을 눌러 시뮬레이션을 이어가세요.':active===1?manual?'패들을 닫으면 수동 추출이 멈춰요.':'추출 중 패들을 열면 수동 제어로 전환돼요.':+$('paddle').value>0?'다시 추출하려면 먼저 패들을 닫아 주세요.':scene==='Home'?'LCD 중앙의 ▶를 누르면 선택한 프로필로 추출해요.':'LCD의 뒤로가기 버튼으로 이전 화면에 돌아가세요.'
+ if(next&&!paused){
+  const tip=face.hint()
+  if(tip)$('hint').textContent=tip
+ }
  if(s[21]>0)lcd.style.filter='brightness('+Math.max(.18,s[21]*.01)+')'
  if(scene!==prevScreen){lcd.dataset.screen=scene;prevScreen=scene}
  if(dirtyPlot){plot();dirtyPlot=false}
@@ -100,7 +128,7 @@ function tick(t){
     const step=Math.min(50,10*Math.floor(hold/10))
     changed|=m.c.advance(step);hold-=step;s=m.state();track()
    }
-   if(changed)paint()
+   if(changed||next&&press)paint()
    if(s[22]){boot(false);return}
    if(t-lastPlot>=80){show();lastPlot=t}
   }
@@ -128,7 +156,7 @@ async function boot(clear){
  if(ready&&!clear)m.c.control(5,0)
  ready=false
  if(clear)store.clear()
- pointer=null;hold=duration=ending=0;points=[];message='';wasActive=false;dirtyPlot=true;weightTop=40
+ pointer=press=null;hold=duration=ending=0;points=[];message='';wasActive=false;dirtyPlot=true;weightTop=40
  connected=true;setPaddle(0);setSpeed(1);pause(false)
  $('resistance').value=100;$('dragValue').textContent='보통'
  $('boot').textContent='머신 준비 중'
@@ -142,7 +170,11 @@ async function boot(clear){
 function touch(e,down){
  const r=lcd.getBoundingClientRect()
  const pos=(v,d)=>Math.min(479,Math.max(0,Math.floor(480*v/d)))
- m.c.tap(pos(e.clientX-r.left,r.width),pos(e.clientY-r.top,r.height),down)
+ const x=pos(e.clientX-r.left,r.width),y=pos(e.clientY-r.top,r.height)
+ if(!press)press=next?face.hit(x,y):{x,y,dx:0,dy:0}
+ if(!press.ignore&&Math.hypot(x-press.x,y-press.y)>6)press.moved=true
+ if(!press.ignore)m.c.tap(pos(x+press.dx,480),pos(y+press.dy,480),down)
+ if(!down){press=null;if(next)paint()}
 }
 lcd.onpointerdown=e=>{
  if(!ready||pointer!==null||e.button!==0)return
@@ -152,9 +184,15 @@ lcd.onpointerdown=e=>{
 lcd.onpointermove=e=>{if(ready&&pointer===e.pointerId)touch(e,1)}
 lcd.onpointerup=e=>{if(ready&&pointer===e.pointerId){touch(e,1);touch(e,0);pointer=null}}
 function cancelTouch(){
- if(ready&&pointer!==null){m.c.tap(240,240,2);m.c.tap(240,240,0);pointer=null}
+ if(ready&&pointer!==null){m.c.tap(240,240,2);m.c.tap(240,240,0);pointer=press=null;if(next)paint()}
 }
 lcd.onlostpointercapture=lcd.onpointercancel=cancelTouch
+lcd.addEventListener('wheel',e=>{
+ if(!ready||paused||pointer!==null||m.str(m.c.view())!=='List'||!m.c.number(25,0))return
+ e.preventDefault()
+ m.c.wheel(Math.round(e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?208:480/lcd.clientHeight)))
+ paint()
+},{passive:false})
 lcd.oncontextmenu=e=>e.preventDefault()
 document.onvisibilitychange=()=>{cancelTouch();prev=performance.now()}
 $('paddle').oninput=e=>setPaddle(e.target.value)
@@ -191,5 +229,5 @@ $('csv').onclick=()=>{
  a.href=url;a.download='Primus-simulation-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
 }
 window.onresize=plot
-document.fonts.ready.then(plot)
+document.fonts.ready.then(()=>{plot();if(ready)paint()})
 boot(true)

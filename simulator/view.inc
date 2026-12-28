@@ -1,0 +1,199 @@
+// Browser-only, read-only lens. Both designs drive the same LVGL targets.
+// Return the native frame for protected dialogs and special service pages.
+API(view) const char *view_name(void){
+ if(so_on||rb_note||confirm_wait)return "Native";
+ if(ov_o){
+  if(ask_o==ov_o&&ov_fn==menu_draw)return "Menu";
+  if(ask_o==ov_o&&!ov_fn)return "Question";
+  return "Native";
+ }
+ if(cur==M_PLSET || (gl[cur].box && gp[cur].more==gl_page && cur!=M_UPD && !gp[cur].nb)){
+  gl_rows();return "List";
+ }
+ return ui_naoken_screen_name(cur);
+}
+static lv_obj_t *view_row(int i){
+ if(cur==M_PLSET||!gl[cur].box||i<0||i>GL_N)return NULL;
+ return gl_r[i];
+}
+static const mk_shot_t *view_shot(void){
+ if(cur==M_BREW)return b_shot(bv.run);
+ if(cur==M_PROF&&p_tab==TAB_HIST&&mk_hist_count())return mk_hist_get(p_hk);
+ return NULL;
+}
+API(number) float view_num(int k,int i){
+ switch(k){
+ // Theme, sensors and home gesture previews
+ case 0:return nk_th();
+ case 1:return pl_sensors;
+ case 2:return hp.cell==0?hp.temp:g_prefs.brew_temp;
+ case 3:return hp.cell==2?hp.steam:g_prefs.steam_power;
+ case 4:return h_max();
+ case 5:return hp.cell==1?hp.tw:mk_dose();
+ case 6:return hv.can;
+ case 7:return pl_boiler_arc(ctrl_status())/82.f;
+ case 8:return pl_steam_arc(ctrl_status())/82.f;
+ case 9:return pl_direction;
+ // Value editor and layout
+ case 10:return N.v;
+ case 11:return N.min;
+ case 12:return N.max;
+ case 14:return N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;
+ case 15:return pl_slider_active();
+ case 16:return n_has_def;
+ case 17:return pl_home_layout;
+ case 18:return pl_layout_tab;
+ case 19:return hv.pf;
+ // Scroll viewport and visible rows
+ case 20:return cur==M_PLSET;
+ case 21:return gl_top();
+ case 22:return gl_step();
+ case 23:return cur==M_PLSET?112-gl[cur].offset:gl_y0();
+ case 24:return gl[cur].offset;
+ case 25:return gl_limit();
+ case 26:return gl_height();
+ case 27:return cur==M_PLSET?pl_index_count():GL_N+1;
+ case 28:return view_row(i)&&gl_dim(lv_obj_get_child(view_row(i),0));
+ case 29:return view_row(i)&&lv_obj_has_flag(lv_obj_get_child(view_row(i),1),LV_OBJ_FLAG_USER_2);
+ // Profiles, espresso and brewing
+ case 30:return p_tab;
+ case 31:return pv.empty;
+ case 32:return pv.prev;
+ case 33:return pv.next;
+ case 34:return pv.plus;
+ case 35:return pv.fav;
+ case 38:return bv.run;
+ case 39:return bv.ws;
+ case 40:return g_prefs.br_preset;
+ case 41:return bp()->temp;
+ case 42:return bp_total(bp());
+ case 43:return bp()->n;
+ case 44:return cur==M_BRSTEP?bw_w0(bp(),bw_edit):wv.w0;
+ case 45:return cur==M_BRSTEP?bw_edit:wv.i;
+ case 46:return bp()->g[i];
+ case 47:return bp()->flow[i];
+ case 48:return bp()->start_s[i];
+ case 49:return wv.can;
+ case 50:return menu_n;
+ case 51:return ov_back;
+ case 52:return ov.acc;
+ case 53:return pi_w.end;
+ case 54:return pi_w.method;
+ case 55:return g_prefs.sm_s;
+ case 56:return g_prefs.sm_g;
+ case 57:return pl_ready();
+ case 58:return pi_mode;
+ case 59:return BW_WIN;
+ case 60:return wv.h[i];
+ case 61:return BR_POURS;
+ case 63:return nk_mirror_on();
+ case 64:return nk_mirror_ctl();
+ // Espresso step editor
+ case 68:return E.n;
+ case 69:return e_sel;
+ case 70:return e_first;
+ case 71:return e_last();
+ case 72:return E.n<MK_SEG_MAX;
+ case 73:return e_x(e_t0(i));
+ case 74:return E.tgt[i];
+ case 75:return E.ramp[i]/e_w_of(i);
+ case 76:return e_max();
+ case 77:return E.kind==SEG_FLOW;
+ case 78:return wv.ns;
+ case 79:return e_span();
+ case 81:return gp[cur].dim;
+ case 82:return g_prefs.auto_off_min;
+ case 83:return g_prefs.auto_off_heat;
+ case 84:return g_prefs.aoff_screen;
+ case 85:return sc_sel;
+ case 86:return SE.n;
+ case 87:return se()->h;
+ case 88:return se()->m;
+ case 89:return se()->days;
+ case 90:return se()->flags;
+ case 91:return se()->temp;
+ case 92:return nk_mirror_srv_pairs()>0;
+ case 93:return nk_mirror_ext();
+ case 94:return b_goal(b_shot(bv.run),bv.run);
+ case 95:return mk_scale_time_only();
+ case 96:return pl_cert_page;
+ }
+ return 0;
+}
+API(word) const char *view_word(int k,int i){
+ const mk_shot_t *h;
+ switch(k){
+ case 0:return hv.l1;
+ case 1:return hv.l2;
+ case 2:return pl_dirs[pl_direction];
+ case 3:return N.title;
+ case 4:return num_txt(N.v);
+ case 5:return N.unit;
+ case 6:return n_sub_dose>0?fmt("%.1f g · 1 : %.2f",(double)n_sub_dose,(double)N.v/n_sub_dose):n_sub_txt;
+ case 7:return num_txt(n_def);
+ case 8:return cur==M_PLSET?"설정":gl[cur].title;
+ case 9:return cur==M_PLSET?"":gl[cur].sub;
+ case 10:return cur==M_PLSET?pl_titles[i]:view_row(i)?lv_label_get_text(lv_obj_get_child(view_row(i),0)):"";
+ case 11:return cur==M_PLSET?pl_summary(i):view_row(i)?lv_label_get_text(lv_obj_get_child(view_row(i),1)):"";
+ case 12:return cur==M_SCHED?gl_foot:"";
+ case 13:return pv.name;
+ case 14:return pv.sub;
+ case 15:return pv.val;
+ case 16:h=view_shot();return h&&h->name[0]?h->name:"수동 추출";
+ case 17:{const char *t;b_top_line(ctrl_status(),bv.run,&t);return t;}
+ case 18:return bv.l2;
+ case 19:return bv.big;
+ case 20:return bv.pv;
+ case 21:return bv.fv;
+ case 22:return bv.wv;
+ case 23:return wv.l1;
+ case 24:return wv.g;
+ case 25:return wv.tm;
+ case 26:return menu_title;
+ case 27:return menu_items[i].t;
+ case 28:return lv_label_get_text(ask_title);
+ case 29:return lv_label_get_text(ask_text);
+ case 30:{dcell_t c={0};pw_get(i-2,&c);return fmt("%s %s",c.val,i==2?(pi_w.method?"mL/s":"bar"):i==3&&pi_w.end==2?"mL":"초");}
+ case 31:{dcell_t c={0};bc_get(i,&c);return fmt("%s · %s",c.name,c.val);}
+ case 32:return sv.l2;
+ case 33:return pl_reading(ctrl_status(),i);
+ case 40:return gp[cur].c==&dm_search?"search":gp[cur].c==&dm_next?"next":gp[cur].c?"check":"";
+ case 41:return gp[cur].r==&dm_trash?"trash":gp[cur].r?"more":"";
+ case 42:return lv_label_get_text(mi_st);
+ case 43:return lv_label_get_text(mi_adr);
+ case 44:return lv_label_get_text(mi_pinv);
+ case 45:return lv_label_get_text(mi_state);
+ case 35:return ed_title();
+ case 36:case 37:{dcell_t c={0};ew_get(i,&c);return fmt("%s",k==36?c.name:c.val);}
+ case 38:return pour_name(i);
+ case 39:{dcell_t c={0};bc_get(i,&c);return fmt("%s",c.val);}
+ case 34:{float fd,end;int hold;bool full;
+  if(mk_smart_plan(g_prefs.sm_s,g_prefs.sm_g,&fd,&end,&hold,&full)&&full)
+    return fmt("첫 방울 %.1f초 · 예상 %.1f초",(double)fd,(double)end);
+  return "목표 경로 · 기록 수집 중";}
+ }
+ return "";
+}
+// n, duration, goal, final weight, then [seconds, bar, flow, target bar, target flow].
+API(trace) float *view_trace(void){
+ static float data[4+5*MK_HIST_PTS];
+ const mk_shot_t *h=view_shot();
+ memset(data,0,4*sizeof(float));
+ if(h){
+  data[0]=h->n;data[1]=h->dur_s;data[2]=b_goal(h,cur==M_BREW&&bv.run);data[3]=h->final_g;
+  for(int i=0;i<h->n;i++){
+   float *p=data+4+5*i;
+   p[0]=h->t[i]*.01f;p[1]=h->p[i]*.01f;p[2]=h->f[i]*.01f;
+   p[3]=p[4]=-1;if(h->sp[i]>0)p[3+(h->spk[i]&1)]=h->sp[i]*.01f;
+  }
+ }else if(cur==M_PROF&&p_tab!=TAB_HIST&&p_cur()>=0){
+  const profile_t *pr=&g_profiles[p_cur()];float d=profile_duration(pr);
+  data[0]=144;data[1]=d;
+  for(int i=0;i<144;i++){
+   float *p=data+4+5*i;uint8_t kind=0;float v=0;
+   p[0]=d*i/144;profile_setpoint(pr,p[0],&kind,&v);
+   p[1]=p[2]=p[3]=p[4]=-1;p[1+(kind==SEG_FLOW)]=v;
+  }
+ }
+ return data;
+}

@@ -143,10 +143,10 @@ API(start) int start(uint32_t unix_s){
  if(!load("prefs",&p,sizeof p)){
   prefs_defaults(&p);p.heat_on=true;p.steam_keep=true;p.steam_on=true;p.theme=1;p.steam_power=5;p.max_flow=4.3f;
   save("prefs",&p,sizeof p);
-  uint8_t m=6;save("thm6",&m,1);m=4;save("thm4",&m,1);uint8_t layout=1;save("pl-steam-ui",&layout,1);
+  uint8_t m=6;save("thm6",&m,1);m=4;save("thm4",&m,1);uint8_t mask=7;save("pl-temp",&mask,1);uint8_t layout=1;save("pl-steam-ui",&layout,1);
  }
  epoch=unix_s-25;
- fw_dll_start(&host);pl_sensors=7;
+ fw_dll_start(&host);
  return (int)pixels;
 }
 API(advance) int advance(int ms){
@@ -192,4 +192,12 @@ API(shortcut) int quick(int cmd){
  default:return 0;
  }
  return 1;
+}
+#include "view.inc"
+
+// Desktop wheel input shares the list's drag bounds and invalidation path.
+API(wheel) void sim_wheel(int dy){
+ if(strcmp(view_name(),"List")||gs.active)return;
+ lv_anim_delete(&gl[cur],gl_shift);
+ gl_shift(&gl[cur],gl[cur].offset+dy);
 }

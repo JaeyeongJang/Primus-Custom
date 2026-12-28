@@ -16,6 +16,7 @@ with sync_playwright() as pw:
     run=p.evaluate
     p.wait_for_function('ready && m.screen()==="Home"',timeout=5000)
     run('document.fonts.ready')
+    p.locator('[data-design=classic]').click()
     for w in [360,390,1280]:
         p.set_viewport_size({'width':w,'height':880})
         assert run('document.documentElement.scrollWidth<=innerWidth')
