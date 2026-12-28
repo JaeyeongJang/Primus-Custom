@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.9 · 프로필 편집과 LCD 수신 시험
+
+[설치 및 시험 안내](firmware/v0.9/README.md) · [KD360X 시험용 BIN](firmware/v0.9/Primus-Local-v0.9-KD360X-test.bin) · [편집 화면](firmware/v0.9/editor09.png)
+
+웹 프로필 저장은 머신에 실제로 기록됩니다. 조작 버튼은 LCD 수신 번호만 표시합니다. 실물 검증 전인 서명 없는 시험판입니다. 현재 빌드 스크립트는 0.9용입니다.
+
 ## 0.8 · 실기 대시보드
 
 [설치 조건 및 사용 안내](firmware/v0.8/README.md) · [시험용 BIN](firmware/v0.8/Primus-Local-v0.8-KD360X-test.bin) · [홈 미리보기](firmware/v0.8/home08.png) · [추출 그래프](firmware/v0.8/espresso08.png)

@@ -225,7 +225,7 @@ function device(){
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })
  html('deviceCards',[
-  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한','읽기 전용'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
+  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한','프로필 편집'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
   card('블루투스 저울',[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],['배터리',battery()],['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]]),
   card('추출 상태',[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']]),
   card('가열과 급수',[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]]),
@@ -238,10 +238,11 @@ function device(){
 }
 function render(){
  if(!live)return
+ refreshControls()
  const problem=[!live.link_ok?'메인보드 통신 끊김':'',lErrors(live.err),notice,failed].filter(Boolean).join(' · ')
  $('warning').hidden=!problem;text('warning',problem)
  $('openShot').hidden=!run||tab==='home'
- text('footer',fw+' · 읽기 전용 · '+rt+' ms')
+ text('footer',fw+' · 프로필 편집 · '+rt+' ms')
  ;({home,espresso:espressoTab,brew:brewTab,history:historyTab,device})[tab]()
 }
 function lErrors(err){return err?'오류 '+err+' · '+faultNames.filter((v,j)=>err&(1<<j)).join(', '):''}
@@ -291,7 +292,7 @@ function connection(ok){
  $('offline').hidden=ok
  text('status',ok?'연결됨 · '+rt+' ms':'수신 중단')
  $('status').classList.toggle('bad',!ok)
- if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=08">연결 확인</a>')
+ if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=09">연결 확인</a>')
 }
 async function archiveStep(){
  const token=cloud
@@ -400,6 +401,7 @@ setInterval(()=>{if(stamp&&Date.now()-stamp>2600)connection(false)},800)
  try{
   const root=await fetch('/',{cache:'no-store',redirect:'error'})
   const body=await root.text()
+  csrf=/csrf:"([a-zA-Z0-9]{32})"/.exec(body)?.[1]||""
   fw=/fw:"([^"]{1,32})"/.exec(body)?.[1]||''
   if(!fw){paused=true;connection(false);return}
  }catch{}

@@ -24,3 +24,18 @@ summary{cursor:pointer}pre{overflow:auto;max-height:460px;font-size:12px;white-s
 @media(max-width:360px){.wrap{padding-left:10px;padding-right:10px}.hero,article{padding:13px}.seg button,nav button{font-size:12px}.metric strong{font-size:20px}.metric em{font-size:11px}.row{font-size:12px}.seg button{padding:8px 12px}}
 #monitor{scroll-margin-top:125px}.pill{white-space:nowrap}#offline{position:sticky;top:112px;z-index:4}#monitor h2{max-width:75%}
 @media(max-width:700px){#monitor{scroll-margin-top:108px}#offline{top:99px}}
+
+.probes,.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}
+.probes button,#fields button{background:#edf2eb;color:#264e40;border-radius:12px;padding:12px}
+button:disabled{opacity:.52;cursor:default}
+#ack,#saved,#feedback{font-size:14px;line-height:1.6;color:#24513e}
+#feedback{color:#a33418}
+dialog{width:min(94vw,590px);max-height:90dvh;overflow:auto;border:none;border-radius:22px;background:#fffdf8;color:#243c32;padding:20px}
+dialog::backdrop{background:#112c2388}
+#fields label{font-size:13px;color:#4c625a;display:grid;gap:6px;min-width:0}
+#fields input,#fields select{min-width:0;width:100%;border:1px solid #ccd7ce;border-radius:10px;padding:10px;background:white;color:#203e34;font:inherit;font-size:16px}
+#fields .inputs{margin:12px 0 18px}
+#fields fieldset{border:1px solid #dce1da;border-radius:14px;min-width:0;margin:14px 0;padding:12px}
+#fields legend{font-size:14px;font-weight:bold}
+#home>.cols+article,#editE,#editB{margin-top:14px}
+#editor{margin:auto}

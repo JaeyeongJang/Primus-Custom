@@ -25,6 +25,7 @@ static void pl_format(wb_t *b)
         put(b, ",\"heap\":%u,\"heapMin\":%u,\"heapBlock\":%u,\"psram\":%u,\"psramBlock\":%u",
             (unsigned)hf,(unsigned)hm,(unsigned)hl,(unsigned)pf,(unsigned)pl);
         put(b, ",\"wifi_dbm\":%d", pl_wifi_rssi());
+        put(b, ",\"edit\":%d", x->permission);
         int n = 0;
 #define PL_NUM(k) do { double v = x->data[n++]; \
     if (isfinite(v)) put(b, ",\"" #k "\":%.7g", v); else put(b, ",\"" #k "\":null"); } while (0);

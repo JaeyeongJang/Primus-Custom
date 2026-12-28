@@ -1,4 +1,4 @@
-"""Build a private, unsigned Naoken LCD application for local read-only tests.
+"""Build a private, unsigned Naoken LCD application for profile editing and receipt tests.
 Only modifies build/diagnostic and build/release (disposable). Never connects to hardware or publishes.
 """
 import gzip
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release08'
+OUT = R / 'build/release09'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.8-KD360X-test.bin'
+BIN = 'Primus-Local-v0.9-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -71,9 +71,10 @@ def prepare():
     path = FW / 'src/web/nk_mirror.c'
     s = path.read_text(encoding='utf8')
     start = s.index('    if (url) { wp_load(); if (WP.pin[0])')
-    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=08", addr);\n' + s[s.index('\n', start)+1:]
+    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=09", addr);\n' + s[s.index('\n', start)+1:]
     s = replace(s, 'dev_load(); mp_load(); ctl = MP.ctl == 1;', 'dev_load(); mp_load(); ctl = false;')
-    s = replace(s, '    if (v == ctl) return;', '    if (v || v == ctl) return;')
+    from local09 import edit
+    s = edit(R, FW, s, replace)
     s = replace(s, 'bool nk_mirror_ext(void) { return MP.pad[0] == 1; }',
                 'bool nk_mirror_ext(void) { return false; }')
     s = replace(s, 'if (nk_mirror_ext() == v) return;', 'if (v || nk_mirror_ext() == v) return;')
@@ -88,8 +89,7 @@ def prepare():
 ''' + anchor)
     write(path, s)
     path = PORT / 'web_esp32.cpp'
-    s = replace(path.read_text(encoding='utf8'), '    httpd_register_uri_handler(msrv, &up);',
-                '    (void)up; // Local diagnostics only. No POST /ctl route.')
+    s = path.read_text(encoding='utf8')
     s = replace(s, 'httpd_resp_set_hdr(r, "Cache-Control", "max-age=86400");',
                 'httpd_resp_set_hdr(r, "Cache-Control", strstr(ct, "text/html") ? "no-store" : "max-age=86400");')
     write(path, s)
@@ -136,10 +136,10 @@ def prepare():
                 'float el = run ? (hal_millis() - bw_t0) / 1000.0f : 0;',
                 'float el = run ? (hal_millis() - bw_t0) / 1000.0f : bw_st >= 2 ? (bw_t1 - bw_t0) / 1000.0f : 0;')
     write(path, s)
-    write(FW/'tools/build_number.txt', '1 20261228 1\n')
+    write(FW/'tools/build_number.txt', '2 20261228 2\n')
     dash = R / 'firmware/dashboard'
     html = (dash / 'index.html').read_text(encoding='utf8')
-    for name in ['style.css', 'app.js']:
+    for name in ['style.css', 'app.js', 'editor.js']:
         html = replace(html, '/*' + name + '*/', (dash / name).read_text(encoding='utf8'))
     write(FW / 'web/primus.html', html)
     write(FW / 'web/check.html', (R / 'firmware/check.html').read_bytes())
@@ -158,7 +158,7 @@ def verify(data):
     for name in ['primus.html', 'check.html']:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require(b'/a/check.html?v=08' in data, 'LCD QR target')
+    require(b'/a/check.html?v=09' in data, 'LCD QR target')
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:
         require(marker not in data, 'Unexpected HTTP URL')
 

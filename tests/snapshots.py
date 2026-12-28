@@ -28,6 +28,7 @@ static char *pjs;
 prefs_t g_prefs;
 mk_scale_rec_t g_scale_rec;
 bool mk_scale_registered(void) { return true; }
+bool nk_mirror_ctl(void) { return true; }
 int nk_mirror_viewers(void) { return 1; }
 void *hal_psram_alloc(size_t n) { return calloc(1,n); }
 void hal_psram_free(void *p) { free(p); }

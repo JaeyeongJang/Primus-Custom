@@ -25,7 +25,7 @@ typedef struct {
     double data[0 PL_STATUS(PL_FIELD) PL_PREFS(PL_FIELD)];
     int battery, scale_link, viewers;
     char scale[24], registered[32];
-    int model;
+    int model, permission;
 } pl_info_t;
 #undef PL_FIELD
 typedef struct {
@@ -48,6 +48,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s)
         PL_PREFS(PL_P)
 #undef PL_S
 #undef PL_P
+        x->permission = nk_mirror_ctl();
         x->model = mk_scale_registered() ? g_scale_rec.model : 0;
         snprintf(x->registered, sizeof x->registered, "%s", x->model ? g_scale_rec.name : "");
         x->viewers = nk_mirror_viewers();
