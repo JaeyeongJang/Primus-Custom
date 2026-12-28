@@ -3,6 +3,10 @@
 #include "ports.h"
 static int sim_next;
 static int preview_pending;
+// Only the LCD distinguishes a paused manual goal from an explicit 0 g.
+// In both cases the controller still receives zero.
+static int sim_weight_paused;
+static void remember_pause(int paused);
 void sim_expire_idle(void);
 int sim_goals=-1; // smart shot mask (time=1, weight=2), -1 for native runs
 #include "ui/ui_naoken.c"
@@ -18,6 +22,11 @@ static bool save(const char *k,const void *d,size_t n){return js_write(k,d,n);}
 static bool load(const char *k,void *d,size_t n){return js_read(k,d,n);}
 static bool remove_key(const char *k){return js_write(k,NULL,0);}
 static int wipe(void){return js_write("",NULL,0);}
+static void remember_pause(int paused){
+ if(sim_weight_paused==paused)return;
+ sim_weight_paused=paused;
+ save("sim:weight-paused",&paused,sizeof paused);
+}
 static uint32_t now=10000,epoch;
 static uint32_t time_ms(void){return now;}
 static bool local_clock(int64_t *t){*t=(int64_t)epoch+now/1000;return true;}
@@ -149,6 +158,7 @@ API(start) int start(uint32_t unix_s){
   save("prefs",&p,sizeof p);
   uint8_t m=6;save("thm6",&m,1);m=4;save("thm4",&m,1);uint8_t mask=7;save("pl-temp",&mask,1);uint8_t layout=1;save("pl-steam-ui",&layout,1);
  }
+ if(!p.target_weight)load("sim:weight-paused",&sim_weight_paused,sizeof sim_weight_paused);
  epoch=unix_s-25;
  fw_dll_start(&host);
  return (int)pixels;
@@ -281,8 +291,18 @@ API(layoutSensor) void layout_sensor(int i){
 API(adjust) void adjust(int kind,int value){
  if(!sim_next||ov_o||so_on||rb_note||confirm_wait||g_nk_safe||ctrl_status()->act!=ACT_NONE)return;
  if(cur==M_NUM){
-  if(kind==0&&value>=0&&value<=336)num_apply(N.min+(N.max-N.min)*value/336.f);
-  if(kind==1&&(value==1||value==-1))nw_step(0,value);
+  if(kind==0&&value>=0&&value<=336){
+   // num_apply skips unchanged values, including an explicit tap on 0.
+   if(N.set==set_tw)remember_pause(0);
+   num_apply(N.min+(N.max-N.min)*value/336.f);
+  }
+  if(kind==1&&(value==1||value==-1)){
+   if(N.set==set_tw&&sim_weight_paused){
+    remember_pause(0);
+    num_apply(g_prefs.tw_last+value*N.step);
+   }
+   else nw_step(0,value);
+  }
  }else if(cur==M_AOFF&&kind==2&&value>=0&&value<=5&&AO_MIN[value]!=g_prefs.auto_off_min)ao_min(value);
  else if(cur==M_SCHEDE&&se_rim()&&kind==3&&value>=70&&value<=98)se_rset((value-70)/30.f);
 }

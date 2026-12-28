@@ -21,6 +21,8 @@ def sub(name,old,new):
  assert old in s,old
  p.write_text(s.replace(old,new))
 sub('themes','PL_SLIDER_Y=248','PL_SLIDER_Y=266')
+sub('rim','hp.steam=next=1+roundf(6*f);',
+    'hp.steam=next=sim_next?fmaxf(1,roundf(7*f)):1+roundf(6*f);')
 sub('design','pl_heading(N.title);','pl_heading(pl_limit_key()?"패들 설정":N.title);')
 sub('design','(steam?0xff9769:0xffcc78)','GOLD')
 sub('design','uint32_t label=on?0x24180f:INK;','uint32_t label=on?NIGHT:INK;')
@@ -30,7 +32,12 @@ sub('design','pl_weight_text(125);','''uint32_t fg=N.v>0?NIGHT:INK;
         dl_box(150,103,180,44,22,N.v>0?GOLD:pl_surface(0x4a4239));
         dl_icon(&dm_power20,179,125,fg);
         neo(256,125,18,fg,N.v>0?"목표 끄기":"목표 켜기");''')
-sub('design','if(!pl_heat_key())return;', '''if(N.set==set_tw){num_apply(N.v>0?0:g_prefs.tw_last>0?g_prefs.tw_last:36);return;}
+sub('design','if(!pl_heat_key())return;', '''if(N.set==set_tw){
+        bool off=N.v>0;
+        num_apply(off?0:g_prefs.tw_last>0?g_prefs.tw_last:36);
+        remember_pause(off);
+        return;
+    }
     if(!pl_heat_key())return;''')
 sub('design','vis(pl_heat_area,pl_heat_key());','vis(pl_heat_area,pl_heat_key()||N.set==set_tw);')
 sub('design','pl_bar_area(f,260,384,80)','pl_bar_area(f,283,384,82)')
@@ -99,8 +106,30 @@ static void pl_sensor(lv_event_t *e){
     sim_sensor_bit(1<<(intptr_t)lv_event_get_user_data(e));
 }
 static void sim_sensor_bit(int bit){''')
+sub('touch','mk_dose()+0.5f*delta',
+    '(sim_next&&sim_weight_paused?g_prefs.tw_last:mk_dose())+0.5f*delta')
 sub('ui_naoken_more','clock_wanted(s) && idle >= CLK_IDLE_MS',
     'clock_wanted(s) && (preview_pending || idle >= CLK_IDLE_MS)')
+# Keep the outermost keys clear of the circular inset. LVGL hit testing
+# and the browser renderer both read this one keypad geometry.
+sub('ui_naoken_text','static const int n[3] = { 10, 9, 7 }, y0[3]',
+    '''if (sim_next && k >= 0 && k < 26) {
+        int row = k < 10 ? 0 : k < 19 ? 1 : 2;
+        int first = row == 0 ? 0 : row == 1 ? 10 : 19;
+        int count = row == 0 ? 10 : row == 1 ? 9 : 7;
+        int pitch = row == 0 ? 40 : 42;
+        *x = 240 - count * pitch / 2 + (k - first) * pitch + 2;
+        *y = 151 + 46 * row;
+        *w = pitch - 4;
+        return true;
+    }
+    static const int n[3] = { 10, 9, 7 }, y0[3]''')
+# The native profile store has 32 payload bytes in addition to the editor's
+# 24 character limit. Leave an oversized name in the editor for correction.
+sub('ui_naoken_more','    if (mk_prof_name_used(b, e_prof))',
+    '''    if (sim_next && strlen(b) >= sizeof g_profiles[0].name)
+        return "이름은 32바이트 이내 · 한글 10자까지";
+    if (mk_prof_name_used(b, e_prof))''')
 
 # Keep the exact discrete choices from each menu behind the shared editor.
 p=ui/'ui_naoken.c'
@@ -109,6 +138,10 @@ static void sim_reaction(float v){react_set((int)v);}
 static void ev_ex_react(lv_event_t *e) {
     if(sim_next){num_open("펌프 반응 속도","",0,2,1,0,g_prefs.pump_react,sim_reaction,NULL);return;}
 ''')
+s=replace_once(s,'static void set_tw(float v)\n{',
+               'static void set_tw(float v)\n{\n    remember_pause(0);')
+s=replace_once(s,'g_prefs.tw_last = g_prefs.target_weight; set_tw(0);',
+               'g_prefs.tw_last = g_prefs.target_weight; set_tw(0); remember_pause(1);')
 s=replace_once(s,'static void ev_cl_alarm(lv_event_t *e) {', '''
 static void sim_alarm(float v){g_prefs.clean_alarm_l=CL_L[(int)v];}
 static void ev_cl_alarm(lv_event_t *e) {

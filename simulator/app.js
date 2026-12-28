@@ -33,17 +33,18 @@ function plot(){
  const w=chart.clientWidth,h=chart.clientHeight,d=Math.min(devicePixelRatio||1,3)
  if(!w||!h)return
  chart.width=Math.ceil(w*d);chart.height=Math.ceil(h*d);g.scale(d,d)
- const left=23,right=w-38,top=14,bottom=h-24,span=Math.max(30,Math.ceil(duration/15)*15)
+ g.lineWidth=1;g.font='700 12px NanumSquareNeo';g.textBaseline='middle'
+ const axis=next?'#6d6056':'#646d67'
+ const left=25,right=w-10-Math.ceil(g.measureText(weightTop+'g').width),top=14,bottom=h-24,span=Math.max(30,Math.ceil(duration/15)*15)
  const step=Math.max(1,Math.floor(points.length/(w*2)))
  const x=t=>left+t*(right-left)/span,y=(v,max)=>bottom-Math.max(0,Math.min(1,v/max))*(bottom-top)
- g.lineWidth=1;g.font='12px Arial';g.textBaseline='middle'
  for(let i=0;i<=4;i++){
   let yy=y(i,4)
-  g.setLineDash(i?[3,5]:[]);g.strokeStyle='#dedfd7';g.beginPath();g.moveTo(left,yy);g.lineTo(right,yy);g.stroke()
-  g.fillStyle='#747b74';g.textAlign='right';g.fillText(i*3,left-7,yy)
+  g.setLineDash(i?[3,5]:[]);g.strokeStyle=next?'#e6ddd0':'#dedfd7';g.beginPath();g.moveTo(left,yy);g.lineTo(right,yy);g.stroke()
+  g.fillStyle=axis;g.textAlign='right';g.fillText(i*3,left-7,yy)
   g.textAlign='left';g.fillStyle=next?'#8c4d4b':'#618459';g.fillText(i*weightTop/4+'g',right+6,yy)
  }
- g.fillStyle='#757a75';g.textAlign='center'
+ g.fillStyle=axis;g.textAlign='center'
  const ticks=w<350?3:5
  for(let i=0;i<=ticks;i++)g.fillText(Math.round(span*i/ticks)+'s',x(span*i/ticks),h-7)
  g.setLineDash([]);g.lineWidth=2.2;g.lineJoin='round';g.lineCap='round'
@@ -247,5 +248,9 @@ $('csv').onclick=()=>{
  a.href=url;a.download='Primus-simulation-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
 }
 window.onresize=plot
-document.fonts.ready.then(()=>{plot();if(ready)paint()})
-boot(true)
+// Canvas does not repaint when a font finishes loading. Wait for every
+// bundled weight before measuring or drawing the first frame.
+Promise.all(Array.from(document.fonts,face=>face.load())).then(()=>{
+ plot()
+ boot(true)
+}).catch(fail)

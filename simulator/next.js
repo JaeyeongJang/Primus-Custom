@@ -26,6 +26,8 @@ const face=(()=>{
   flush:'M3 6H21M6 3H18M6 10L5 13M18 10L19 13M4 17L3 20M20 17L21 20M12 11Q6 18 10 20Q12 22 14 20Q18 18 12 11Z',
   settings:'M3 7H12M18 7H21M3 17H6M12 17H21M12 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   back:'M20 12H4M12 4L4 12L12 20',check:'M4 12L10 18L21 6',next:'M9 5L16 12L9 19',prev:'M15 5L8 12L15 19',
+  shift:'M8 21V13H3L12 3L21 13H16V21Z',
+  erase:'M9 4H21V20H9L2 12ZM11 9L17 15M11 15L17 9',
   more:'M5 9L12 16L19 9',plus:'M12 4V20M4 12H20',minus:'M4 12H20',
   edit:'M4 15L17 2L22 7L9 20L3 21ZM14 5L19 10',
   time:'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 6V12L16 14',
@@ -42,19 +44,41 @@ const face=(()=>{
   if(key==='play'||key==='stop')ctx.fill(icons[key]);else ctx.stroke(icons[key])
   ctx.restore()
  }
- function text(str,x,y,size=18,color=ink,max=370,align='center',numeric=false){
-  ctx.font=numeric?'bold '+size+'px Arial,sans-serif':size+'px Neo,sans-serif'
-  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color
-  ctx.fillText(String(str),x,y+size*.045,max)
+ // Measure and draw using the same embedded face. Canvas maxWidth can
+ // horizontally condense Hangul, so fit the type size instead.
+ function font(size,weight=700){
+  ctx.font=weight+' '+size+'px NanumSquareNeo'
  }
- function value(x,y,str,unit,col,size=43,max=140){
-  const u=Math.ceil(size*.43)
-  ctx.font=u+'px Neo,sans-serif'
-  const uw=unit?ctx.measureText(unit).width+5:0
-  ctx.font='bold '+size+'px Arial,sans-serif'
-  const width=Math.min(max-uw,ctx.measureText(str).width)
-  text(str,x-uw/2,y,size,ink,max-uw,'center',true)
-  if(uw)text(unit,x+(width-uw)/2+5,y+size*.12,u,col,uw,'left')
+ function text(str,x,y,size=18,color=ink,max=370,align='center',weight){
+  if(str==null||str===''||max<=0)return
+  const faceWeight=weight??(size>=23?800:color===sub&&size>=16?400:700)
+  font(size,faceWeight)
+  const width=ctx.measureText(str).width
+  if(width>max){
+   size=Math.floor(size*max/width*10)/10
+   font(size,faceWeight)
+  }
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color
+  ctx.fillText(String(str),x,y+size*.045)
+ }
+ function value(x,y,str,unit,col,size=43,max=140,numberColor=ink){
+  const weight=size>=27?900:800
+  const gap=unit?5:0
+  let u=Math.max(12,Math.ceil(size*.43))
+  font(u)
+  let uw=unit?ctx.measureText(unit).width:0
+  font(size,weight)
+  let width=ctx.measureText(str).width
+  if(width+gap+uw>max){
+   const ratio=(max-gap)/(width+uw)
+   u=Math.max(12,Math.floor(u*ratio))
+   font(u);uw=unit?ctx.measureText(unit).width:0
+   size=Math.floor(size*(max-gap-uw)/width*10)/10
+   font(size,weight);width=ctx.measureText(str).width
+  }
+  const left=x-(width+gap+uw)/2
+  text(str,left,y,size,numberColor,width+1,'left',weight)
+  if(unit)text(unit,left+width+gap,y+size*.14,u,col,uw+1,'left',700)
  }
  function box(x,y,width,height,r,c,border){
   ctx.beginPath();ctx.roundRect(x-width/2,y-height/2,width,height,r);ctx.fillStyle=c;ctx.fill()
@@ -67,42 +91,34 @@ const face=(()=>{
  function arc(r,a,b,c,width){
   ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.arc(240,240,r,a*rad,b*rad,b<a);ctx.stroke()
  }
- function dial(a,b,p,color,count,actual){
-  p=clamp(p)
-  const angle=t=>a+(b-a)*t
-  const gap=Math.sign(b-a)*(count>15?1:1.22)
-  for(let j=0;j<count;j++){
-   const start=angle(j/count)+gap,end=angle((j+1)/count)-gap
-   const part=clamp(p*count-j)
-   arc(227,start,end,dim,6)
-   if(part)arc(227,start,start+part*(end-start),color,6)
-  }
-  if(actual!=null){
-   arc(216,a,b,dim,2.6);if(actual>0)arc(216,a,angle(actual),color,2.6)
-  }
- }
  // Marks share the angular coordinate system used by the four rim controls.
  function gauge(from,to,count,major,level,color,actual){
-  const angle=t=>from+(to-from)*t,p=clamp(level)
+  const angle=t=>from+(to-from)*t,p=clamp(level??0)
   arc(224,from,to,dim,1.5)
   if(p)arc(224,from,angle(p),color,2.5)
   for(let i=0;i<=count;i++){
    const a=angle(i/count)*rad,big=i%major===0
    const r=big?226:229
    const x=d=>240+d*Math.cos(a),y=d=>240+d*Math.sin(a)
-   line(x(r),y(r),x(231),y(231),p&&i/count<=p?color:dim,big?1.55:1)
+   const tick=level!=null&&i/count<=p?color:big?(light?'#9d8269':'#8e7460'):dim
+   line(x(r),y(r),x(231),y(231),tick,big?1.55:1)
   }
-  if(p)dot(240+224*Math.cos(angle(p)*rad),240+224*Math.sin(angle(p)*rad),3,color)
+  if(level!=null)dot(240+224*Math.cos(angle(p)*rad),240+224*Math.sin(angle(p)*rad),3,color)
   if(actual!=null){
    arc(217,from,to,dim,2)
    if(actual>0)arc(217,from,angle(actual),color,2.5)
   }
  }
+ // Off retains the saved setting without the live temperature arc.
+ const mutedSetting=()=>light?'#826d60':'#b49e8e'
+ function steamGauge(level){
+  gauge(356,274,7,1,level/7,s[24]?hot:mutedSetting(),s[24]?n(8):null)
+ }
  function cap(key,x,y,r=31,accent=null){
   const down=press&&!press.ignore&&Math.hypot(press.x-x,press.y-y)<r+4
   const c=accent||card
   box(x,y,2*r,2*r,r,c,down?ink:accent||edge)
-  icon(key,x-(key==='play'?1:0),y,r*(accent ? .9 : .8),accent?bg:ink)
+  icon(key,x-(key==='play'?1:0),y,r*(accent ? .9 : .8),accent===dim?sub:accent?bg:ink)
   if(down)dot(x,y,r-2,ink+'24')
  }
  function navigation(){
@@ -129,7 +145,7 @@ const face=(()=>{
   if(flush)cap(s[2]===2?'stop':'flush',321,brew?405:383,31,s[2]===2?hot:null)
  }
  function header(label,subtitle){
-  text(label,240,subtitle?57:68,27,ink,266)
+  text(label,240,subtitle?57:65,26,ink,266,'center',800)
   if(subtitle)text(subtitle,240,90,16,sub,320)
  }
  function tabs(x,y,width,labels,sel,color=accent){
@@ -150,7 +166,7 @@ const face=(()=>{
    const x=240+step*(j-(ids.length-1)/2)
    if(j)line(x-step/2,y-7,x-step/2,y+7,edge,1.5)
    text(sensors[i],x-21,y,14,sub,43)
-   text(w(33,i)+'°',x+23,y,17,[accent,pressureColor,hot][i],44,'center',true)
+   text(w(33,i)+'°',x+23,y,17,[accent,pressureColor,hot][i],46,'center',800)
   })
  }
  const pillWidth=276
@@ -204,13 +220,14 @@ const face=(()=>{
  }
  function home(){
   if(showGuide(press)){guide(press);return}
-  const temp=n(2),steam=n(3),limit=n(4),weightGoal=s[20]?0:n(5)
-  gauge(184,266,28,4,s[23]?(temp-70)/28:0,accent,s[23]?n(7):null)
-  dial(356,274,s[24]?steam/7:0,hot,7,s[24]?n(8):null)
+  const temp=n(2),steam=n(3),limit=n(4),target=n(5)
+  const weightGoal=target||n(125),weightOn=target>0&&!s[20]
+  gauge(184,266,28,4,(temp-70)/28,s[23]?accent:mutedSetting(),s[23]?n(7):null)
+  steamGauge(steam)
   gauge(90,180,s[16]?90:12,s[16]?10:1,limit/(s[16]?9:12),pressureColor)
-  gauge(86,4,100,10,weightGoal/100,gold)
+  gauge(86,4,100,10,weightGoal>0?weightGoal/100:null,weightOn?gold:mutedSetting())
   const ok=n(6)
-  ctx.font='15px Neo'
+  font(15)
   const status=w(0),statusWidth=Math.min(194,ctx.measureText(status).width)
   dot(234-statusWidth/2,65,3,ok?accent:hot)
   text(status,247,65,15,ok?accent:hot,194)
@@ -219,19 +236,19 @@ const face=(()=>{
   // so longer messages never need canvas's horizontal text compression.
   const pad=profile?84:54
   let size=profile?22:18
-  ctx.font=size+'px Neo'
+  font(size,profile?800:700)
   const width=ctx.measureText(name).width
   if(width>pillWidth-pad)size=Math.floor(size*(pillWidth-pad)/width)
   box(240,111,pillWidth,44,22,card,edge)
-  text(name,profile?230:240,111,size,profile?ink:gold,300)
+  text(name,profile?230:240,111,size,profile?ink:gold,pillWidth-pad,'center',profile?800:700)
   if(profile)icon('more',240+pillWidth/2-30,111,18,accent)
   function block(x,y,ic,title,val,unit,c,on=true){
    const color=on?c:sub
-   ctx.font='16px Neo'
+   font(16)
    icon(ic,x-ctx.measureText(title).width/2-4,y,18,color)
    text(title,x+12,y,16,color,104)
    if(on)value(x,y+32,val,unit,c,34,132)
-   else text('꺼짐',x,y+32,24,sub)
+   else text('꺼짐',x,y+32,24,sub,132,'center',700)
   }
   block(116,162,'heat','목표 온도',temp,'°C',accent,s[23])
   block(364,162,'steam','스팀',steam,'단',hot,s[24])
@@ -239,7 +256,7 @@ const face=(()=>{
   cap('settings',240,209,30)
   scaleBadge(240,278,true)
   block(116,249,s[16]?'flow':'pressure',s[16]?'패들 유량':'패들 압력',s[16]?f(limit):limit,s[16]?'mL/s':'bar',pressureColor)
-  block(364,249,'weight','목표 무게',weightGoal,'g',gold,weightGoal>0)
+  block(364,249,'weight','목표 무게',weightGoal,'g',gold,weightOn)
   sensorStrip(326)
   keys('play',false,true,ok,true)
  }
@@ -331,7 +348,7 @@ const face=(()=>{
    }
   }
   if(mode==='Profiles'){
-   if(y>=55&&y<=106&&Math.abs(x-240)<153)return at(x<190?148:x>290?330:240,70)
+   if(y>=61&&y<=110&&Math.abs(x-240)<145)return at(x<195?148:x>285?330:240,70)
    if(y>=112&&y<343&&n(37))return action('cards')
    if(y<343)return {ignore:true}
   }
@@ -382,7 +399,9 @@ const face=(()=>{
   track(72,408,266,fraction(v),c,marks.map(label),marks.map(fraction))
  }
  function number(){
-  const k=n(14),bit=n(98),v=n(10),lo=n(11),hi=n(12)
+  const k=n(14),bit=n(98),active=n(10),lo=n(11),hi=n(12)
+  const v=k===5&&!active?n(125):active
+  const muted=k===5?!active:k===1||k===2?!s[22+k]:false
   const c=bit===2?gold:[accent,accent,hot,pressureColor,pressureColor,gold][k]
   header(bit?bit===1?'목표 시간':'목표 무게':k===3||k===4?'패들 설정':w(3))
   if(bit){
@@ -391,14 +410,15 @@ const face=(()=>{
    text(on?'사용 중':'사용 안 함',213,125,17,on?c:sub)
    toggle(295,125,on,c)
   }else if(k===1||k===2||k===5){
-   const on=k===5?v>0:s[22+k]
+   const on=!muted
    box(240,125,180,44,22,on?c:card,on?c:edge)
    icon('power',184,125,20,on?bg:sub)
    text((k===1?'보일러':k===2?'스팀':'목표')+(on?' 끄기':' 켜기'),254,125,18,on?bg:ink)
   }else if(k===3||k===4)tabs(240,125,222,['압력','유량'],k-3,c)
   else text(w(6)||w(66),240,124,18,sub,294)
-  const str=w(4),time=!!n(114)
+  const str=k===5&&!active?String(v):w(4),time=!!n(114)
   if(time)value(240,202,clock(v),'',c,49,184)
+  else if(muted)value(240,202,str,w(5),mutedSetting(),49,184,mutedSetting())
   else if(/^-?[0-9.]+$/.test(str))value(240,202,str,w(5),c,49,184)
   else text(str,240,202,32,c,178)
   cap('minus',105,202,29);cap('plus',375,202,29)
@@ -407,7 +427,7 @@ const face=(()=>{
   else{
    const steps=bit===1?3:bit===2||heatScale?7:[1,7,6,11,8,5][k]
    const labels=Array.from({length:n(104)||steps+1},(_,j)=>n(104)?w(52,j):+(lo+(hi-lo)*j/steps).toFixed(2))
-   track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
+   track(72,408,266,(v-lo)/(hi-lo||1),muted?mutedSetting():c,labels)
   }
   if(k===1||k===2)text(k===1?'보일러 '+w(33,0)+'°  ·  그룹 '+w(33,1)+'°':'스팀 온도  '+w(33,2)+'°C',240,337,18,sub)
   else if(n(16))text('기본값 '+w(7),240,337,17,accent,146)
@@ -420,7 +440,8 @@ const face=(()=>{
  }
  function temperature(){
   header('온도 상세')
-  sensors.forEach((l,i)=>{
+  sensors.forEach((label,i)=>{
+   const l=i===1?'그룹헤드':label
    const c=[accent,pressureColor,hot][i],x=118+122*i,y=235+45*i
    text(l,x,115,17,c)
    value(x,151,w(33,i),'°C',c,31,113)
@@ -433,7 +454,7 @@ const face=(()=>{
  const swatch=i=>[111+86*(i%4),194+88*Math.floor(i/4)]
  function settingRow(y,height=40){box(240,y,338,height,14,card)}
  function themes(){
-  text('커스터마이즈',240,59,25)
+  header('커스터마이즈')
   tabs(240,115,280,['테마 색상','화면 구성'],n(18))
   if(!n(18))palettes.forEach(([title,base,c],i)=>{
    const [x,y]=swatch(i),active=i===n(0)
@@ -487,9 +508,9 @@ const face=(()=>{
   }
   if(sec)arc(226,-90,sec*6-90,accent,2)
   dot(240+226*Math.cos(a),240+226*Math.sin(a),3.5,accent)
-  text('P R I M U S',240,95,15,accent)
+  text('P R I M U S',240,95,15,accent,170,'center',900)
   text(w(47),240,146,21,sub)
-  text(w(48),240,224,77,ink,284,'center',true)
+  text(w(48),240,224,76,ink,284,'center',300)
   icon('heat',174,301,21,accent);text('그룹  '+w(50),253,301,19,accent)
   if(w(49))text(w(49),240,343,16,sub)
   text(n(101)?'수위 확인':'가열 꺼짐',240,381,16,n(101)?hot:sub)
@@ -540,7 +561,7 @@ const face=(()=>{
  function schedule(){
   const flags=n(90),heat=!(flags&2)
   text('예약 '+(n(85)+1)+' / '+n(86),240,49,21,accent)
-  text(clock(n(87)*60+n(88)),240,101,47,ink,161,'center',true)
+  text(clock(n(87)*60+n(88)),240,101,45,ink,161,'center',900)
   icon('trash',361,103,23,hot)
   Array.from('월화수목금토일').forEach((l,i)=>option(99+i*47,160,40,l,n(89)&1<<i))
   option(165,214,142,'가열 켜기',heat);option(315,214,142,'가열 끄기',!heat)
@@ -603,7 +624,7 @@ const face=(()=>{
    if(isScale)scaleIcon(94,y)
    else if(root)icon(['drop','cup','scale','pressure','time','flush','theme','settings','wifi'][i],94,y,21,accent)
    const left=root||isScale?116:92,right=more?367:387
-   ctx.font='17px Neo'
+   font(17,muted||root?400:700)
    const width=Math.min(ctx.measureText(v).width,root?120:152)
    text(l,left,y,18,muted?sub:ink,right-left-width-10,'left')
    if((v==='켬'||v==='끔')&&!muted)toggle(right-23,y,v==='켬',accent)
@@ -653,9 +674,52 @@ const face=(()=>{
   }
   back()
  }
+ const encoder=new TextEncoder()
+ function keyboard(){
+  const ascii=n(122),layout=n(119),length=n(120),limit=n(123)
+  let entry=ascii?'•'.repeat(length):w(68)
+  const used=limit?encoder.encode(entry.trim()).length:0
+  const warn=n(121)||used>limit
+  const title=n(121)?w(67):warn?'이름이 길어요':limit?w(70):w(67)
+  const counter=used>limit?used+' / '+limit+' B':length+' / '+n(124)
+  text(title,240,56,warn?20:25,warn?hot:ink,258,'center',800)
+  box(240,108,314,54,18,card,warn?hot:edge)
+  line(317,98,317,118,edge,1.5)
+  text(counter,355,108,14,warn?hot:sub,65,'center',700)
+  // Keep the caret and newest syllable visible for a long name.
+  font(20)
+  while(entry&&ctx.measureText(entry).width>201)entry=Array.from(entry).slice(1).join('')
+  const right=100+ctx.measureText(entry).width
+  text(entry,100,108,20,ink,203,'left')
+  line(right+3,97,right+3,119,warn?hot:accent,2)
+  const language=layout===2||layout===3?'한':'EN'
+  const actions=['',language,layout>=4?(ascii?'abc':'한'):'123','공백']
+  for(let k=0;k<=33;k++){
+   const width=n(117,k)
+   if(width<0)continue
+   const x=n(115,k)+width/2,y=n(116,k)+21
+   const selected=n(118)===k||k===30&&layout%2===1
+   const control=k>=30,col=selected?bg:control?accent:ink
+   const keyFill=control?accent+'20':light?'#efe1cf':'#fff1dc1a'
+   box(x,y,width,40,control?18:11,selected?accent:keyFill)
+   if(k===30)icon('shift',x,y,20,col)
+   else text(control?actions[k-30]:w(69,k),x,y,control?16:20,col,width-7,'center',control?800:700)
+  }
+  cap('back',159,383);cap('check',240,395,38,length&&used<=limit?accent:dim);cap('erase',321,383)
+ }
  function question(){
   header(w(28))
-  const rows=w(29).split('\n').flatMap(l=>l.match(/.{1,21}/gu)||[''])
+  const lines=w(29).split('\n'),rows=[]
+  font(Math.min(20,174/lines.length))
+  for(const line of lines){
+   let row=''
+   for(const word of line.split(' ')){
+    const next=row?row+' '+word:word
+    if(row&&ctx.measureText(next).width>336){rows.push(row);row=word}
+    else row=next
+   }
+   rows.push(row)
+  }
   const dy=Math.min(31,216/rows.length)
   rows.forEach((l,i)=>text(l,240,224+dy*(i-(rows.length-1)/2),Math.min(20,dy*.8),ink,336))
   if(n(51))cap('back',159,383)
@@ -832,6 +896,7 @@ const face=(()=>{
  }
  function drawCards(){
   const {count,index}=carousel(),offset=count>1?cardOffset():0
+  // Neighbor cards extend across the inset ring to the physical screen edge.
   for(let j=count>1?-2:0;j<=(count>1?2:0);j++){
    const d=spacing*j+offset
    if(Math.abs(d)>375)continue
@@ -844,7 +909,7 @@ const face=(()=>{
    box(0,0,254,192,28,light?'#fffdf8':card,focus>.6?accent+'86':edge)
    // Only show the curve on a cropped card at the edge of the dial.
    ctx.save();ctx.globalAlpha*=clamp((focus-.55)/.4)
-   text(label,preset>=0?0:-6,-68,21,ink,196)
+   text(label,preset>=0?0:-6,-68,20,ink,196,'center',800)
    if(preset<0)for(let y=-74;y<=-62;y+=6)dot(105,y,1.9,accent)
    text(meta,0,-42,14,sub,213)
    text(summary,0,70,15,ink,225)
@@ -861,11 +926,11 @@ const face=(()=>{
  }
  function profiles(){
   const active=n(30)
-  box(240,82,302,46,23,card,edge)
+  box(240,86,284,44,22,card,edge)
   ;['즐겨찾기','프로필','히스토리'].forEach((l,i)=>{
-   const x=240+(i-1)*96
-   if(i===active)box(x,82,92,38,19,accent)
-   text(l,x,82,16,i===active?bg:ink,76)
+   const x=240+(i-1)*90
+   if(i===active)box(x,86,86,36,18,accent)
+   text(l,x,86,16,i===active?bg:ink,76)
   })
   if(n(31)){
    text(active===2?'아직 추출 기록이 없어요':'저장된 프로필이 없어요',240,209,21)
@@ -878,7 +943,7 @@ const face=(()=>{
   const grams=n(39)?parseFloat(w(22))||0:0
   const weightMax=goal>0?goal:Math.max(40,Math.ceil(grams/40)*40)
   if(live){
-   if(s[24])dial(356,274,s[29]/7,hot,7,s[24]?n(8):null)
+   if(s[24])steamGauge(s[29])
    // Both quadrants originate at six o'clock. The right arc is reversed.
    function meter(r,left,ratio,color){
     const start=left?95:85,span=left?84:-84,t=clamp(ratio)
@@ -908,7 +973,7 @@ const face=(()=>{
  }
  function editor(){
   const sel=n(69),first=n(70),end=n(71),c=n(77)?accent:pressureColor
-  text(w(35),230,45,18,ink,198);icon('more',339,45,17,accent)
+  text(w(35),230,49,18,ink,198,'center',800);icon('more',339,49,17,accent)
   line(72,170,408,170,edge)
   let last=first?n(74,first-1):0
   const y=v=>170-68*clamp(v/(n(76)||1))
@@ -936,7 +1001,7 @@ const face=(()=>{
   return [mask&1?n(55)+'초':'',mask&2?f(n(56))+' g':''].filter(Boolean).join('  ·  ')||'직접 정지'
  }
  function smart(){
-  text('스마트 추출',240,53,25)
+  header('스마트 추출')
   ;['목표 시간','목표 무게'].forEach((label,i)=>{
    const x=155+170*i,c=i?gold:accent,on=goals&(1<<i)
    box(x,143,154,100,21,card)
@@ -1029,7 +1094,7 @@ const face=(()=>{
      const h=(pourHeight-8)*fill
      if(fill)box(x,y+(pourHeight-8-h)/2,step-15,h,13,c+'36')
     }
-    text(w(38,i),x,y-44,15,c,step-14)
+    text(w(38,i),x,y-44,15,c,step-14,'center',800)
     value(x,y-12,Math.round(v),'g',c,25,step-14)
     line(x-26,y+9,x+26,y+9,edge)
     text(time,x,y+25,17,ink,step-15)
@@ -1048,7 +1113,7 @@ const face=(()=>{
  }
  function brewing(){
   if(preset>=0){
-   text('브루잉 프리셋',240,70,24)
+   header('브루잉 프리셋')
    drawCards();keys('check',true,false);return
   }
   const st=s[27]
@@ -1106,7 +1171,7 @@ const face=(()=>{
   ;[,bg,accent]=palettes[index]||palettes[6]
   light=index===3
   ;[ink,sub,dim,card,edge,hot,pressureColor,gold]=light?
-   ['#34241a','#756153','#cdbba6','#f3e7d5','#d8c6af','#b44528','#80622b','#8d551a']:
+   ['#34241a','#735e50','#cdbba6','#f3e7d5','#d8c6af','#a63e23','#765820','#855019']:
    ['#fff5e4','#cebaa7','#57463a','#ffd7af13','#ffd5ad36','#ff936e','#ded392','#ffda82']
   ctx.setTransform(2,0,0,2,0,0)
   ctx.lineCap=ctx.lineJoin='round'
@@ -1114,13 +1179,13 @@ const face=(()=>{
   const wash=ctx.createRadialGradient(240,167,0,240,167,288)
   wash.addColorStop(0,'#ffffff0e');wash.addColorStop(1,'#ffffff00')
   ctx.fillStyle=wash;ctx.fillRect(0,0,480,480)
-  if(!['Home','Profiles','Brewing','BrewStep','Shot','Clock'].includes(mode))arc(229,0,360,edge,1)
+  if(preset>=0||!['Home','Brewing','BrewStep','Shot','Clock'].includes(mode))arc(229,0,360,edge,1)
   const views={Home:home,Number:number,Temperature:temperature,Themes:themes,
    Clock:sleepClock,Run:maintenance,Info:info,List:list,AutoOff:autoOff,ScheduleEdit:schedule,Mirror:web,App:pairing,
-   Preinfusion:pi,ProfilePreinfusion:pi,Menu:menu,Question:question,
+   Preinfusion:pi,ProfilePreinfusion:pi,Menu:menu,Question:question,TextInput:keyboard,
    Profiles:profiles,Shot:shotScreen,Editor:editor,Smart:smart,Brewing:brewing,BrewStep:brewStep}
   ;(views[mode]||fallback)()
-  if(press&&!press.ignore&&press.mode===mode&&!showGuide(press)&&!press.action?.startsWith("card")){
+  if(press&&!press.ignore&&press.mode===mode&&mode!=='TextInput'&&!showGuide(press)&&!press.action?.startsWith("card")){
    dot(press.x,press.y,20,ink+'1f')
    if(press.hold&&!press.moved){
     ctx.save();ctx.translate(press.x-240,press.y-240)

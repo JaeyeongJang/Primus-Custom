@@ -40,6 +40,7 @@ API(number) float view_num(int k,int i){
  case 3:return hp.cell==2?hp.steam:g_prefs.steam_power;
  case 4:return h_max();
  case 5:return hp.cell==1?hp.tw:mk_dose();
+ case 125:return sim_weight_paused&&!mk_dose()&&hp.cell!=1?g_prefs.tw_last:0;
  case 6:return hv.can;
  case 7:return pl_boiler_arc(ctrl_status())/82.f;
  case 8:return pl_steam_arc(ctrl_status())/82.f;
@@ -148,6 +149,19 @@ API(number) float view_num(int k,int i){
  case 110:return ru.dim;
  case 111:return run_water();
  case 112:return ctrl_status()->clean_left_s;
+ // Read the same key bounds and composed labels as the native keyboard.
+ case 115:case 116:case 117:{
+  int x,y,width;
+  if(cur!=M_PNAME||i<0||i>33||(i>25&&i<30)||!tx_rect(i,&x,&y,&width))return -1;
+  return k==115?x:k==116?y:width;
+ }
+ case 118:return tx_hot;
+ case 119:return tx_mode;
+ case 120:return cur==M_PNAME?tx_len():0;
+ case 121:return tx_warn;
+ case 122:return tx_ascii;
+ case 123:return cur==M_PNAME&&tx_done==pn_check?sizeof g_profiles[0].name-1:0;
+ case 124:return cur==M_PNAME?tx_max:0;
  case 104:return N.set==sim_alarm?6:N.set==sim_reaction?3:0;
  }
  return 0;
@@ -167,6 +181,22 @@ API(word) const char *view_word(int k,int i){
  case 5:return N.unit;
  case 64:return N.zero_txt;
  case 65:return n_top_txt;
+ case 67:return cur==M_PNAME?tx_line():"";
+ case 70:return cur==M_PNAME?tr(tx_title):"";
+ case 68:{
+  static char name[140];
+  if(cur!=M_PNAME||tx_ascii)return "";
+  tx_text(name,sizeof name);
+  return name;
+ }
+ case 69:{
+  static char u[8];
+  if(cur!=M_PNAME||i<0||i>25)return "";
+  uint32_t c=tx_code(i);
+  if(!c)return "";
+  u[tx_put(u,c)]=0;
+  return u;
+ }
  case 66:
   if(N.back==M_PREINF)return pi_w.end==2?"프리인퓨전 · 누적량":"프리인퓨전 · 시간";
   if(N.back==M_SYSTEM)return "시스템";
