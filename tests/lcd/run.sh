@@ -17,7 +17,7 @@ for state in 00 01 10 11; do
     PL_BOOT=$state timeout 30 "$D/test11"
 done
 mkdir -p "$D/frames" "$D/catalog"
-(cd "$D/frames"; timeout 30 "$D/test11")
+(cd "$D/frames"; timeout 30 "$D/test11"; PL_QR=1 timeout 30 "$D/test11")
 cd "$D/catalog"
 CATALOG=1 timeout 30 "$D/test11"
 for x in *; do

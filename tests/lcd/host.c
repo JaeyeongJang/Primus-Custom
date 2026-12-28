@@ -147,6 +147,10 @@ static void local_actions(ctrl_status_t *st){
  assert(g_prefs.profile==e&&g_prefs.br_preset==b&&st->act==ACT_NONE&&cur==M_HOME);
  puts("PASS native profile and brewing selections, one HAL tare, lockouts and duplicate rejection");
 }
+static bool local_ip(uint32_t *ip,uint32_t *mask){
+ *ip=0xc000020au;*mask=0xffffff00u;return true; /* simulator 192.0.2.10 */
+}
+static int local_port(bool on){return on?80:0;}
 int main(){
  signal(SIGSEGV,crash);signal(SIGABRT,crash);
  fw_host_t host={.abi=FW_DLL_ABI};
@@ -195,6 +199,14 @@ int main(){
   for(int i=0;i<M_N;i++)if(scr[i]){assert(captured[i]);count++;}
   printf("PASS %u button centers\n",aligned);
   printf("Covered %d registered LCD pages\n",count);return 0;
+ }
+ if(getenv("PL_QR")){
+  host.wifi_status=connected;host.wifi_ip=local_ip;host.mirror_serve=local_port;
+  g_prefs.wifi_on=true;hal_wifi_power(true);nk_mirror_set(true);nk_mirror_tick();
+  show(M_APP);capture_live("qr");
+  assert(cur==M_APP&&!strcmp(mi_last,"http://192.0.2.10/a/check.html"));
+  puts("PASS local LCD QR with stable URL");
+  return 0;
  }
  local_actions(st);
  interactions(st);

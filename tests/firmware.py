@@ -1,4 +1,4 @@
-"""Exercise gzip assets from the built BIN over loopback. No real machine or commands."""
+"""Exercise prepared web pages or gzip assets from the built BIN over loopback. No real machine or commands."""
 import gzip, math
 from urllib.parse import parse_qsl, urlsplit
 import json
@@ -12,21 +12,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release16').glob('*.bin')).read_bytes()
-version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
-pages = {}
-for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
-    try:
-        stream = zlib.decompressobj(31)
-        data = stream.decompress(image[m.start():], 1024 * 1024)
-        if not stream.eof:
+source_mode = sys.argv[1:] == ['--source']
+if source_mode:
+    # Run after firmware.prepare() without invoking the ESP32 toolchain.
+    web = ROOT/'build/diagnostic/naoken_fw/web'
+    version = 'LCD simulator'
+    pages = {'/a/'+name: gzip.compress((web/name).read_bytes(),mtime=0)
+             for name in ('check.html','primus.html')}
+else:
+    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release16').glob('*.bin')).read_bytes()
+    version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
+    pages = {}
+    for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
+        try:
+            stream = zlib.decompressobj(31)
+            data = stream.decompress(image[m.start():], 1024 * 1024)
+            if not stream.eof:
+                continue
+            for name, marker in [('check', '머신 연결 확인'), ('primus', '로컬 대시보드')]:
+                if marker.encode() in data:
+                    pages['/a/'+name+'.html'] = image[m.start():len(image)-len(stream.unused_data)]
+        except zlib.error:
             continue
-        for name, marker in [('check', '머신 연결 확인'), ('primus', '로컬 대시보드')]:
-            if marker.encode() in data:
-                pages['/a/'+name+'.html'] = image[m.start():len(image)-len(stream.unused_data)]
-    except zlib.error:
-        continue
 assert len(pages) == 2
+for page in pages.values():
+    assert not re.search(rb'/a/(?:check|primus)\.html\?', gzip.decompress(page))
 assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes()
 
 
@@ -143,7 +153,7 @@ def run(browser, origin, server):
     errors = []
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html?v=16')
+    page.goto(origin+'/a/check.html')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -164,7 +174,10 @@ def run(browser, origin, server):
     server.link, server.failure = 1, False
     login('012345')
     expect(page.locator('#app')).to_be_visible()
+    expect(page.locator('#app')).to_have_attribute('href','/a/primus.html')
     page.click('#app')
+    expect(page).to_have_url(origin+'/a/primus.html')
+    expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')
     expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.16')
     expect(page.locator('#scale')).to_contain_text('76%')
@@ -272,7 +285,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS v0.16 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS', 'prepared pages' if source_mode else 'v0.16 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
     server.selected=8;server.preset=1;server.tared=False
     server.edit=False;server.goal=36;server.temp=92

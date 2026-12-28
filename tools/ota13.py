@@ -52,6 +52,18 @@ static void http_run(void)
     s = section(path.read_text(), '/* ------------------------------------------------------------ 펌웨어 업데이트 (Naoken', '#define UP_MAX',
                 '#include "pl_channel.h"\n#define UP_LIST_URL PL_LIST\n')
     s = section(s, 'static bool up_mine(', 'static void up_list_values(void);', '#include "offer.inc"\n')
+    # The visible rows are vertically centered, so the old fixed origin put the
+    # progress bar on top of the target version. Use the list's own geometry.
+    s = section(s, '    if (on && cur == M_UPD) {', '    if (on && lv_bar_get_value(up_bar)',
+                '''    if (on && cur == M_UPD) {
+        gl_rows();
+        int y = gl_y0() + gl_cnt() * gl_step() + 24;
+        if (lv_obj_get_y(up_bar) != y) lv_obj_align(up_bar, LV_ALIGN_TOP_MID, 0, y);
+    }
+''')
+    s = replace(s, '    up_gauge_values();\n    gp_nb(M_UPD,', '    gp_nb(M_UPD,')
+    s = replace(s, '    }\n}\nstatic void update_upd_bg(void)',
+                '    }\n    up_gauge_values();\n}\nstatic void update_upd_bg(void)')
     s = replace(s, '    if (!g_prefs.wifi_on) { up_st = 0;', '''    if (up_freed || update_status()->st!=UPD_IDLE) return;
     pl_last_query=hal_millis(); up_n=0; pl_approved=false;
     if (!g_prefs.wifi_on) { up_st = 0;''')

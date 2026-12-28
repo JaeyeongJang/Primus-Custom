@@ -70,8 +70,9 @@ def prepare():
     # This build restricts local PIN sessions to profile edits, selections, scale tare and receipt probes.
     path = FW / 'src/web/nk_mirror.c'
     s = path.read_text(encoding='utf8')
-    start = s.index('    if (url) { wp_load(); if (WP.pin[0])')
-    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=16", addr);\n' + s[s.index('\n', start)+1:]
+    start = s.index('    /* work log 205', s.index('bool nk_mirror_qr_local('))
+    end = s.index('    if (url) { wp_load(); if (WP.pin[0])', start)
+    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html", addr);\n' + s[s.index('\n', end)+1:]
     s = replace(s, 'dev_load(); mp_load(); ctl = MP.ctl == 1;', 'dev_load(); mp_load(); ctl = false;')
     from local09 import edit
     s = edit(R, FW, s, replace)
@@ -168,7 +169,7 @@ def verify(data):
     for name in ['primus.html', 'check.html']:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require(b'/a/check.html?v=16' in data, 'LCD QR target')
+    require(b'http://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
     for value in [b"PL-KD360X-0.16", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:

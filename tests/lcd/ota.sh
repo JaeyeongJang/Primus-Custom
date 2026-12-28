@@ -11,6 +11,6 @@ for sc in ok corrupt digest cut build noack interrupted; do
     PL_SCENARIO=$sc timeout 25 "$TEST_APP" >"$sc.log" 2>&1 || { tail -25 "$sc.log"; exit 1; }
     tail -1 "$sc.log"
 done
-for x in offer list approve; do
+for x in offer list approve download writing; do
     ffmpeg -threads 1 -loglevel error -y -f rawvideo -video_size 480x480 -pix_fmt rgb565le -i "$x" -frames:v 1 "$x.png"
 done
