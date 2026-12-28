@@ -1,0 +1,200 @@
+"""Presentation-only overrides for the pinned Naoken + Local 0.10 UI."""
+def apply_design(root, fw):
+    ui = fw / 'src/ui'
+    (ui/'design.inc').write_bytes((root/'firmware/lcd/design.inc').read_bytes())
+    def patch(name, changes):
+        path = ui / ('ui_naoken_'+name+'.inc' if name else 'ui_naoken.c')
+        text = path.read_text()
+        for old, new in changes:
+            if isinstance(old,tuple):
+                i=text.index(old[0])
+                j=text.index(old[1],i+len(old[0]))
+                text=text[:i]+new+text[j:]
+            else:
+                assert old in text, (name,old)
+                text=text.replace(old,new)
+        path.write_text(text)
+
+    patch('',[
+        ('M_PLTEMP, M_N','M_PLTEMP, M_PLSET, M_N'),
+        ('"Temperature" };','"Temperature", "SettingsIndex" };'),
+        ('#include "ui_naoken_page.inc"','''static void pl_num_page(void), pl_num_controls(lv_obj_t *), pl_shot_page(void), pl_pi_controls(void);
+static void pl_heading(const char *), pl_switch(int,int,bool);
+#include "ui_naoken_page.inc"'''),
+        ('#include "touch.inc"', '#include "touch.inc"\n#include "design.inc"'),
+        ('pl_build_home, pl_build_aux','pl_build_home, pl_build_index, pl_build_aux'),
+        ('id = menu_id();','id = M_PLSET;'),
+        ('ev_to_menu(lv_event_t *e) { ev_to_home(e); }','ev_to_menu(lv_event_t *e) { ev_to_set(e); }'),
+        (('static void mi_rim_paint(void)','    mi_st = gt_label'),'''static void mi_rim_paint(void){ pl_heading("웹 연결"); }
+static void build_mirror(void)
+{
+    lv_obj_t *g = gp_new(M_MIRROR, ev_to_menu, &dm_home, false, ev_to_home, NULL, NULL, mi_rim_paint);
+'''),
+        ('if (pi_mode == 0) { pi_flush(); show(M_HOME); }','if (pi_mode == 0) { pi_flush(); show(pi_from==M_PLSET?M_PLSET:M_HOME); }'),
+        ('"Confirm new firmware"','tr("새 펌웨어 확인")'),('"Press 1 · 2 · 3 in order"','tr("1 · 2 · 3 순서로 누르세요")'),
+        ('"Wrong order"','tr("순서를 확인하세요")'),
+        (r'"Power off before confirming\nto go back to the old firmware"',r'tr("확정 전에 전원을 끄면\\n이전 펌웨어로 돌아갑니다")'.replace('\\\\','\\')),
+        ('"Next: %d"', '"다음 · %d"'),
+        ('dl_t(240, 76, 0, D_SUB, menu_title);','pl_heading(menu_title);'),
+        ('dl_box(140, y + 18, 200, 1, 0, dl_c(D_LINE))','dl_box(108, y + 18, 264, 1, 0, dl_c(D_LINE))'),
+        ('if (id == cur) gl_upd();','if (id == cur) gl_upd();\n    if (id==M_PLSET) dp_all();'),
+    ])
+    patch('dial',[
+        (('static void dl_rim(void)','static void dl_tick'), 'static void dl_rim(void) {}\n'),
+        (('    md_disc(240, cy, 2 * r + 3','\n}'),'''    md_disc(240, cy, 2*r-8, face, false);'''),
+        (('static void dk_put(int id)', 'static void ev_dk_look'),'''static int pl_cy(int k){return k==DW_SHOT?374:383;}
+static void dk_put(int id){
+    int x=(id-1)%2?321:159,y=pl_cy((id-1)/2);
+    if(ov_o)md_inv(ov_o,x-35,y-35,x+35,y+35);
+    else dp_put(x-35,y-35,x+35,y+35);
+}
+static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
+    if(!ic)return;
+    int x=right?321:159,y=pl_cy(k);
+    if(!md_vis(x-34,y-34,x+34,y+34))return;
+    bool down=dk_down==dk_id(k,right);
+    uint32_t bg=dl_c(on||down?D_AM:D_KTOP);
+    md_disc(x,y,65,bg,false);
+    dl_frame(x-32,y-32,64,64,32,dl_c(on?D_AM:D_LINE),1);
+    dl_icon(ic,x,y,dl_c(on||down?D_OKF:D_KIC));
+}
+'''),
+        (('    lv_hit_test_info_t *h = lv_event_get_hit_test_info(e); int k', '\n}'),'''    lv_hit_test_info_t *h=lv_event_get_hit_test_info(e);
+    lv_area_t a;lv_obj_get_coords(lv_event_get_target(e),&a);
+    int x=h->point->x-a.x1-34,y=h->point->y-a.y1-34;
+    h->res=x*x+y*y<=34*34;'''),
+        (('    const dl_mask_t *w = DW[k].w;', '    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);'),'''    lv_obj_t *o=plain(f);
+    lv_obj_set_size(o,68,68);lv_obj_align(o,LV_ALIGN_TOP_LEFT,(r?321:159)-34,pl_cy(k)-34);
+'''),
+        ('major ? 212 : 221, 231, dl_c(major ? D_TXT : D_SUB), major ? 3 : 2','major ? 216 : 224, 232, dl_c(major ? D_AMT : D_SUB), major ? 2 : 1'),
+        ('dl_ray(deg, 209, 235, dl_c(D_NED), 6);','dl_ray(deg, 214, 235, dl_c(D_NED), 3);'),
+        ('bool cards = nk_th()==TH_CREAM && n==3;', 'bool cards = n>1;'),
+        ('x0+2,w->y,x1-x0-4,w->h,18','x0+2,w->y,x1-x0-4,w->h,15'),
+        ('c.dim ? dl_c(D_WSUB) : 0xffffff','c.dim ? dl_c(D_WSUB) : dl_c(i==1 ? D_AMW : D_TXT)'),
+    ])
+    patch('page',[
+        ('    dl_round(383, 38, dl_c(!g->c','    if(g->c) dl_round(383, 38, dl_c(!g->c'),
+        ('dl_rim(); gk_draw', 'dl_box(97,100,286,1,0,dl_c(D_LINE)); gk_draw'),
+    ])
+    patch('list',[
+        ('#define GL_N 5','#define GL_N 4'),('#define GL_H 38','#define GL_H 52'),
+        ('return mn_of(cur) >= 0 ? 118 : 88;', 'return 65;'),
+        (('static int gl_y0(void)', 'static uint32_t gl_col'),'''static int gl_y0(void){ return 218-GL_H/2*(gl_pg>1?GL_N:gl_cnt()); }
+'''),
+        ('int cy = y + 18','int cy = y + GL_H/2'),
+        ('    if (vt[0]) dl_put_max','''    if(!gl_dim(n)&&(!strcmp(vt,tr("켬"))||!strcmp(vt,tr("끔"))))
+        pl_switch(xr-27,cy,!strcmp(vt,tr("켬")));
+    else if (vt[0]) dl_put_max'''),
+        (('    int m = mn_of(cur);\n    if (m >= 0)', '    int y = gl_y0();'),'''    pl_heading(gl[cur].title);
+    if(gl[cur].sub[0])dl_tc(240,91,D_SUB,gl[cur].sub,324);
+    if(gl_pg>1){
+        dl_box(425,115,3,206,1,dl_c(D_LINE));
+        dl_box(425,115+206*gl[cur].page/gl_pg,3,206/gl_pg,1,dl_c(D_AM));
+    }
+'''),
+        ('if (cur == M_SCHED && gl_foot[0])','if (cur == M_SCHED && gl_pg==1 && gl_foot[0])'),
+        ('if (gl_pg > 1) dl_t(240, 331','if (gl_pg > 1) dl_t(240, 335'),
+        ('gl_pg > 1 || m >= 0 ?', 'gl_pg > 1 ?'),
+        ('if (all) dp_put(80, 60, 400, 344);','if (all) dp_all();'),
+        (('    else if (m >= 0) { int id = MN[', '    else if (gl_pg > 1)'), ''),
+        (('    if (m) {\n        dp_rim[id]', '    lv_obj_add_event_cb(t, ev_gl,'), '''    lv_obj_t *t = dk_area(f,240,218,356,210,NULL,NULL);
+'''),
+        ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,NULL,&dm_back,false,back,NULL,ev_gl_next);'),
+    ])
+    patch('num',[
+        (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM)dp_all(); }
+'''),
+        (('    lv_obj_t *f = dp_screen(M_NUM,','\n}'),'''    lv_obj_t *f=dp_screen(M_NUM,pl_num_page,NULL);
+    dw_obj(f,&NW);
+    pl_num_controls(f);'''),
+    ])
+    patch('preinf',[(('static void pi_page(void)', 'static void build_preinf(void)'),'''static void pi_values(void){if(cur==M_PREINF)dp_all();}
+'''),(('    lv_obj_t *f = dp_screen(M_PREINF,','\n}'),'    pl_pi_controls();')])
+    patch('shot',[
+        (('static void b_page(void)', 'static bool b_top_line'), ''),
+        ('dp_screen(M_BREW, b_page, b_over)', 'dp_screen(M_BREW, pl_shot_page, NULL)'),
+        ('240 - hw, 16, 240 + hw, 39','45, 10, 435, 84'),
+        ('240 - hw, 116, 240 + hw, 139','49, 84, 431, 138'),
+        ('dp_put(170, 56, 310, 98)','dp_put(112, 83, 368, 116)'),
+        ('100, 305, 194, 328','66, 294, 187, 345'),('194, 305, 286, 328','187, 294, 293, 345'),
+        ('286, 305, 380, 328','293, 294, 479, 479'),('140, 305, 230, 328','80, 294, 240, 345'),
+        ('250, 305, 350, 328','240, 294, 400, 345'),
+    ])
+    # The service diagnostics can energise components on press. Keep their hit grid.
+    patch('list',[
+        ('#define GL_N 4','#define GL_N (cur==M_DIAG?5:4)'),
+        ('#define GL_H 52','#define GL_H (cur==M_DIAG?38:52)'),
+        ('gl_r[GL_N]','gl_r[5]'),
+        ('return 218-GL_H','return (cur==M_DIAG?226:218)-GL_H'),
+        ('return 65;', 'return cur==M_DIAG?88:65;'),
+        ('dk_area(f,240,218,356,210,NULL,NULL)','dk_area(f,240,id==M_DIAG?226:218,id==M_DIAG?304:356,id==M_DIAG?226:210,NULL,NULL)'),
+    ])
+    patch('page',[
+        ('dl_wing(DW_COM, false, back ?', 'dl_wing(DW_COM, false, back && g->c!=&dm_back ?'),
+        ('if(g->c) dl_round', 'if(g->c==&dm_back){md_disc(240,383,65,dl_c(D_KTOP),false);dl_icon(&dm_back,240,383,dl_c(D_KIC));return;}\n    if(g->c) dl_round'),
+    ])
+    patch('',[
+        ('static void pl_num_page(void)', '''static void pl_edit_cells(void), pl_edit_fields(lv_obj_t *), pl_bs_page(void), pl_bs_fields(lv_obj_t *);
+static void pl_timer_page(void), pl_timer_fields(lv_obj_t *), pl_pour_page(void);
+static void pl_toggle_at(int,int,bool,uint32_t), pl_next(int,int,int);
+static void pl_num_page(void)'''),
+        ('dw_obj(f, &EW);','pl_edit_fields(f);'),
+        ('"Coffee"', '"P R I M U S"'),
+    ])
+    patch('edit',[
+        ('    dw_draw(&EW);','    pl_edit_cells();'),
+        (('    dl_t(240, 326,','    dl_wing(DW_COM,'),''),
+        (('    if (md_chg(&ed_d, 0,','\n}'),'    dp_all();')
+    ])
+    patch('brewing',[
+        (('static void bw_page_pour(void)', 'static void bw_page(void)'), ''),
+        ('else bw_page_pour();','else pl_pour_page();'),
+        (('static void bs_page(void)', 'static void ev_bs_add'), ''),
+        ('dp_screen(M_BRSTEP, bs_page, bs_over)','dp_screen(M_BRSTEP, pl_bs_page, NULL)'),
+        (('    dp_rim[M_BRSTEP] = &BW_RIM;', '    { lv_obj_t *z = dk_area(f, 240, 316'), '    pl_bs_fields(f);\n'),
+        ('dk_area(f, 352, 276, 52, 40, ev_bs_del, NULL);','dk_area(f, 350, 127, 44, 44, ev_bs_del, NULL);'),
+        ('dk_wing(f, DW_COM, true, ev_bs_add);','dk_area(f, 403,127,44,44,ev_bs_add,NULL);'),
+        ('    if (md_chg(&sd, 1, md_hs(l1)', '    all=true;\n    if (md_chg(&sd, 1, md_hs(l1)'),
+    ])
+    patch('sched',[
+        (('static void se_page(void)','static void build_sched(void)'), ''),
+        (('    lv_obj_t *f = dp_screen(M_SCHEDE,','\n}'),'    pl_timer_fields(dp_screen(M_SCHEDE,pl_timer_page,NULL));'),
+        (('static void schede_values(void)\n{','\n}'),'static void schede_values(void)\n{\n    dp_all();'),
+    ])
+    patch('run',[
+        ('if (run_kind != 2) dl_dial_n(0, run_kind == 3 ? 2 : 1);','if (ru.win && run_kind != 2) dl_dial_n(0, run_kind == 3 ? 2 : 1);'),
+        ('dl_t(240, 89, 0, D_SUB, ru.title);\n        dl_icon(m','pl_heading(ru.title);\n        dl_icon(m'),
+        ('dl_tc(240, 251, D_SUB, ru.sub, 340);','dl_tc(240, 255, D_SUB, ru.sub, 340);\n        if(run_kind==3&&(run_st==30||run_st==31))dl_tc(240,303,D_WARN,"물 전용 · 세정제 사용 금지",334);')
+    ])
+    patch('text',[('dl_box(x, y, w, 42, 8, bg);','dl_box(x, y, w, 42, 14, bg);')])
+    patch('',[
+        ('dl_icon(&dm_logo_coffee, 240, 198, dl_c(D_SUB));','dl_t(240,192,0,D_SUB,"L O C A L");'),
+        ('lv_obj_set_style_arc_width(bt_gauge, 6,','lv_obj_set_style_arc_width(bt_gauge, 3,'),
+        ('gt_label(ask_o, 240, 80, 0, D_SUB, title)', 'gt_label(ask_o, 240, 69, 295, D_AMT, title)'),
+        ('lv_obj_align(ask_text, LV_ALIGN_CENTER, 0, 200 - 240);', 'lv_obj_align(ask_text, LV_ALIGN_CENTER, 0, -21);'),
+        ('gt_label(f, 240, 72, 0, D_TXT, "자동 꺼짐");',''),
+        ('gt_label(f, 240, 72, 0, D_TXT, "펌웨어 정보");',''),
+        ('gt_label(f, 240, 76, 0, D_SUB, "패들 보정");',''),
+        ('gt_label(f, 240, 76, 0, D_SUB, "이전 펌웨어로");',''),
+        ('gt_label(f, 240, 46, 0, D_TXT, "펌웨어 복구");',''),
+        ('d_step = gt_label(f, 240, 74,','d_step = gt_label(f, 240, 86,'),
+        ('gt_label(g, 240, 104, 220,','gt_label(g, 240, 104, 320,'),
+        ('lv_obj_set_size(pp_bar, 280, 8);','lv_obj_set_size(pp_bar, 302, 5);'),
+    ])
+    patch('page',[
+        ('if (gp[cur].more) gp[cur].more();','''if (gp[cur].more) gp[cur].more();
+    switch(cur){
+        case M_AOFF:pl_heading("자동 꺼짐");break;
+        case M_INFO:pl_heading("펌웨어 정보");break;
+        case M_PAD:pl_heading("패들 보정");break;
+        case M_PREV:pl_heading("이전 펌웨어로");break;
+        case M_DFU:pl_heading("펌웨어 복구");break;
+        default:break;
+    }'''),
+    ])
+    patch('shot',[
+        ('snprintf(b, sizeof b, "%d", b_secs(s, h, run))','snprintf(b,sizeof b,"%.1f",run?s->hist_n/10.0:h?h->dur_s:0.0)'),
+        ('dp_screen(M_BREW, pl_shot_page, NULL)','dp_screen(M_BREW, pl_shot_page, pl_shot_over)'),
+        ('static bool b_run(void)', 'static void pl_shot_over(void);\nstatic bool b_run(void)'),
+        ('dn_set(&bn.ned, b_deg(fm ? ctrl_flow_disp() : s->pressure))','dn_set(&bn.ned,184+84*fminf(1,fmaxf(0,(fm?ctrl_flow_disp():s->pressure)/lim)))'),
+    ])

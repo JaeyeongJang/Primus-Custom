@@ -1,5 +1,5 @@
 """Build a private, unsigned Naoken LCD application for profile editing and receipt tests.
-Only modifies build/diagnostic and build/release10 (disposable). Never connects to hardware or publishes.
+Only modifies build/diagnostic and build/release11 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release10'
+OUT = R / 'build/release11'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.10-KD360X-test.bin'
+BIN = 'Primus-Local-v0.11-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -77,6 +77,8 @@ def prepare():
     s = edit(R, FW, s, replace)
     from lcd10 import apply_lcd
     apply_lcd(R, FW)
+    from lcd11 import apply_design
+    apply_design(R, FW)
     s = replace(s, 'bool nk_mirror_ext(void) { return MP.pad[0] == 1; }',
                 'bool nk_mirror_ext(void) { return false; }')
     s = replace(s, 'if (nk_mirror_ext() == v) return;', 'if (v || nk_mirror_ext() == v) return;')

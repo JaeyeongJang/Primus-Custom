@@ -22,16 +22,39 @@ static void flush(int x,int y,int w,int h,const uint16_t *a){
 static void did(char *out,size_t n){snprintf(out,n,"LCDPREVIEW");}
 extern int fw_dll_start(const fw_host_t*);
 extern void fw_dll_redraw(void);
+static bool captured[M_N];
 static void snap(const char *name,int id){
- ts+=100; show(id);
+ captured[id]=true;
+ ts+=100;show(id);assert(cur==id);
  for(int k=0;k<3;k++){ts+=20; page_values(id);dp_all();lv_obj_invalidate(lv_screen_active());fw_dll_redraw();}
  FILE *f=fopen(name,"wb");fwrite(rgb,2,480*480,f);fclose(f);
 }
 bool __wrap_ctrl_paddle_at_zero(void){return true;}
 float __wrap_ctrl_paddle_cmd(void){return 0;}
-static bool sample(void *s){*(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts,.g=0,.seq=ts};return true;}
-static int linkscale(char *k,int n,int *bat){snprintf(k,n,"BLE");*bat=80;return 2;}
+static float fake_g;
+static uint16_t fake_flow[CTRL_HIST];
+const uint16_t *__wrap_ctrl_flow_disp_hist(void){return fake_flow;}
+float __wrap_ctrl_flow_disp(void){return fake_flow[150]*.01f;}
+static bool sample(void *s){*(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts,.g=fake_g,.seq=ts};return true;}
+static int linkscale(char *k,int n,int *bat){if(k&&n>0)snprintf(k,n,"BLE");if(bat)*bat=80;return 2;}
 static bool local_clock(int64_t *t){*t=1796941818;return true;}
+/* A fresh RAM-only store. No persistence or host machine files. */
+static struct {char key[64];size_t size;void *data;} items[64];
+static bool save_item(const char *key,const void *data,size_t size){
+ for(int i=0;i<64;i++){
+  if(items[i].data&&strcmp(items[i].key,key))continue;
+  void *mem=malloc(size);if(!mem)return false;
+  memcpy(mem,data,size);free(items[i].data);items[i].data=mem;items[i].size=size;
+  snprintf(items[i].key,sizeof items[i].key,"%s",key);return true;
+ }
+ return false;
+}
+static bool load_item(const char *key,void *data,size_t size){
+ for(int i=0;i<64;i++)if(items[i].data&&!strcmp(items[i].key,key)&&size==items[i].size){
+  memcpy(data,items[i].data,size);return true;
+ }
+ return false;
+}
 static int contacts,tx,ty;
 static int count(void){return contacts;}
 static bool touch(int *x,int *y){*x=tx;*y=ty;return contacts!=0;}
@@ -45,6 +68,7 @@ static void finger(int x,int y,int dx,int dy,int hold){
  contacts=0;ts+=10;lv_indev_read(in);
  fprintf(stderr,"Touch %d,%d %+d,%+d -> page %d\n",x,y,dx,dy,cur);
 }
+#include "catalog.inc"
 int main(){
  signal(SIGSEGV,crash);signal(SIGABRT,crash);
  fw_host_t host={.abi=FW_DLL_ABI};
@@ -52,6 +76,7 @@ int main(){
  host.millis=ms;host.wall_ms=ms;host.ota=ota_host;host.random=rnd;host.device_id=did;
  host.psram_size=ps;host.psram_alloc=malloc;host.psram_free=free;host.log=logline;host.lcd_flush=flush;host.pressure_adc_try=adc;
  host.scale_sample=sample;host.scale_link=linkscale;
+ host.store_save=save_item;host.store_load=load_item;
  host.clock=local_clock;host.touch_count=count;host.touch=touch;host.touch_point=point;
  fw_dll_start(&host);
  ctrl_status_t *st=(void*)ctrl_status();
@@ -60,9 +85,29 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+ if(getenv("CATALOG")){
+  catalog(st);int count=0;
+  for(int i=0;i<M_N;i++)if(scr[i]){assert(captured[i]);count++;}
+  printf("Covered %d registered LCD pages\n",count);return 0;
+ }
  snap("home",M_HOME);assert(nk_th()==6);
  pl_show_receipt(327);snap("test",M_HOME);ts+=3000;
  snap("home",M_HOME);
+ finger(240,76,0,0,45);assert(cur==M_PLSET);
+ finger(240,208,0,0,40);assert(cur==M_WATER);
+ finger(240,383,0,0,40);assert(cur==M_PLSET);
+ finger(240,300,0,-94,40);assert(pl_group==1&&cur==M_PLSET);
+ finger(240,268,0,0,40);assert(cur==M_SYSTEM);
+ finger(240,278,0,-82,40);assert(gl[M_SYSTEM].page==1);
+ finger(240,383,0,0,40);assert(cur==M_PLSET);
+ finger(155,410,0,0,40);assert(!pl_group);
+ finger(240,148,0,0,40);assert(cur==M_PREINF);
+ finger(240,415,0,0,40);assert(cur==M_PLSET);
+ finger(240,414,0,0,40);assert(cur==M_HOME);
+ finger(122,112,0,0,40);assert(cur==M_NUM);
+ finger(375,213,0,0,40);assert(N.v==93);
+ finger(105,213,0,0,40);assert(N.v==92);
+ finger(240,417,0,0,40);assert(cur==M_HOME);
  finger(240,215,0,0,40);assert(cur==M_PROF);
  snap("profile",M_PROF);
  finger(240,123,0,0,50);assert(ask_o&&menu_n==5);ask_close();
@@ -87,17 +132,25 @@ int main(){
  finger(122,112,0,0,540);assert(!g_prefs.heat_on);
  finger(122,112,0,0,540);assert(g_prefs.heat_on);
  finger(240,159,0,0,50);assert(cur==M_PLTEMP);
- finger(240,195,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);
- finger(240,395,0,0,50);assert(cur==M_HOME);
+ finger(240,314,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);
+ finger(240,424,0,0,50);assert(cur==M_HOME);
  finger(240,215,0,-70,550);assert(cur==M_BEANS);snap("cards",M_BEANS);
  finger(363,88,0,0,50);assert(cur==M_BEANE);snap("editor",M_BEANE);
- finger(158,389,0,0,50);assert(cur==M_BEANS);
- finger(158,389,0,0,50);assert(cur==M_HOME);
+ finger(123,245,0,-29,50);assert(be_d.dose==19);
+ finger(303,113,0,0,40);assert(pl_details);
+ finger(173,113,0,0,40);assert(!pl_details);
+ finger(158,408,0,0,50);assert(cur==M_BEANS);
+ finger(158,408,0,0,50);assert(cur==M_HOME);
  g_prefs.sm_s=30;g_prefs.sm_g=36;
  finger(240,215,70,0,550);assert(cur==M_SMART);snap("smart",M_SMART);
  finger(159,412,0,0,50);assert(cur==M_HOME);
  finger(240,215,0,75,550);assert(cur==M_BREWING);snap("brew",M_BREWING);
- finger(120,260,0,0,50);assert(cur==M_BRSTEP&&bw_edit==0);show(M_BREWING);
+ finger(120,260,0,0,50);assert(cur==M_BRSTEP&&bw_edit==0);
+ finger(420,189,0,0,40);assert(bw_edit==1);
+ finger(60,189,0,0,40);assert(bw_edit==0);
+ finger(240,194,0,0,40);assert(cur==M_NUM);
+ finger(240,417,0,0,40);assert(cur==M_BRSTEP);
+ finger(159,383,0,0,40);assert(cur==M_BREWING);
  finger(366,124,0,0,50);assert(g_prefs.br_preset==1);
  finger(159,412,0,0,50);assert(cur==M_HOME);
  nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);int end=pi.end;
@@ -114,6 +167,10 @@ int main(){
  finger(240,383,0,0,30);assert(bw_st==1);
  finger(240,383,0,0,90);assert(bw_st==3);
  SC.n=1;SC.e[0]=(sched_t){.days=127,.flags=4,.h=7,.m=0,.temp=92};st->t_gp=68;
+ SE=SC;sc_sel=0;show(M_SCHEDE);
+ finger(99,160,0,0,40);assert(se()->days==126);
+ finger(382,265,0,0,40);assert(se()->temp==93&&SC.e[0].temp==92);
+ finger(159,383,0,0,40);assert(cur==M_SCHED&&SC.e[0].days==127);
  snap("clock",M_CLOCK);
  assert(st->act==ACT_NONE);
  puts("LVGL touch and screen checks passed");

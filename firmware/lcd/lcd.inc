@@ -161,9 +161,10 @@ static void milk_home(void){
     neo(350,126,29,INK,fmt("%d",steam));neo(374,130,15,SAND,"단");
     int n=!!(pl_sensors&1)+!!(pl_sensors&2)+!!(pl_sensors&4),j=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
-        int x=240+(2*j++-n+1)*(n==3?49:58);
+        int x=240+(2*j++-n+1)*(n==3?47:58);
         const char *v=pl_reading(s,i);
-        int w=neo(x,159,n==1?48:22,INK,v);
+        uint32_t tint[]={GOLD,0xa6d4c7,CORAL};
+        int w=neo(x,159,n==1?48:22,n==1?INK:tint[i],v);
         neo(x+w/2+(n==1?14:5),n==1?170:155,n==1?18:15,GOLD,n==1?"°C":"°");
     }
     if(s->state!=MS_READY||s->act!=ACT_NONE||!g_prefs.heat_on||ctrl_steam_running())
@@ -212,7 +213,14 @@ static void milk_profile(void){
             neo(55,171+36*i,15,INK,pv.lb[i]);neo(424,171+36*i,15,GOLD,pv.rb[i]);
             neo(pv.txx[i],291,15,SAND,pv.tx[i]);
         }
-        dl_text(240,319,0,INK,&nkt20,pv.val);
+        if(p_tab==TAB_HIST&&mk_hist_count()){
+            const mk_shot_t *h=mk_hist_get(p_hk);int k=h->n?h->n-1:0;
+            neo(129,315,22,INK,fmt("%.1f",h->p[k]*.01));
+            neo(240,315,22,GOLD,fmt("%.1f",h->f[k]*.01));
+            neo(351,315,22,CORAL,h->final_g>0?fmt("%.1f",(double)h->final_g):"—");
+            neo(129,335,15,SAND,"bar");neo(240,335,15,SAND,"mL/s");
+            neo(351,335,15,CORAL,h->target_g>0?fmt("/ %g g",(double)h->target_g):"g");
+        }else dl_tc(240,319,D_TXT,pv.val,357);
     }
     for(int i=-1;i<=1;i+=2){
         int x=240+i*210;unsigned c=(i<0?pv.prev:pv.next||pv.plus)?INK:0x675744;

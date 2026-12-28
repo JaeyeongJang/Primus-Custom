@@ -39,7 +39,7 @@ static void pl_home_update(const ctrl_status_t *s){
     if(all)dp_all();
 }
 static void pl_show_pi(void){
-    pi_mode=0;pi_dirty=false;mk_prof_get_pi(g_prefs.profile,&pi_w);
+    pi_from=cur;pi_mode=0;pi_dirty=false;mk_prof_get_pi(g_prefs.profile,&pi_w);
     if(pi_w.end)pi_last=pi_w.end;
     show(M_PREINF);
 }
@@ -167,17 +167,23 @@ static void pl_build_home(void){
     dk_flush_ev(pl_key(f,332,376,33,NULL),ACT_FLUSH);
 }
 static void pl_temp_page(void){
-    pl_title_line("온도");
+    dial_base();pl_heading("온도 상세");
     const char *labels[]={"보일러","그룹헤드","스팀"};
+    const unsigned tint[]={GOLD,0xa6d4c7,CORAL};
     for(int i=0;i<3;i++){
-        int y=126+i*69;
-        dl_box(81,y-28,318,57,28,pl_sensors&(1<<i)?COCOA:0x332f2a);
-        dl_text(112,y,1,INK,&nkt20,labels[i]);
-        neo(281,y,22,GOLD,fmt("%s°C",pl_reading(ctrl_status(),i)));
-        if(pl_sensors&(1<<i))dl_icon(&dm_check,360,y,GOLD);
+        int x=118+i*122,y=265+i*49;
+        thermo(x,104);
+        dl_text(x,135,0,SAND,&nkt20,labels[i]);
+        neo(x,169,29,tint[i],pl_reading(ctrl_status(),i));
+        neo(x+41,174,15,tint[i],"°C");
+        if(i<2)dl_box(x+60,111,1,68,0,0x554b42);
+        dl_box(99,y-20,282,41,21,0x342f2c);
+        dl_text(137,y,1,INK,&nkt20,labels[i]);
+        pl_toggle_at(342,y,pl_sensors&(1<<i),tint[i]);
     }
-    dl_text(240,329,0,SAND,&nkt20,"프리인퓨전");
-    keycap(240,395,33,3,true);
+    dl_box(70,205,340,1,0,0x544a41);
+    dl_text(240,224,0,SAND,&nkt20,"메인 화면 표시");
+    keycap(240,424,29,3,true);
 }
 static void pl_sensor(lv_event_t *e){
     int bit=1<<(intptr_t)lv_event_get_user_data(e);
@@ -193,9 +199,8 @@ static void pl_smart_go(lv_event_t *e){
 static void pl_build_aux(void){
     if(!hal_store_load("pl-temp",&pl_sensors,1)||pl_sensors<1||pl_sensors>7)pl_sensors=1;
     lv_obj_t *f=dp_screen(M_PLTEMP,pl_temp_page,NULL);
-    for(int i=0;i<3;i++)dk_area(f,240,126+69*i,313,56,pl_sensor,(void*)(intptr_t)i);
-    dk_area(f,240,329,180,43,pl_open_pi,NULL);
-    pl_key(f,240,395,33,pl_return);
+    for(int i=0;i<3;i++)dk_area(f,240,265+49*i,282,42,pl_sensor,(void*)(intptr_t)i);
+    pl_key(f,240,424,30,pl_return);
     f=dp_screen(M_SMART,milk_smart,NULL);
     for(int i=0;i<2;i++)dk_area(f,155+170*i,130,153,98,ev_sm,(void*)(intptr_t)i);
     dk_area(f,240,338,105,39,ev_h_tare,NULL);
@@ -254,7 +259,7 @@ static void pl_glass(lv_event_t *e){
     int n=ww_n(),x=p.x-240+40*n;
     if(x>=0&&x<80*n)ww_tap(x/80);
 }
-static void pl_bw_overlay(void){if(wv.st)bw_over();}
+static void pl_bw_overlay(void){if(wv.st&&wn.ned>=0)dl_ray(wn.ned,219,235,GOLD,3);}
 static void pl_rim_hit(lv_event_t *e){
     lv_hit_test_info_t *h=lv_event_get_hit_test_info(e);
     int x=h->point->x-240,y=240-h->point->y;

@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.11 · LCD 디자인 검토용
+
+[주요 화면과 검증 범위](firmware/design/README.md) · [64장 오프라인 미리보기](firmware/design/Primus-LCD.html)
+
+이 브랜치에는 새 설치 파일이 없습니다. 아래 BIN은 기존 0.10 버전입니다.
+
 ## 0.10 · KD360X 원형 LCD와 터치 제스처
 
 [설치 및 시험 안내](firmware/v0.10/README.md) · [시험용 BIN](firmware/v0.10/Primus-Local-v0.10-KD360X-test.bin) · [SHA-256](firmware/v0.10/Primus-Local-v0.10-KD360X-test.bin.sha256)

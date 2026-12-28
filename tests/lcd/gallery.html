@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Primus Local · KD360X LCD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#181715;color:#f7eddb;font:15px/1.5 system-ui,sans-serif;word-break:keep-all}
+main{max-width:1120px;margin:auto;padding:26px 32px}
+header,.row,nav,.arrows{display:flex;align-items:center;gap:12px}
+header,.arrows{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid #403b35}
+header b{font-size:15px;letter-spacing:.19em;color:#efcf97}
+small,span,p{color:#b8afa0}small{font-size:13px}h1{margin:0;font-size:25px;letter-spacing:-.04em}
+button,select{appearance:none;cursor:pointer;color:inherit;background:#272521;border:1px solid #443d33;border-radius:14px;font:inherit;padding:9px 14px}
+button:hover,select:hover{background:#393028}
+button:focus-visible,select:focus-visible{outline:2px solid #efcf97}
+.row{gap:6%;align-items:start;margin-top:28px}
+.stage{width:49%;text-align:center;position:sticky;top:20px}
+.arrows button{font-size:22px;width:49px;height:49px;border-radius:50%;padding:0}
+#screen{width:100%;max-width:480px;margin:24px auto 12px;border-radius:50%;box-shadow:0 0 0 4px #070706,0 0 0 5px #5a4f40,0 14px 25px #0006;touch-action:pan-y;display:block}
+#count{font-variant-numeric:tabular-nums;font-size:13px;color:#d6b375}
+aside{width:45%}
+nav{flex-wrap:wrap;gap:6px;margin:0 0 16px}
+nav button{font-size:14px;padding:7px 13px;border-radius:22px}
+nav .on{color:#16130d;background:#f0d193}
+#thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-height:65vh;overflow:auto;padding:3px;scrollbar-color:#73624d transparent}
+#thumbs button{padding:10px 4px;font-size:13px}
+#thumbs img{display:block;width:85%;max-width:120px;border-radius:50%;margin:0 auto 8px}
+#thumbs .on{border-color:#f0d193;color:#f0d193;background:#392e22}
+select{width:100%;display:none}
+p{margin:12px 0;font-size:13px}
+@media(max-width:750px){
+main{max-width:540px;padding:14px 18px}.row{display:block;margin-top:15px}.stage,aside{width:100%;position:static}#screen{width:min(97%,52svh);margin-top:17px}header b{font-size:12px}small{font-size:11px}h1{font-size:21px}header{padding-bottom:11px}#thumbs{max-height:none}nav{margin:13px 0}nav button{font-size:13px;padding:6px 11px}#thumbs button{font-size:12px}
+}
+</style>
+<main><header><b>PRIMUS LOCAL</b><small>KD360X　/　LCD 디자인 시안</small></header>
+<div class="row"><section class="stage">
+<div class="arrows"><button id="prev" aria-label="이전 화면">←</button><div aria-live="polite"><span id="count"></span><h1 id="name"></h1></div><button id="next" aria-label="다음 화면">→</button></div>
+<img id="screen" alt="" draggable="false">
+<p>화면을 좌우로 밀거나 화살표로 넘겨 보세요.<br>모의 데이터로 그린 미리보기입니다. 머신과 연결되지 않습니다.</p>
+</section><aside><nav aria-label="분류"></nav><div id="thumbs"></div></aside></div></main>
+<script>
+const pages=/*DATA*/;
+const q=s=>document.querySelector(s), groups=[...new Set(pages.map(x=>x[2]))],screenImg=q('#screen');
+let current=0,category='';
+function button(box,title,run){const b=document.createElement('button');b.textContent=title;b.onclick=run;q(box).appendChild(b);return b}
+function change(i){
+ current=(i+pages.length)%pages.length;
+ const [id,title,group,src]=pages[current];
+ q('#name').textContent=title;
+ q('#count').textContent=group+'　'+String(current+1).padStart(2,'0')+' / '+pages.length;
+ screenImg.src='data:image/png;base64,'+src;screenImg.alt=title;
+ if(group!==category){
+  category=group;q('#thumbs').replaceChildren();
+  pages.forEach(([key,label,g,png],j)=>{
+   if(g!==group)return;
+   const b=button('#thumbs',label,()=>{change(j);if(innerWidth<=750)window.scrollTo(0,0)});
+   b.dataset.id=key;
+   const img=new Image();img.alt='';img.src='data:image/png;base64,'+png;b.prepend(img)
+  })
+ }
+ document.querySelectorAll('button[data-id],nav button').forEach(b=>{
+  const active=b.dataset.id?b.dataset.id===id:b.textContent===group;
+  b.classList.toggle('on',active);b.setAttribute('aria-pressed',String(active))
+ });
+ const b=q('#thumbs .on'),t=q('#thumbs');
+ if(innerWidth>750){
+  if(b.offsetTop+b.offsetHeight>t.offsetTop+t.scrollTop+t.clientHeight)t.scrollTop=b.offsetTop+b.offsetHeight-t.offsetTop-t.clientHeight+4;
+  if(b.offsetTop<t.offsetTop+t.scrollTop)t.scrollTop=b.offsetTop-t.offsetTop-4
+ }
+}
+groups.forEach(g=>button('nav',g,()=>change(pages.findIndex(x=>x[2]===g))));
+q('#prev').onclick=()=>change(current-1);q('#next').onclick=()=>change(current+1);
+document.onkeydown=e=>{if(e.key==='ArrowLeft')change(current-1);if(e.key==='ArrowRight')change(current+1)};
+let sx=0;screenImg.onpointerdown=e=>{sx=e.clientX;screenImg.setPointerCapture(e.pointerId)};
+screenImg.onpointerup=e=>{if(Math.abs(e.clientX-sx)>38)change(current+(e.clientX<sx?1:-1))};
+change(Math.max(0,pages.findIndex(p=>p[0]===location.hash.slice(1))));
+</script>
+</html>
