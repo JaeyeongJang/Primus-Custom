@@ -189,6 +189,9 @@ API(shortcut) int quick(int cmd){
  case 3:ev_h_set(NULL);break;
  case 4:ev_h_prof(NULL);p_tab=TAB_HIST;p_hk=0;prof_values();break;
  case 5:show(M_SMART);break;
+ case 6:
+  if(!hv.pf||ctrl_steam_running())return 0;
+  pl_toggle_pi();pl_home_update(ctrl_status());break;
  default:return 0;
  }
  return 1;
@@ -200,4 +203,15 @@ API(wheel) void sim_wheel(int dy){
  if(strcmp(view_name(),"List")||gs.active)return;
  lv_anim_delete(&gl[cur],gl_shift);
  gl_shift(&gl[cur],gl[cur].offset+dy);
+}
+
+// Browser carousel navigation reuses the existing selection handlers.
+API(selectCard) void select_card(int index){
+ if(ov_o||so_on||rb_note||confirm_wait)return;
+ if(cur==M_PROF){
+  if(index==-1&&p_tab!=TAB_HIST&&!pv.empty)po_open();
+  else if(index>=0&&index<card_count())p_step(index-card_index());
+ }else if(cur==M_BREWING&&!bw_st&&index>=0&&index<3){
+  bw_pre_go(g_prefs.br_preset>2?index+1:index-g_prefs.br_preset);
+ }
 }

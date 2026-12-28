@@ -16,9 +16,19 @@ static lv_obj_t *view_row(int i){
  if(cur==M_PLSET||!gl[cur].box||i<0||i>GL_N)return NULL;
  return gl_r[i];
 }
-static const mk_shot_t *view_shot(void){
+// Read previews by index without changing the active profile or history.
+static int card_count(void){
+ int idx[PROFILE_COUNT];
+ return p_tab==TAB_HIST?mk_hist_count():prof_shown(idx);
+}
+static int card_index(void){return p_tab==TAB_HIST?p_hk:p_k;}
+static const profile_t *card_profile(int k){
+ int idx[PROFILE_COUNT];
+ return k>=0&&k<prof_shown(idx)?&g_profiles[idx[k]]:NULL;
+}
+static const mk_shot_t *view_shot(int k){
  if(cur==M_BREW)return b_shot(bv.run);
- if(cur==M_PROF&&p_tab==TAB_HIST&&mk_hist_count())return mk_hist_get(p_hk);
+ if(cur==M_PROF&&p_tab==TAB_HIST&&k>=0&&k<mk_hist_count())return mk_hist_get(k);
  return NULL;
 }
 API(number) float view_num(int k,int i){
@@ -57,6 +67,9 @@ API(number) float view_num(int k,int i){
  case 29:return view_row(i)&&lv_obj_has_flag(lv_obj_get_child(view_row(i),1),LV_OBJ_FLAG_USER_2);
  // Profiles, espresso and brewing
  case 30:return p_tab;
+ case 36:return card_index();
+ case 37:return card_count();
+ case 97:{nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);return pi.end!=0;}
  case 31:return pv.empty;
  case 32:return pv.prev;
  case 33:return pv.next;
@@ -136,10 +149,15 @@ API(word) const char *view_word(int k,int i){
  case 10:return cur==M_PLSET?pl_titles[i]:view_row(i)?lv_label_get_text(lv_obj_get_child(view_row(i),0)):"";
  case 11:return cur==M_PLSET?pl_summary(i):view_row(i)?lv_label_get_text(lv_obj_get_child(view_row(i),1)):"";
  case 12:return cur==M_SCHED?gl_foot:"";
+ case 46:{
+  if(cur!=M_PROF||i<0||i>=card_count())return "";
+  if(p_tab==TAB_HIST){const mk_shot_t *shot=view_shot(i);return shot&&shot->name[0]?shot->name:"수동 추출";}
+  return card_profile(i)->name;
+ }
  case 13:return pv.name;
  case 14:return pv.sub;
  case 15:return pv.val;
- case 16:h=view_shot();return h&&h->name[0]?h->name:"수동 추출";
+ case 16:h=view_shot(card_index());return h&&h->name[0]?h->name:"수동 추출";
  case 17:{const char *t;b_top_line(ctrl_status(),bv.run,&t);return t;}
  case 18:return bv.l2;
  case 19:return bv.big;
@@ -175,9 +193,9 @@ API(word) const char *view_word(int k,int i){
  return "";
 }
 // n, duration, goal, final weight, then [seconds, bar, flow, target bar, target flow].
-API(trace) float *view_trace(void){
+API(trace) float *view_trace(int index){
  static float data[4+5*MK_HIST_PTS];
- const mk_shot_t *h=view_shot();
+ const mk_shot_t *h=view_shot(index);
  memset(data,0,4*sizeof(float));
  if(h){
   data[0]=h->n;data[1]=h->dur_s;data[2]=b_goal(h,cur==M_BREW&&bv.run);data[3]=h->final_g;
@@ -186,14 +204,26 @@ API(trace) float *view_trace(void){
    p[0]=h->t[i]*.01f;p[1]=h->p[i]*.01f;p[2]=h->f[i]*.01f;
    p[3]=p[4]=-1;if(h->sp[i]>0)p[3+(h->spk[i]&1)]=h->sp[i]*.01f;
   }
- }else if(cur==M_PROF&&p_tab!=TAB_HIST&&p_cur()>=0){
-  const profile_t *pr=&g_profiles[p_cur()];float d=profile_duration(pr);
+ }else if(cur==M_PROF&&p_tab!=TAB_HIST&&card_profile(index)){
+  const profile_t *pr=card_profile(index);float d=profile_duration(pr);
   data[0]=144;data[1]=d;
   for(int i=0;i<144;i++){
    float *p=data+4+5*i;uint8_t kind=0;float v=0;
    p[0]=d*i/144;profile_setpoint(pr,p[0],&kind,&v);
    p[1]=p[2]=p[3]=p[4]=-1;p[1+(kind==SEG_FLOW)]=v;
   }
+ }
+ return data;
+}
+
+// Temperature, total grams, step count, then triples of start, grams and flow.
+API(pourCard) float *pour_card(int index){
+ static float data[3+3*BR_POURS];
+ if(cur!=M_BREWING||index<0||index>=3)return NULL;
+ const br_preset_t *p=&BP.p[index];
+ data[0]=p->temp;data[1]=bp_total(p);data[2]=p->n;
+ for(int j=0;j<p->n;j++){
+  data[3+3*j]=p->start_s[j];data[4+3*j]=p->g[j];data[5+3*j]=p->flow[j];
  }
  return data;
 }

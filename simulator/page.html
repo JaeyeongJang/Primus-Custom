@@ -94,10 +94,12 @@ header{max-width:570px;padding:12px 14px}.actions{gap:1px}.actions button{paddin
 .design{display:flex;gap:3px;padding:4px;border-radius:14px;background:#e7e9e1}
 .design button{border-radius:10px;color:#5d685f;padding:10px 22px;font-size:14px}
 .design [aria-selected=true]{background:var(--green);color:white;box-shadow:0 2px 5px #17312222}
-[data-skin=next]{--p:#377da7;--f:#00856c;--g:#be8032}
+[data-skin=next]{--p:#837322;--f:#bd6332;--g:#8c4d4b;--green:#72472f;--mint:#f5e6d4;--bg:#f7f3ec;--ink:#392b22;--muted:#776b61;--line:#e6ddd0}
 @media(max-width:860px){.brand span{display:none}.design button{font-size:13px;padding:10px 14px}}
 @media(max-width:420px){header{gap:3px;padding:10px}.design button{padding:9px 11px}.brand{gap:4px}.brand b{font-size:16px;letter-spacing:.08em}}
 @media(max-width:357px){.brand svg{display:none}.design button{padding:9px 8px}}
+[data-skin=next] .design,[data-skin=next] .pace,[data-skin=next] #zero{background:#eee5d9}
+[data-skin=next] #paddle::-webkit-slider-thumb{border-color:#643e2b;background:linear-gradient(90deg,transparent 44%,#ffe3b5 44% 56%,transparent 56%) center/100% 15px no-repeat,linear-gradient(#976844,#623b26)}
 </style>
 <header>
  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25a14 14 0 1 1 22 0M10 22a8 8 0 1 1 13-1M16 17l7-10"/><circle cx="16" cy="17" r="2" fill="currentColor"/></svg><b>PRIMUS</b><span>KD360X 시뮬레이터</span></div>
@@ -134,17 +136,17 @@ header{max-width:570px;padding:12px 14px}.actions{gap:1px}.actions button{paddin
    <button id="tare"><svg viewBox="0 0 24 24"><path d="M3 5h18M6 19h12M12 5v14M6 9l-3 5h6zm12 0-3 5h6z"/></svg>영점 조절</button>
   </div>
   <label class="resist">커피 저항<input id="resistance" type="range" min="20" max="180" step="5" value="100"><output id="dragValue">보통</output></label>
-  <p class="hint" id="hint">LCD 중앙의 ▶를 누르면 선택한 프로필로 추출해요.</p>
+  <p class="hint" id="hint">LCD 하단의 ▶를 누르면 선택한 프로필로 추출해요.</p>
  </section>
  <div class="note">오프라인 시뮬레이션 · 온도와 추출값은 가상 센서로 계산합니다.</div>
 </aside>
 </main>
 <dialog id="help">
  <div class="row"><h2>프리머스 사용법</h2><button onclick="this.closest('dialog').close()">닫기</button></div>
- <p><b>신버전</b>　가운데 ▶로 추출하고 아래의 컵, 조절, 물방울 버튼으로 온수, 설정, 플러싱을 사용하세요. 상단 무게는 영점 조절, 온도 표시 줄은 센서 선택입니다. 탭을 바꿔도 같은 가상 머신이 계속 동작합니다.</p>
+ <p><b>신버전</b>　위쪽 조절 버튼은 설정이고 아래 버튼은 온수, 추출, 플러싱입니다. 중앙을 길게 누른 채 위로 밀면 히스토리, 아래는 브루잉, 왼쪽은 프리인퓨전 전환, 오른쪽은 스마트 추출입니다. 상단 무게는 영점 조절, 온도 표시 줄은 센서 선택입니다. 탭을 바꿔도 같은 가상 머신이 계속 동작합니다.</p>
  <p><b>수동 추출</b>　홈에서 패들을 4% 이상 열고 잠시 유지하세요. 패들을 닫으면 추출이 멈춥니다. 0.3초 이상 열면 프로필 추출 도중에도 수동으로 전환됩니다. 자동 정지 후에는 패들을 닫아 주세요.</p>
  <p><b>LCD 조작</b>　목표 온도, 스팀, 압력·유량, 목표 무게를 누르면 상세 설정이 열립니다. 테두리를 따라 밀어 값을 바꾸거나 숫자를 위아래로 드래그하세요. 모드와 무게는 0.5초, 스팀은 1초간 누르면 전환됩니다.</p>
- <p><b>프로필과 브루잉</b>　홈의 프로필 이름을 눌러 선택하고 편집하세요. 이름을 길게 누른 채 아래로 밀면 브루잉, 오른쪽은 스마트 추출, 왼쪽은 프리인퓨전 전환입니다. 패들 아래 바로가기도 홈에서 쓸 수 있어요. 브루잉을 멈추려면 시작 후 0.5초가 지난 뒤 정지 버튼을 꾹 누르세요.</p>
+ <p><b>프로필과 브루잉</b>　홈의 프로필 이름을 눌러 선택하고 편집하세요. 이름을 길게 누른 채 아래로 밀면 브루잉, 오른쪽은 스마트 추출, 왼쪽은 프리인퓨전 전환입니다. 패들 아래 바로가기도 홈에서 쓸 수 있어요. 브루잉의 프리셋 이름을 누르면 카드를 넘겨 선택할 수 있어요. 브루잉을 멈추려면 시작 후 0.5초가 지난 뒤 정지 버튼을 꾹 누르세요.</p>
  <p><b>실험하기</b>　커피 저항이 높으면 같은 압력에서 유량이 줄어듭니다. 스팀 노브는 예열 후 사용하세요. 모니터의 왼쪽 축은 압력과 유량, 오른쪽 축은 무게입니다. CSV에는 최근 추출 데이터가 담깁니다.</p>
  <p><b>저장과 연결</b>　이 파일을 열어 둔 동안 설정·프로필·히스토리를 유지합니다. 파일을 닫으면 사라집니다. 실제 머신, 인터넷, 블루투스, 펌웨어 설치는 연결되지 않습니다. 가상 Wi-Fi에는 실제 비밀번호를 입력하지 마세요.</p>
 </dialog>
