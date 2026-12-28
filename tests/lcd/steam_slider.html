@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Primus · 스팀 설정 비교</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:#f7f5ee;color:#292621;font:16px system-ui,sans-serif;display:grid;place-items:center}
+main{text-align:center;width:min(92vw,480px);padding:22px 0}
+small{color:#785637;font-size:11px;font-weight:bold;letter-spacing:.18em}
+h1{font-size:24px;margin:7px 0 20px;letter-spacing:-.04em}
+nav{background:#e9e5da;border-radius:30px;display:inline-flex;padding:4px;gap:3px}
+button{font:inherit;cursor:pointer;border:0;border-radius:30px;color:inherit;background:none}
+nav button{padding:10px 22px;font-weight:600;font-size:15px}
+[aria-pressed=true]{background:#302821;color:#fff4dc}
+section{position:relative;aspect-ratio:1;margin:26px auto 24px;border-radius:50%;box-shadow:0 0 0 4px #362e27,0 12px 32px #32251e33;overflow:hidden;background:#191919}
+img{width:100%;display:block;pointer-events:none}
+section button,input{position:absolute;margin:0;touch-action:none}
+#power{left:31.25%;width:37.5%;top:21%;height:10%}
+#back{left:43%;width:14%;height:14%;top:76.5%}
+input{left:10%;width:80%;top:45%;height:17%;appearance:none;background:transparent;cursor:grab}
+input::-webkit-slider-thumb{appearance:none;width:12.5%;height:50px;background:transparent}
+input::-moz-range-thumb{width:12.5%;height:50px;border:0;background:transparent}
+input::-moz-range-track{background:transparent}
+section :focus-visible{outline:2px solid #ffe0ad}
+p{margin:6px 0;font-size:14px;line-height:1.55;word-break:keep-all}
+p:last-child{color:#796f62;font-size:13px}
+</style>
+<main>
+<small>PRIMUS · KD360X</small>
+<h1>스팀 설정 비교</h1>
+<nav aria-label="디자인 선택">
+<button id="original" aria-pressed="false">기존 화면</button>
+<button id="slider" aria-pressed="true">슬라이더 시안</button>
+</nav>
+<section>
+<img alt="스팀 설정">
+<button id="power"></button>
+<input type="range" min="1" max="7" step="1" value="5" aria-label="스팀 파워">
+<button id="back" aria-label="기존 화면 보기"></button>
+</section>
+<p id="hint"></p>
+<p>110°C는 예시 값이며 실제 머신과 연결되지 않아요.</p>
+</main>
+<script>
+const frames=/*FRAMES*/;
+const byId=id=>document.getElementById(id);
+const range=document.querySelector('input'), screenImage=document.querySelector('img');
+let on=true, preview=true;
+function draw(){
+  const n=range.value;
+  screenImage.src=frames[preview?Number(on)+'-'+n:'original'];
+  screenImage.alt=preview?'슬라이더 '+n+'단, 스팀 '+(on?'켜짐':'꺼짐'):'기존 설정 화면 5단';
+  range.setAttribute('aria-valuetext',n+'단');
+  byId('power').setAttribute('aria-label',on?'스팀 끄기 시뮬레이션':'스팀 켜기 시뮬레이션');
+  for(const el of [byId('back'),byId('power'),range])el.hidden=!preview;
+  byId('slider').setAttribute('aria-pressed',preview);
+  byId('original').setAttribute('aria-pressed',!preview);
+  byId('hint').textContent=preview?'손잡이를 끌거나 원하는 단계를 눌러 보세요.':'기존 화면은 비교용 이미지예요.';
+}
+byId('slider').onclick=()=>{preview=true;draw()};
+byId('original').onclick=byId('back').onclick=()=>{preview=false;draw()};
+byId('power').onclick=()=>{on=!on;draw()};
+range.oninput=draw;
+draw();
+</script>
+</html>

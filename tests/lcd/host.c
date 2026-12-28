@@ -116,6 +116,7 @@ static void finger(int x,int y,int dx,int dy,int hold){
  fprintf(stderr,"Touch %d,%d %+d,%+d -> page %d\n",x,y,dx,dy,cur);
 }
 #include "interaction.inc"
+#include "steam_slider.inc"
 #include "catalog.inc"
 #include "ota.inc"
 static void local_actions(ctrl_status_t *st){
@@ -184,6 +185,7 @@ int main(){
  assert(!scr[M_BEANS] && !scr[M_BEANE]);
  assert(PL_RADIUS==39 && PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
  if(scenario){update_test(st);return 0;}
+ if(getenv("PL_STEAM_SLIDER")){steam_slider_preview(st);return 0;}
  if(getenv("CATALOG")){
   catalog(st);int count=0;
   for(int i=0;i<M_N;i++)if(scr[i]){assert(captured[i]);count++;}
