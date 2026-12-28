@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release10').glob('*.bin')).read_bytes()
+image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release12').glob('*.bin')).read_bytes()
 version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
 pages = {}
 for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -52,8 +52,20 @@ class MockLCD(BaseHTTPRequestHandler):
         self.server.posts += 1
         req=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert self.path=='/ctl' and self.headers['X-NK-CSRF']=='d'*32 and 'nkm=ui' in self.headers['Cookie']
-        assert self.headers['Origin']=='http://'+self.headers['Host'] and req['pl']==9
+        assert self.headers['Origin']=='http://'+self.headers['Host'] and req['pl'] in (9,12)
         cmd=req['cmd']
+        if req['pl']==12:
+            assert list(req)==['pl','cmd','v']
+            if cmd=='pick':
+                assert req['v']==3
+                self.server.selected=3
+            elif cmd=='preset':
+                assert req['v']==2
+                self.server.preset=2
+            else:
+                assert cmd=='tare' and req['v']==0
+                self.server.tared=True
+            return self.send(json.dumps(dict(ok=True,cmd=cmd,code='sent' if cmd=='tare' else 'selected',v=req['v'])))
         if cmd=='pset':
             assert req['v']==8 and req['tg']==37 and req['s'].startswith('2.5,5,')
             self.server.goal=37
@@ -95,22 +107,22 @@ class MockLCD(BaseHTTPRequestHandler):
             if s.failure:return self.send('offline',503)
             s.seq+=1
             return response(state=3,link_ok=s.link,act=int(s.mode in ('e','b')),scr=3 if s.mode in ('b','done') else 2 if s.mode in ('e','stop') else 1,
-                pressure=0.25,flow=1.3,weight=35,sw=31.4 if s.ble else None,t_hw=96.6,t_gp=94.3,t_st=129,
+                pressure=0.25,flow=1.3,weight=35,sw=(0 if s.tared else 31.4) if s.ble else None,t_hw=96.6,t_gp=94.3,t_st=129,
                 tgt_hw=97,tgt_gp=95,tgt_st=130,err=0,shot=s.shot,hist_n=s.n,pts=pts(40),seq=s.seq,
-                prof='에티오피아 내추럴',phase=3,bt=93,scale=1,heat=1,steam=1,so=0,slp=0,rdy=1,sc='1;31,7,30,93,5',
+                prof='에티오피아 내추럴' if s.selected==8 else '클래식',phase=3,bt=93,scale=1,heat=1,steam=1,so=0,slp=0,rdy=1,sc='1;31,7,30,93,5',
                 uptime_ms=120000+s.seq*400,setpoint=4,stop_reason='목표 도달')
         if path=='/info':
             return response(edit=int(s.edit),scale_link=2 if s.ble else 0,registered='BOOKOO Mini',scale_kind='Bookoo',scale_stage=6 if s.ble else 1,
-                model=1,scale_error=0,battery=76 if s.ble else -1,viewers=1,tare_start=1,frames=318,age_ms=36)
+                model=1,scale_error=0,battery=76 if s.ble else -1,viewers=1,tare_start=1,frames=319 if s.tared else 318,age_ms=36,links=2,tare_ms=123 if s.tared else 0,tare_g=0 if s.tared else None)
         if path=='/prof':
             p=[dict(i=3,n='클래식',b=1,tg=40,mx=9,fl=0),dict(i=8,n='에티오피아 내추럴',b=0,tg=s.goal,mx=10,fl=0)]
-            if 'i' not in query:return response(cur=8,list=p,full=0,ctl=0)
+            if 'i' not in query:return response(cur=s.selected,list=p,full=0,ctl=0)
             i=int(query['i'])
             return response(**next(item for item in p if item['i']==i),pi=[1,0,2,1,4,0,2],
                 m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if s.goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,36]])
         if path=='/brew':
             if s.mode=='b':s.el+=0.4
-            return response(cur=1,ps=[dict(n=2,t=s.temp if i==2 else 90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
+            return response(cur=s.preset,ps=[dict(n=2,t=s.temp if i==2 else 90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
                 st=1 if s.mode=='b' else 2 if s.mode=='done' else 0,i=0,el=s.el,got=125 if s.mode=='done' else s.el*4,
                 sw=32,pour=int(s.mode=='b'),tc=93.4,left=[5,90],end='주입 완료')
         if path=='/shot':
@@ -131,7 +143,7 @@ def run(browser, origin, server):
     errors = []
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html?v=10')
+    page.goto(origin+'/a/check.html?v=12')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -154,14 +166,20 @@ def run(browser, origin, server):
     expect(page.locator('#app')).to_be_visible()
     page.click('#app')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.10')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.12')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
     assert '30s' in page.inner_text('#plot')
-    page.screenshot(path=str(ROOT/'build/home10.png'),full_page=True)
+    page.screenshot(path=str(ROOT/'build/home12.png'),full_page=True)
     expect(page.locator('[data-probe=shot]')).to_be_disabled()
+    expect(page.locator('#tare')).to_be_disabled()
     server.edit=True
+    page.click('#tare')
+    expect(page.locator('#tareMsg')).to_contain_text('0.0 g 수신 확인')
+    expect(page.locator('#grams')).to_contain_text('0.0')
+    assert server.posts==1
+    page.locator('#home').screenshot(path=str(ROOT/'build/tare12.png'))
     for key in ('shot','stop','heat','steam','brew'):
         page.click('[data-probe='+key+']')
         expect(page.locator('#ack')).to_contain_text('수신 확인')
@@ -172,7 +190,7 @@ def run(browser, origin, server):
     expect(page.locator('#detail')).to_contain_text('에티오피아 내추럴')
     page.click('#editE')
     page.fill('#tg','37')
-    page.locator('#editor').screenshot(path=str(ROOT/'build/editor10.png'))
+    page.locator('#editor').screenshot(path=str(ROOT/'build/editor12.png'))
     page.fill('#r0_0','2.5')
     page.click('#save')
     expect(page.locator('#saved')).to_contain_text('다시 읽어 확인')
@@ -181,10 +199,16 @@ def run(browser, origin, server):
     server.goal=39
     page.click('#save')
     expect(page.locator('#feedback')).to_contain_text('설정이 바뀌었습니다')
-    assert server.posts==6
+    assert server.posts==7
     page.click('#cancel')
     page.click('[data-profile="3"]')
     expect(page.locator('#detail')).to_contain_text('클래식')
+    assert server.selected==8
+    page.click('#applyE')
+    expect(page.locator('#msgE')).to_contain_text('클래식 · 머신 선택 확인')
+    expect(page.locator('#applyE')).to_be_disabled()
+    assert server.selected==3
+    page.locator('#espresso').screenshot(path=str(ROOT/'build/pick12.png'))
     tab('brew')
     expect(page.locator('#preset')).to_contain_text('125 g')
     page.click('[data-preset="2"]')
@@ -193,15 +217,24 @@ def run(browser, origin, server):
     page.fill('#bt','94')
     page.click('#save')
     expect(page.locator('#saved')).to_contain_text('다시 읽어 확인')
+    assert server.preset==1
+    page.click('#applyB')
+    expect(page.locator('#msgB')).to_contain_text('프리셋 3 · 머신 선택 확인')
+    expect(page.locator('#applyB')).to_be_disabled()
+    tab('home')
+    expect(page.locator('#selection')).to_contain_text('클래식')
+    expect(page.locator('#selection')).to_contain_text('프리셋 3')
     tab('device')
     expect(page.locator('#deviceCards')).to_contain_text('BOOKOO Mini')
     server.ble=False
     expect(page.locator('#deviceCards')).not_to_contain_text('76%')
+    expect(page.locator("#tare")).to_be_disabled()
     server.ble=True
     server.mode='e';server.n=260
     expect(page.locator('#monitorFoot')).to_contain_text('260개')
+    expect(page.locator('#tare')).to_be_disabled()
     assert server.backfill>=2
-    page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso10.png'))
+    page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso12.png'))
     server.n=265;server.shot+=1;server.mode='stop'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
     expect(page.locator('#monitorFoot')).to_contain_text('265개')
@@ -233,10 +266,15 @@ def run(browser, origin, server):
     page.reload()
     tab('history')
     expect(page.locator('#records button')).to_have_count(2)
-    assert server.posts==7 and not errors,(server.posts,errors)
+    tab('home')
+    # The mock keeps the previous tare timestamp and frame, even though its weight is zero.
+    page.click('#tare')
+    expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
+    assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS v0.10 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests and profile writes')
+    print('PASS v0.12 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
+    server.selected=8;server.preset=1;server.tared=False
     server.edit=False;server.goal=36;server.temp=92
     server.ble=True;server.shot=0;server.seq=0;server.mode="idle";server.n=0;server.el=0;server.backfill=0
     server.posts, server.link, server.failure = 0,1,False

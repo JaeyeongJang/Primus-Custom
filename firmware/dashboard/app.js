@@ -171,7 +171,7 @@ function button(action,i,title,desc,active){
 }
 function espressoTab(){
  if(!profiles)return
- text('ecount','저장 '+profiles.list.length+'개 · 머신 선택 '+(profiles.tn||profiles.list.find(p=>p.i===profiles.cur)?.n||live.prof)+' · 선택은 웹 미리보기에만 적용됩니다.')
+ text('ecount','저장 '+profiles.list.length+'개 · 머신 선택 '+(profiles.tn||profiles.list.find(p=>p.i===profiles.cur)?.n||live.prof)+' · 목록을 눌러 미리본 뒤 머신에 적용하세요.')
  html('profiles',pList().map(p=>button('profile',p.i,p.n,[profiles.cur===p.i?'● 적용 중':'',p.temp?'임시':p.b?'기본':'사용자',p.fl?'유량':'압력',p.tg?p.tg+' g':''].filter(Boolean).join(' · '),selected===p.i)).join(''))
  const d=detail
  if(!d||d.i!==selected)return html('detail',selected==null?'저장된 프로필이 없습니다.':'선택한 프로필을 읽는 중입니다.')
@@ -242,7 +242,7 @@ function render(){
  const problem=[!live.link_ok?'메인보드 통신 끊김':'',lErrors(live.err),notice,failed].filter(Boolean).join(' · ')
  $('warning').hidden=!problem;text('warning',problem)
  $('openShot').hidden=!run||tab==='home'
- text('footer',fw+' · 프로필 편집 · '+rt+' ms')
+ text('footer',fw+' · 프로필과 저울 · '+rt+' ms')
  ;({home,espresso:espressoTab,brew:brewTab,history:historyTab,device})[tab]()
 }
 function lErrors(err){return err?'오류 '+err+' · '+faultNames.filter((v,j)=>err&(1<<j)).join(', '):''}
@@ -292,7 +292,7 @@ function connection(ok){
  $('offline').hidden=ok
  text('status',ok?'연결됨 · '+rt+' ms':'수신 중단')
  $('status').classList.toggle('bad',!ok)
- if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=10">연결 확인</a>')
+ if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=12">연결 확인</a>')
 }
 async function archiveStep(){
  const token=cloud

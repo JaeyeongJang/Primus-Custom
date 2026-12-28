@@ -1,10 +1,12 @@
 # Primus Local
 
-## 0.11 · LCD 디자인 검토용
+## 0.12 · KD360X 저울 영점 조절과 프로필 선택
 
-[주요 화면과 검증 범위](firmware/design/README.md) · [60장 오프라인 미리보기](firmware/design/Primus-LCD.html)
+[설치 및 시험 안내](firmware/v0.12/README.md) · [시험용 BIN](firmware/v0.12/Primus-Local-v0.12-KD360X-test.bin) · [SHA-256](firmware/v0.12/Primus-Local-v0.12-KD360X-test.bin.sha256)
 
-이 브랜치에는 새 설치 파일이 없습니다. 아래 BIN은 기존 0.10 버전입니다.
+0.11 LCD 디자인을 적용했습니다. 웹에서 블루투스 저울 영점 조절, 에스프레소 프로필과 브루잉 프리셋 선택, 기존 프로필 저장이 실제로 반영됩니다. 추출 시작과 정지, 가열, 스팀은 웹 수신 시험 전용입니다. 정지는 머신에서 하세요. 실물 검증 전인 서명 없는 시험판입니다.
+
+[0.11 LCD 디자인](firmware/design/README.md) · [60장 오프라인 미리보기](firmware/design/Primus-LCD.html) · [저울](firmware/v0.12/tare12.png) · [프로필](firmware/v0.12/pick12.png)
 
 ## 0.10 · KD360X 원형 LCD와 터치 제스처
 

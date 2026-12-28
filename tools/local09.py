@@ -1,4 +1,4 @@
-"""Apply the v0.9 profile-only request handler and LCD styling to the private build tree."""
+"""Apply the local allowlisted request handler and LCD styling to the private build tree."""
 from pathlib import Path
 import re
 
@@ -33,8 +33,10 @@ def edit(root, fw, s, replace):
     home_msg(line);
 }
 static void mi_ctl_on(void)'''),
-        (r'연결된 계정이 웹에서\n목표 온도와 추출 시작·정지를\n조작할 수 있습니다. 허용할까요?',r'웹에서 프로필 저장 및\n연결 확인을 허용할까요?\n추출 시작은 할 수 없습니다.'),
+        (r'연결된 계정이 웹에서\n목표 온도와 추출 시작·정지를\n조작할 수 있습니다. 허용할까요?',r'프로필 저장·선택과 저울 영점을\n웹에서 허용할까요?\n추출은 머신에서만 시작합니다.'),
         ('bool pdata = cmd == UI_RM_PSET;', 'bool pdata = cmd == UI_RM_PSET;\n    if (pdata && ask_o) RM_NO("popup", "확인 창이 열려 있습니다");')])
+    patch('ui_naoken.c', [('static void rm_tick(const ctrl_status_t *s)\n{',
+        (root/'firmware/actions.inc').read_text()+'\nstatic void rm_tick(const ctrl_status_t *s)\n{')])
     # Keep all eight choices. Slot 1 is the factory default, slot 3 now selects deep green.
     patch('ui_naoken.c', [
         ('{ "딥 그린", th1 }', '{ "딥 그린", th3 }'),

@@ -9,6 +9,17 @@ function locked(){
 function refreshControls(){
  const reason=locked(),blocked=!!reason||sending||Date.now()<cooldown
  for(const id of ['permission','hint'])text(id,reason||'허용됨 · 머신 화면을 터치한 뒤에는 3초간 기다려 주세요.')
+ const wait=reason||(![2,3].includes(live.state)?'예열 또는 준비 상태에서 사용할 수 있습니다.':'')
+ const scaleWait=wait||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
+   info.tare_pending||info.taring?'영점 처리 중입니다.':'')
+ $('tare').disabled=blocked||!!scaleWait
+ text('tareHint',scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
+ for(const k of ['E','B']){
+  const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur
+  const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
+  $('apply'+k).disabled=blocked||!!wait||!valid||cur===slot
+  text('hint'+k,wait||(cur===slot?'현재 머신에 적용 중입니다.':valid?'선택만 바뀌며 추출은 시작되지 않습니다.':'저장된 항목을 선택하세요.'))
+ }
  for(const b of probes)b.disabled=blocked
  $('save').disabled=blocked
  $('cancel').disabled=sending
@@ -146,3 +157,51 @@ $('editForm').onsubmit=e=>{
  })
 }
 refreshControls()
+
+// Acknowledgement, then a separate read. Never repeat a POST after an uncertain result.
+$('tare').onclick=()=>command('tareMsg',async()=>{
+ const before=await get('/info')
+ if(before.scale_link!==2||!num(before.frames)||before.age_ms>500||before.tare_pending||before.taring)
+  throw Error('저울에서 새 무게를 받을 때까지 기다려 주세요.')
+ const reply=await post({pl:12,cmd:'tare',v:0})
+ if(reply.code!=='sent'||reply.v!==0)throw Error('영점 요청 응답을 확인할 수 없습니다.')
+ text('tareMsg','요청 접수 · 저울의 새 측정값을 기다리고 있습니다.')
+ due.info=0
+ for(let i=0;i<6;i++){
+  await new Promise(resolve=>setTimeout(resolve,450))
+  let s
+  try{s=await get('/info')}catch{break}
+  if(s.scale_link!==2||s.links!==before.links)break
+  if(s.tare_ms && s.tare_ms!==before.tare_ms && s.frames!==before.frames &&
+    s.age_ms<=500 && num(s.tare_g) && Math.abs(s.tare_g)<=0.1){
+   text('tareMsg','영점 조절 후 '+fmt(s.tare_g,' g')+' 수신 확인')
+   return
+  }
+ }
+ throw Error('요청 접수 · 0 g 수신 미확인. 저울 표시를 확인해 주세요.')
+})
+function applySelection(b){
+ const out=b?'msgB':'msgE',i=b?preset:selected
+ const item=b?br?.ps[i]:detail
+ if(!item||(!b&&item.i!==i))return
+ const name=b?brewName(i):item.n
+ command(out,async()=>{
+  if(!confirm('머신에 “'+name+'”을 적용할까요? 추출은 시작되지 않습니다.'))return text(out,'선택을 취소했습니다.')
+  const before=await get(b?'/brew':'/prof?i='+i)
+  if(!equal(item,b?before.ps[i]:before)||i!==(b?preset:selected))
+   throw Error('선택이나 설정이 바뀌었습니다. 다시 읽어 주세요.')
+  const reply=await post({pl:12,cmd:b?'preset':'pick',v:i})
+  due.prof=due.brew=due.detail=0
+  if(reply.v!==i||reply.code!=='selected')throw Error('선택 응답이 다릅니다. 머신에서 확인하세요.')
+  let after
+  try{after=await get(b?'/brew':'/prof')}catch{throw Error('요청 접수 · 머신 선택을 다시 읽지 못했습니다.')}
+  if(after.cur!==i||(!b&&!after.list.some(p=>p.i===i&&p.n===name)))
+   throw Error('요청과 머신 선택이 다릅니다. 머신에서 확인하세요.')
+  if(b)br=after
+  else profiles=after
+  render()
+  text(out,name+' · 머신 선택 확인')
+ })
+}
+$('applyE').onclick=()=>applySelection(false)
+$('applyB').onclick=()=>applySelection(true)

@@ -11,7 +11,7 @@
 <body>
 <header>
 <div class="wrap top"><strong class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#234e3f" stroke="none"/><path d="M8 14h13v3a6.5 6.5 0 0 1-13 0zM21 15h2a2.5 2.5 0 0 1-2 5M12 6q-1 1 1 3l-1 2m5-5q-1 1 1 3l-1 2" stroke="#fff" stroke-linecap="round"/></svg>PRIMUS</strong>
-<a id="status" href="/a/check.html?v=10" class="pill">연결 확인 중</a>
+<a id="status" href="/a/check.html?v=12" class="pill">연결 확인 중</a>
 </div>
 <nav class="wrap" id="tabs"><button data-tab="home">홈</button><button data-tab="espresso">에스프레소</button><button data-tab="brew">브루잉</button><button data-tab="history">추출 기록</button><button data-tab="device">머신 정보</button></nav>
 </header>
@@ -20,10 +20,12 @@
 <div id="warning" class="warn" hidden></div>
 <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
 <section id="home">
-<div class="hero"><div class="flex"><span class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.10</span><span id="lcd"></span></div>
+<div class="hero"><div class="flex"><span class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.12</span><span id="lcd"></span></div>
 <h1 id="state">상태 확인 중</h1><div id="reason"></div><div id="temps"></div></div>
-<div class="cols"><article id="scale"></article><article id="selection"></article></div>
-<article><div class="flex"><h2>조작 버튼 수신 시험</h2><span class="pill">작동 안 함</span></div><p class="sub" id="permission"></p><div class="probes"><button data-probe="shot">추출</button><button data-probe="brew">브루잉</button><button data-probe="heat">가열</button><button data-probe="steam">스팀</button><button data-probe="stop">정지</button></div><p id="ack" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 버튼도 실제 동작을 멈추지 않습니다.</p></article>
+<div class="cols"><article><div id="scale"></div>
+<button class="action" disabled id="tare">저울 영점 조절</button>
+<p role="status" id="tareMsg"></p><small id="tareHint"></small></article><article id="selection"></article></div>
+<article><div class="flex"><h2>신호 수신 시험</h2><span class="pill">작동 안 함</span></div><p class="sub" id="permission"></p><div class="probes"><button data-probe="shot">추출</button><button data-probe="brew">브루잉</button><button data-probe="heat">가열</button><button data-probe="steam">스팀</button><button data-probe="stop">정지</button></div><p id="ack" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 버튼도 실제 동작을 멈추지 않습니다.</p></article>
 </section>
 <article id="monitor">
 <div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill" id="phase"></span></div>
@@ -34,12 +36,16 @@
 <section id="espresso" hidden>
 <div class="flex"><h1>에스프레소</h1><button class="soft" data-refresh="prof">다시 읽기</button></div>
 <p class="sub" id="ecount"></p><div class="split"><div class="list" id="profiles"></div><article id="detail">프로필을 읽는 중입니다.</article></div>
-<button class="action" disabled id="editE">에스프레소 프로필 수정</button>
+<button class="action" disabled id="applyE">에스프레소 프로필 적용</button>
+<p role="status" id="msgE"></p><p class="sub" id="hintE"></p>
+<button class="soft" disabled id="editE">에스프레소 프로필 수정</button>
 </section>
 <section id="brew" hidden>
 <div class="flex"><h1>브루잉</h1><button class="soft" data-refresh="brew">다시 읽기</button></div>
 <div class="list inline" id="presets"></div><article id="preset">프리셋을 읽는 중입니다.</article>
-<button class="action" disabled id="editB">브루잉 프리셋 수정</button>
+<button class="action" disabled id="applyB">브루잉 프리셋 적용</button>
+<p role="status" id="msgB"></p><p class="sub" id="hintB"></p>
+<button class="soft" disabled id="editB">브루잉 프리셋 수정</button>
 </section>
 <section id="history" hidden>
 <div class="flex"><h1>추출 기록</h1><button class="soft" data-refresh="history">다시 읽기</button></div>
@@ -51,7 +57,7 @@
 <details><summary>수신 데이터 전체 보기</summary><p class="sub">현재 상태, 설정, 브루잉, 프로필 목록과 조회한 상세 정보입니다.</p><pre id="raw"></pre></details>
 </section>
 <p id="saved" role="status"></p><dialog id="editor"><form id="editForm"><div class="flex"><h2 id="editTitle"></h2><button type="button" class="soft" id="cancel">닫기</button></div><div id="fields"></div><p class="sub" id="hint"></p><p id="feedback" role="alert"></p><button class="action" id="save">머신에 저장</button></form></dialog>
-<footer class="flex"><span id="footer">프로필 편집 · Naoken</span><a href="/a/check.html?v=10">연결 진단</a></footer>
+<footer class="flex"><span id="footer">프로필과 저울 · Naoken</span><a href="/a/check.html?v=12">연결 진단</a></footer>
 </main>
 <script>/*app.js*/
 /*editor.js*/</script></body></html>

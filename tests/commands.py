@@ -32,6 +32,14 @@ struct {int st;} update;
 #define UPD_IDLE 0
 uint32_t ui_naoken_touch_ms,now=5000;
 void pl_show_receipt(int v){receipt=v;}
+const char *pl_local_action(const char *cmd,int slot,const char **why){
+    dispatch++;
+    if (!strcmp(cmd,"tare")) return slot==0?NULL:"bad";
+    if (!strcmp(cmd,"pick")) return slot==3?NULL:"bad";
+    if (!strcmp(cmd,"preset")) return slot==2?NULL:"bad";
+    assert(0);
+    return "bad";
+}
 struct {int kind,c_ok,c_v;char c_cmd[8],c_code[16],c_msg[96];} Q;
 ''' + src[src.index('static bool js_word'):src.index('static bool js_str')] + '''
 void test(const char *body){
@@ -52,6 +60,17 @@ int main(void){
     }
     test("{\"cmd\":\"pset\",\"pl\":9,\"v\":8}"); assert(dispatch==UI_RM_PSET);
     test("{\"cmd\":\"bset\",\"pl\":9,\"v\":2}"); assert(dispatch==UI_RM_BSET);
+    for(int i=0;i<10;i++){
+        snprintf(req,sizeof req,"{\"pl\":12,\"cmd\":\"%s\",\"v\":1}",keys[i]);
+        test(req); assert(!receipt && !dispatch && Q.kind==R_CTL_BAD);
+    }
+    test("{\"pl\":12,\"cmd\":\"pick\",\"v\":3}");assert(dispatch==1&&Q.c_ok&&Q.c_v==3);
+    test("{\"pl\":12,\"cmd\":\"preset\",\"v\":2}");assert(dispatch==1&&Q.c_ok&&Q.c_v==2);
+    test("{\"pl\":12,\"cmd\":\"pick\",\"v\":3,\"cmd\":\"start\"}");assert(!dispatch);
+    test("{\"pl\":9,\"cmd\":\"tare\",\"v\":0}");assert(!dispatch);
+    const char *tare="{\"pl\":12,\"cmd\":\"tare\",\"v\":0}";
+    test(tare);assert(dispatch==1&&Q.c_ok&&!strcmp(Q.c_code,"sent"));
+    machine.act=1;test(tare);assert(!dispatch);
     machine.act=1;test(probe);assert(!receipt&&!dispatch);
     machine.act=0;screen=2;test(probe);assert(!receipt&&!dispatch);
     screen=1;ui_naoken_touch_ms=4900;test(probe);assert(!receipt&&!dispatch);

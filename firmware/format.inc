@@ -18,6 +18,8 @@ static void pl_format(wb_t *b)
             put(b, ",\"age_ms\":%lu,\"frames\":%lu,\"links\":%lu,\"tare_pending\":%d,\"tare_ms\":%lu",
                 (unsigned long)(uint32_t)(hal_millis()-sample.t), (unsigned long)sample.seq,
                 (unsigned long)sample.link, sample.tare_pending, (unsigned long)sample.tare_t);
+            if (sample.tare_t && !sample.tare_pending && (int32_t)(sample.t-sample.tare_t)>0 && isfinite(sample.g))
+                put(b, ",\"tare_g\":%.1f", (double)sample.g);
         }
         size_t hf=0, hm=0, hl=0, pf=0, pl=0;
         hal_heap_internal(&hf, &hm, &hl);

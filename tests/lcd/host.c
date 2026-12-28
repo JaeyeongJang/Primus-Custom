@@ -67,13 +67,22 @@ static void snap(const char *name,int id){
  }
  FILE *f=fopen(name,"wb");fwrite(rgb,2,480*480,f);fclose(f);
 }
-bool __wrap_ctrl_paddle_at_zero(void){return true;}
+static bool zero_paddle=true;
+bool __wrap_ctrl_paddle_at_zero(void){return zero_paddle;}
 float __wrap_ctrl_paddle_cmd(void){return 0;}
 static float fake_g;
 static uint16_t fake_flow[CTRL_HIST];
 const uint16_t *__wrap_ctrl_flow_disp_hist(void){return fake_flow;}
 float __wrap_ctrl_flow_disp(void){return fake_flow[150]*.01f;}
-static bool sample(void *s){*(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts,.g=fake_g,.seq=ts};return true;}
+static int tares,sample_age;
+static bool no_sample,pending;
+static bool sample(void *s){
+ *(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts-sample_age,.g=fake_g,.seq=ts,.tare_pending=pending};
+ return !no_sample;
+}
+static bool send_scale(int cmd){
+ assert(cmd==HAL_SCC_TARE);tares++;return true;
+}
 static int linkscale(char *k,int n,int *bat){if(k&&n>0)snprintf(k,n,"BLE");if(bat)*bat=80;return 2;}
 static bool local_clock(int64_t *t){*t=1796941818;return true;}
 /* A fresh RAM-only store. No persistence or host machine files. */
@@ -107,13 +116,40 @@ static void finger(int x,int y,int dx,int dy,int hold){
  fprintf(stderr,"Touch %d,%d %+d,%+d -> page %d\n",x,y,dx,dy,cur);
 }
 #include "catalog.inc"
+static void local_actions(ctrl_status_t *st){
+ show(M_HOME);
+ const char *why=NULL;
+ int e=g_prefs.profile,b=g_prefs.br_preset;
+ const int other=mk_prof_at(e==mk_prof_at(0)?1:0);
+ int next=(b+1)%3;
+ assert(!pl_local_action("pick",other,&why)&&g_prefs.profile==other);
+ assert(!pl_local_action("preset",next,&why)&&g_prefs.br_preset==next);
+ assert(pl_local_action("pick",PROFILE_COUNT,&why)&&g_prefs.profile==other);
+ assert(pl_local_action("preset",3,&why)&&g_prefs.br_preset==next);
+ assert(!pl_local_action("pick",e,&why)&&!pl_local_action("preset",b,&why));
+ assert(pl_local_action("start",0,&why)&&pl_local_action("heat",1,&why));
+ assert(pl_local_action("tare",1,&why));
+ zero_paddle=false;assert(pl_local_action("pick",other,&why));zero_paddle=true;
+ contacts=1;assert(pl_local_action("preset",next,&why));contacts=0;
+ st->act=ACT_BREW;assert(pl_local_action("tare",0,&why));st->act=ACT_NONE;
+ st->err=1;assert(pl_local_action("pick",other,&why));st->err=0;
+ st->link_ok=0;assert(pl_local_action("preset",next,&why));st->link_ok=1;
+ show(M_PLSET);assert(pl_local_action("tare",0,&why));show(M_HOME);
+ no_sample=true;assert(pl_local_action("tare",0,&why));no_sample=false;
+ sample_age=501;assert(pl_local_action("tare",0,&why));sample_age=0;
+ pending=true;assert(pl_local_action("tare",0,&why));pending=false;
+ assert(!tares&&!pl_local_action("tare",0,&why)&&tares==1);
+ assert(pl_local_action("tare",0,&why)&&tares==1);
+ assert(g_prefs.profile==e&&g_prefs.br_preset==b&&st->act==ACT_NONE&&cur==M_HOME);
+ puts("PASS native profile and brewing selections, one HAL tare, lockouts and duplicate rejection");
+}
 int main(){
  signal(SIGSEGV,crash);signal(SIGABRT,crash);
  fw_host_t host={.abi=FW_DLL_ABI};
  for(void **p=(void**)&host.millis;p<=(void**)&host.mirror_serve;p++)*p=zero;
  host.millis=ms;host.wall_ms=ms;host.ota=ota_host;host.random=rnd;host.device_id=did;
  host.psram_size=ps;host.psram_alloc=malloc;host.psram_free=free;host.log=logline;host.lcd_flush=flush;host.pressure_adc_try=adc;
- host.scale_sample=sample;host.scale_link=linkscale;
+ host.scale_sample=sample;host.scale_command=send_scale;host.scale_link=linkscale;
  host.store_save=save_item;host.store_load=load_item;
  host.clock=local_clock;host.touch_count=count;host.touch=touch;host.touch_point=point;
  fw_dll_start(&host);
@@ -131,6 +167,7 @@ int main(){
   printf("PASS %u button centers\n",aligned);
   printf("Covered %d registered LCD pages\n",count);return 0;
  }
+ local_actions(st);
  snap("home",M_HOME);assert(nk_th()==6);
  pl_show_receipt(327);snap("test",M_HOME);ts+=3000;
  snap("home",M_HOME);

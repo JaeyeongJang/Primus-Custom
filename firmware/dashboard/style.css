@@ -39,3 +39,7 @@ dialog::backdrop{background:#112c2388}
 #fields legend{font-size:14px;font-weight:bold}
 #home>.cols+article,#editE,#editB{margin-top:14px}
 #editor{margin:auto}
+#tare{margin-top:16px}#tareHint{display:block;margin-top:10px;color:#5b665e}
+#tareMsg:empty,#msgE:empty,#msgB:empty{display:none}
+#tareMsg,#msgE,#msgB{color:#21513e;font-weight:650;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#editB,#editE{width:100%;border-radius:12px;padding:12px}

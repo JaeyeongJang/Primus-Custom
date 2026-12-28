@@ -36,7 +36,7 @@ bool ctrl_steam_running(void) { return false; }
 int ui_naoken_web_screen(void) { return 1; }
 int hal_scale_link(char *k,int n,int *bat) { snprintf(k,n,"Bookoo"); *bat=75; return 2; }
 int hal_scale_stage(int *e) { *e=0; return 6; }
-bool hal_scale_sample(hal_scale_sample_t *s) { *s=(hal_scale_sample_t){.t=123,.seq=93}; return true; }
+bool hal_scale_sample(hal_scale_sample_t *s) { *s=(hal_scale_sample_t){.t=123,.seq=93,.tare_t=110,.g=0.1f}; return true; }
 uint32_t hal_millis(void) { return 159; }
 void hal_heap_internal(size_t *x,size_t *y,size_t *z) {}
 size_t hal_psram_size(size_t *x,size_t *y) {return 0;}
@@ -89,6 +89,7 @@ subprocess.run(['gcc','-std=c11','-I',fw/'src/core','-I',fw.parent/'fw_common/sr
 body = subprocess.check_output([exe]).decode()
 assert 'must-not-be-returned' not in body
 info,busy,cold,hot,empty = map(json.loads,body.splitlines())
+assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36
 assert busy['err']=='busy' and cold['seq']==118 and hot['seq']==119 and len(hot['points'])==160
 assert hot['points'][-1]==[4790,65535,0,0,255] and empty['empty']
