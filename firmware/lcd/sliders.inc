@@ -43,7 +43,7 @@ static void pl_slider_paint(void){
         for(int i=70;i<=98;i+=4)pl_slider_mark(i);
     }else if(N.set==set_tw){
         neo(240,125,18,SAND,"0.5 g 단위");
-        for(int i=0;i<=100;i+=20)pl_slider_mark(i);
+        for(int i=0;i<=100;i+=10)pl_slider_mark(i);
     }else if(N.set==set_maxp){
         for(int i=1;i<=12;i++)pl_slider_mark(i);
     }else{

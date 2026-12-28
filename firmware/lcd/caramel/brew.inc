@@ -35,7 +35,7 @@ static void pl_picker_page(void){
 }
 static void pl_brew_temp(int x,int y){
     int t=bp()->temp;
-    arc_scale(184,258,28,4,(t-70)/28.f,GOLD);
+    arc_scale(&arc_brew,(t-70)/28.f,GOLD);
     neo(x,y-27,15,GOLD,"목표 온도");
     measure(x,y+1,24,98,fmt("%d",t),"°C",GOLD,GOLD);
     int u=x-33+(t-70)*66/28;

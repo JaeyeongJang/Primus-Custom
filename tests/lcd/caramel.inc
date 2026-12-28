@@ -1,4 +1,6 @@
+#include "ticks.inc"
 static void caramel_test(ctrl_status_t *st){
+ check_ticks();
  #define TAP(x,y,page) do{finger(x,y,0,0,60);assert(cur==page);}while(0)
  #define FRAME(name) do{ts+=650;page_values(cur);capture_live(name);}while(0)
  st->t_hw=98;st->t_gp=96;st->t_st=175;g_prefs.steam_power=5;
@@ -9,18 +11,27 @@ static void caramel_test(ctrl_status_t *st){
  TAP(240,395,M_HOME);
  TAP(355,181,M_NUM);assert(N.set==set_steam);FRAME("steam");
  TAP(72,266,M_NUM);assert(g_prefs.steam_power==1);
+ assert(scene_ok(M_NUM));
+ uint16_t *drag=malloc(480*480*2);assert(drag);
+ memcpy(drag,sc_mem,480*480*2);dp_all();assert(!memcmp(drag,sc_mem,480*480*2));free(drag);
  TAP(375,202,M_NUM);assert(g_prefs.steam_power==2);TAP(240,400,M_HOME);
  finger(355,181,0,0,510);assert(!g_prefs.steam_on);
  TAP(240,111,M_PROF);FRAME("profile");
  card_samples=0;
  int first=p_k;TAP(56,225,M_PROF);assert(p_k!=first);
- assert(card_samples==3*CARD_POINTS);
+ assert(card_samples==CARD_POINTS);
  assert(scene_ok(M_PROF));
  uint16_t *partial=malloc(480*480*2);assert(partial);
  memcpy(partial,sc_mem,480*480*2);
  dp_all();assert(!memcmp(partial,sc_mem,480*480*2));free(partial);
- dp_put(10,151,468,310);assert(card_samples==3*CARD_POINTS);
- TAP(424,225,M_PROF);assert(p_k==first);
+ dp_put(10,151,468,310);assert(card_samples==CARD_POINTS);
+ TAP(424,225,M_PROF);assert(p_k==first&&card_samples==2*CARD_POINTS);
+ // Compare all three reused curves against fresh samples after reversing.
+ int shown[PROFILE_COUNT],total=prof_shown(shown);
+ for(int j=0;j<3;j++){
+    card_curve_t ref={0};card_snapshot(&ref,shown[(first+j-1+total)%total],false,j==1);
+    assert(!memcmp(&ref,&cards.line[j],sizeof ref));
+ }
  TAP(240,145,M_PROF);FRAME("manage");ask_close();
  TAP(112,87,M_PROF);assert(p_tab==TAB_FAV);TAP(369,87,M_PROF);assert(p_tab==TAB_HIST);
  TAP(159,383,M_HOME);
@@ -121,6 +132,14 @@ static void caramel_test(ctrl_status_t *st){
     show(M_SYSTEM);show(M_AOFF);sprintf(frame,"idle-%d",i);FRAME(frame);
     assert(st->act==ACT_NONE);
  }
+ show(M_HOME);ev_tw_edit(NULL);FRAME("weight-grid");
+ for(int i=0;i<=10;i++){
+    TAP(72+(336*i+5)/10,266,M_NUM);assert(N.v==10*i);
+ }
+ ev_bri(NULL);FRAME("brightness-grid");
+ ev_fl(NULL);FRAME("flush-grid");
+ ev_hw(NULL);FRAME("hot-grid");
+ ev_bs_f(NULL);FRAME("flow-grid");
  puts("PASS flat settings, eight palettes, navigation and cleaning prompts");
  puts("PASS native LCD gestures, steam, menus, profile tabs, brew selection, edit, cancel and save");
  #undef TAP

@@ -26,6 +26,7 @@ static int neo_width(int size,const char *s){
     return w;
 }
 static void fit_label(int x,int y,int size,int max,uint32_t c,const char *s){
+    if(!md_vis(0,y-size,479,y+size))return;
     for(int i=size;i>=14;i--){
         int w=neo_width(i,s);
         if(w>=0&&w<=max){neo(x,y,i,c,s);return;}

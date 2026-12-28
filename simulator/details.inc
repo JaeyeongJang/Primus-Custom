@@ -11,7 +11,7 @@ static void pl_slider_paint(void){
  }
  dl_box(68,y-4,344,8,4,pl_surface(0x504b43));
  dl_box(68,y-4,x-64,8,4,GOLD);
- int step=N.set==set_tw?20:N.set==set_brew_temp?4:1;
+ int step=N.set==set_tw?10:N.set==set_brew_temp?4:1;
  for(int i=N.min;i<=N.max;i+=step){
   int a=pl_slider_x(i);
   stroke(a,y+19,a,y+25,2,SAND);

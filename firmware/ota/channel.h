@@ -1,6 +1,6 @@
 #pragma once
-#define PL_MINOR 19u
-#define PL_LABEL "PL-KD360X-0.19"
+#define PL_MINOR 20u
+#define PL_LABEL "PL-KD360X-0.20"
 #define PL_ROOT "https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/"
 #define PL_LIST PL_ROOT "ota/kd360x.plm"
 #define PL_PATH "firmware/v0.%u/Primus-Local-v0.%u-KD360X-test.bin"

@@ -46,6 +46,9 @@ with sync_playwright() as pw:
             try{paint()}finally{ctx[method]=original}
             return calls
         }""",method)
+    def assert_grid(values):
+        labels=[r[0] for r in get_draw_calls('fillText') if 296<=r[2]<300]
+        assert labels==list(map(str,values)),labels
     def pill():
         return next(r for r in get_draw_calls("roundRect") if r[1]==89 and r[3]==44)
     def cards():
@@ -163,19 +166,20 @@ with sync_playwright() as pw:
     tap(120,170);screen('Number');shot('heat')
     tap(80,266,end=(408,266));wait('s[28]===98')
     tap(240,400);screen('Home')
-    tap(360,164);screen('Number');shot('steam')
+    tap(360,164);screen('Number');assert_grid(range(1,8));shot('steam')
     tap(400,266);wait('s[29]===7')
     tap(240,400);screen('Home')
     tap(360,170,620);wait('!s[24]')
     tap(360,170,620);wait('s[24]===1')
     restart()
     tap(360,303,620);wait('s[19]===0')
-    tap(360,303);screen('Number');tap(240,125);wait('s[19]>0')
+    tap(360,303);screen('Number');assert_grid(range(0,101,10));shot('weight-grid')
+    tap(240,125);wait('s[19]>0')
     tap(240,400);screen('Home')
     tap(25,300,end=(83,397));wait('s[17]===6')
     tap(115,298,640);wait('s[16]===1')
-    tap(117,302);screen('Number');tap(408,266);wait('s[18]===9')
-    tap(184,125);wait('s[16]===0')
+    tap(117,302);screen('Number');assert_grid(range(1,10));tap(408,266);wait('s[18]===9')
+    tap(184,125);wait('s[16]===0');assert_grid(range(1,13))
     tap(240,400);screen('Home')
     tap(240,326);screen('Temperature');tap(240,277);wait('m.c.number(1,0)===5')
     tap(240,400);screen('Home')
@@ -390,7 +394,12 @@ with sync_playwright() as pw:
         labels=[r[0] for r in get_draw_calls('fillText') if 296<=r[2]<300]
         dots=[r[0] for r in get_draw_calls('arc') if r[1]==266 and abs(r[2]-2.3)<.01]
         assert len(labels)>2 and len(labels)==len(dots),(title,labels,dots)
-        if title=='브루잉 목표 온도':assert labels==[str(v) for v in range(70,99,4)],labels
+        grids={'브루잉 목표 온도':range(70,99,4),'디스플레이 밝기':range(10,101,10),
+               '물흘리기':[1,*range(2,21,2)],'온수 정량':range(0,301,50),
+               '적심 세기':[i/2 if i%2 else i//2 for i in range(1,13)],
+               '정지 대기':range(0,31,5),'적심 종료':[1,*range(5,31,5)],
+               '이번 주입량':[5,*range(50,501,50)],'주입 유량':[0.5,*range(1,10),'최대']}
+        if title in grids:assert_grid(grids[title])
         tap(90,266,end=(240,266))
         middle=run('m.c.number(10,0)')
         assert run('m.c.number(11,0)<m.c.number(10,0) && m.c.number(10,0)<m.c.number(12,0)')

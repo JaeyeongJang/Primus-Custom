@@ -59,19 +59,31 @@ static void prof_values(void){
     bool history=p_tab==TAB_HIST;
     int idx[PROFILE_COUNT];
     int count=history?mk_hist_count():prof_shown(idx),pos=history?p_hk:p_k;
-    bool same=partial&&!history&&count==cards.count&&pos==cards.pos&&!memcmp(&prev,&pv,sizeof pv);
+    bool cache=partial&&!history&&count==cards.count;
+    bool same=cache&&pos==cards.pos&&!memcmp(&prev,&pv,sizeof pv);
+    uint32_t key[3]={0};
     if(!history&&count>0){
-        for(int j=-1;j<=1;j++){
-            uint32_t key=curve_key(&g_profiles[idx[(pos+j+count)%count]]);
-            if(cards.source[j+1]!=key)same=false;
-            cards.source[j+1]=key;
+        for(int j=0;j<3;j++){
+            key[j]=curve_key(&g_profiles[idx[(pos+j-1+count)%count]]);
+            if(cards.source[j]!=key[j])same=false;
         }
     }
     if(same)return;
+    /* One swipe shifts two previously sampled curves. Check both keys
+       before reuse in case a web edit changed the profile in the meantime. */
+    int fresh=-1;
+    if(cache&&count>=3&&pos==(cards.pos+1)%count&&key[0]==cards.source[1]&&key[1]==cards.source[2]){
+        memmove(cards.line,cards.line+1,2*sizeof *cards.line);
+        fresh=2;
+    }else if(cache&&count>=3&&cards.pos==(pos+1)%count&&key[1]==cards.source[0]&&key[2]==cards.source[1]){
+        memmove(cards.line+1,cards.line,2*sizeof *cards.line);
+        fresh=0;
+    }
+    memcpy(cards.source,key,sizeof key);
     cards.count=count;cards.pos=pos;cards.tab=p_tab;
     cards.history[0]=0;
     for(int j=-1;cards.count>0&&j<=1;j++){
-        if(j&&cards.count<2)continue;
+        if((fresh>=0&&fresh!=j+1)||(j&&cards.count<2))continue;
         int k=(cards.pos+j+cards.count)%cards.count;
         card_snapshot(&cards.line[j+1],history?k:idx[k],history,!j);
     }

@@ -6,7 +6,7 @@ static void pl_index(void){
     if(gl_clip(&clip)){
         for(int i=0;i<pl_index_count();i++){
             int y=133+i*45-gl[cur].offset;
-            if(y<86||y>=358)continue;
+            if(y<86||y>=358||!md_vis(70,y-21,410,y+21))continue;
             dl_box(71,y-20,338,40,14,PL_CARD);
             symbol(icons[i],94,y,GOLD);
             if(i==2&&g_prefs.scale_off)stroke(85,y-9,103,y+9,2,CORAL);

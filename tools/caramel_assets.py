@@ -3,7 +3,9 @@ from pathlib import Path
 import base64
 import hashlib
 import importlib.util
+import math
 import re
+import struct
 import shutil
 from playwright.sync_api import sync_playwright
 
@@ -62,6 +64,47 @@ RASTER = r"""async ({paths,sizes,icons})=>{
 }"""
 
 
+def write_arcs(out):
+    # Fixed LVGL integer endpoints. Match dl_px/dl_py rounding at each
+    # single-precision operation, including the cardinal directions.
+    def f(x):
+        return struct.unpack('f', struct.pack('f', x))[0]
+    print('typedef struct {int16_t x,y,xx,yy;} pl_ray_t;',file=out)
+    print('typedef struct {int start,end,count,major;const pl_ray_t *rays;} pl_arc_t;',file=out)
+    arcs = [('steam',356,274,7,1), ('heat',184,266,28,4), ('brew',184,258,28,4),
+            ('flow',90,180,90,10), ('pressure',90,180,12,1), ('weight',86,4,100,10)]
+    for name,start,end,count,major in arcs:
+        print('static const pl_ray_t rays_%s[]={'%name,file=out)
+        for i in range(count+1):
+            a=f(90+start+f((end-start)*i/count))
+            rad=f(f(a*f(math.pi))/180)
+            def point(radius):
+                return int(f(240+f(radius*f(math.sin(rad))))),int(f(240-f(radius*f(math.cos(rad)))))
+            print('{%d,%d,%d,%d},'%(*point(229 if i%major else 226),*point(231)),file=out)
+        print('};',file=out)
+        print('static const pl_arc_t arc_%s={%d,%d,%d,%d,rays_%s};'%(name,start,end,count,major,name),file=out)
+
+
+def pack_mask(raw):
+    """Lossless A4. Four pair tags per byte, followed by the literal pairs."""
+    tags = bytearray((len(raw)+3)//4)
+    literals = bytearray()
+    last = 0
+    for i, pair in enumerate(raw):
+        if pair == 0:
+            continue
+        if pair == 255:
+            tag = 1
+        elif pair == last:
+            tag = 2
+        else:
+            tag = 3
+            literals.append(pair)
+            last = pair
+        tags[i//4] |= tag << (2*(i%4))
+    return tags + literals
+
+
 def generate(ui):
     src=(SIM/'next.js').read_text()
     paths=dict(re.findall(r"(\w+):'([^']+)'",src.split('const symbols={')[1].split('const icons=')[0]))
@@ -101,18 +144,23 @@ def generate(ui):
                 page.set_content('<style>'+css+'</style>')
                 data=page.evaluate(RASTER,dict(paths=paths,icons=icons,sizes={str(k):v for k,v in sizes.items()}))
         with cache.with_suffix('.part').open('w') as out:
-            print('typedef struct {unsigned code; int adv; dl_mask_t mask;} neo_glyph;',file=out)
+            write_arcs(out)
+            print('typedef struct {uint16_t code; uint8_t adv,w,h; int8_t x,y; const uint8_t *data;} neo_glyph;',file=out)
             for size,items in data.items():
                 buf=bytearray()
                 entries=[]
                 for key,adv,x,y,w,h,b64 in items:
                     offset=len(buf)
-                    buf.extend(base64.b64decode(b64))
-                    assert len(buf)-offset==w*h//2
+                    raw=base64.b64decode(b64)
+                    assert w%2==0 and len(raw)==w*h//2
                     if size=='icons':
+                        buf.extend(raw)
                         entries.append('static const dl_mask_t ci_%s={%d,%d,%d,%d,neo_bitsicons+%d};'%(key,x,y,w,h,offset))
                     else:
-                        entries.append('{%d,%d,{%d,%d,%d,%d,neo_bits%s+%d}}'%(key,adv,x+adv//2,y,w,h,size,offset))
+                        assert key<=65535 and 0<=adv<256 and 0<w<256 and 0<h<256
+                        assert -128<=x+adv//2<=127 and -128<=y<=127
+                        buf.extend(pack_mask(raw))
+                        entries.append('{%d,%d,%d,%d,%d,%d,neo_bits%s+%d}'%(key,adv,w,h,x+adv//2,y,size,offset))
                 print('static const uint8_t neo_bits%s[]={'%size,file=out)
                 for i in range(0,len(buf),48):
                     print(','.join(map(str,buf[i:i+48]))+',',file=out)

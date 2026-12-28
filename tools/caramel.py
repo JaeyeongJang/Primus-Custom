@@ -59,6 +59,7 @@ static uint32_t dl_c(int k) {
     edit('lcd.inc',
          ('#include "glyphs.h"',''),
          ('NF(15);NF(18);NF(22);NF(26);NF(29);NF(48);NF(75);','NEO_SIZES'),
+         (('    int lo=0,hi=n;', 'static void stroke('),fragment('glyphs')),
          (('static void dial_base(', 'static float pl_temp('),fragment('common')),
          (('static void keycap(int x,int y,int r,int kind,bool active){\n    unsigned c=', 'static void keys('),''),
          (('#define NIGHT ', '#define PL_MINT'),'#define NIGHT dl_c(D_FACE)\n'),
@@ -202,7 +203,14 @@ static void pl_theme_layouts(void){
     lv_obj_add_flag(rim,LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_add_event_cb(rim,pl_rim_hit,LV_EVENT_HIT_TEST,NULL);'''),
          ('pl_field(f,240,248,192,34,3)','pl_field(f,157,255,158,40,3)'))
-    (ui/'sliders.inc').write_text((ui/'sliders.inc').read_text().split('static const char *pl_weight_value')[0]+fragment('number'))
+    (ui/'sliders.inc').write_text((ui/'sliders.inc').read_text().split('static const char *pl_weight_value')[0]+fragment('ticks')+fragment('number'))
+    # Only the middle of the page changes during a numeric drag. Keep the
+    # original full refresh for opening editors and for scene changes.
+    edit('ui_naoken_num.inc',
+         ('    if (cur == M_NUM) page_values(M_NUM);', '''    if(cur==M_NUM){
+        if(scene_ok(M_NUM))dp_put(32,96,447,352);
+        else page_values(M_NUM);
+    }'''))
     edit('design.inc',
          ('neo(240,62,29,dl_c(D_TXT),tr(title));','fit_label(240,65,26,266,INK,tr(title));'),
          (('static void pl_index_icon(', 'static void pl_index_open('),fragment('menu')),

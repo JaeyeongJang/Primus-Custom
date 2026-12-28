@@ -7,27 +7,34 @@ static void tile(int x,int y,int w,int h,int r,uint32_t fill,uint32_t border){
     dl_box(x-w/2,y-h/2,w,h,r,border);
     dl_box(x-w/2+1,y-h/2+1,w-2,h-2,r-1,fill);
 }
-static void arc_scale(int start,int end,int count,int major,float part,unsigned c){
+static void arc_scale(const pl_arc_t *arc,float part,unsigned c){
+    int start=arc->start,end=arc->end,count=arc->count,major=arc->major;
     int lo=start<end?start:end,hi=start<end?end:start;
     part=fminf(1,fmaxf(0,part));
     int tip=start+lroundf((end-start)*part);
     sweep(240,240,224,lo,hi,2,PL_DIM);
     if(tip!=start)sweep(240,240,224,start<end?start:tip,start<end?tip:start,3,c);
+    unsigned minor=PL_DIM,big=nk_th()==TH_CREAM?0x9d8269:0x8e7460;
+    float limit=part*count;
     for(int i=0;i<=count;i++){
-        float a=90+start+(end-start)*(float)i/count;
-        dl_ray(a,i%major?229:226,231,i<=part*count&&part>0?c:i%major?PL_DIM:nk_th()==TH_CREAM?0x9d8269:0x8e7460,1);
+        const pl_ray_t *r=arc->rays+i;
+        if(!md_vis(r->x-7,r->y-7,r->x+7,r->y+7))continue;
+        lv_draw_line_dsc_t d;lv_draw_line_dsc_init(&d);
+        d.p1.x=r->x;d.p1.y=r->y;d.p2.x=r->xx;d.p2.y=r->yy;
+        d.width=1;d.color=lv_color_hex(i<=limit&&part>0?c:i%major?minor:big);
+        lv_draw_line(md_l,&d);
     }
     if(part>0)dot(dl_px(224,90+tip),dl_py(224,90+tip),3,c);
 }
 static void pl_steam_gauge(const ctrl_status_t *s,int power,bool preview){
-    arc_scale(356,274,7,1,power/7.f,g_prefs.steam_on||preview?CORAL:SAND);
+    arc_scale(&arc_steam,power/7.f,g_prefs.steam_on||preview?CORAL:SAND);
     if(g_prefs.steam_on){
         sweep(240,240,217,274,356,2,PL_DIM);
         sweep(240,240,217,356-pl_steam_arc(s),356,2,CORAL);
     }
 }
 static void pl_boiler_gauge(const ctrl_status_t *s,float t,bool preview){
-    arc_scale(184,266,28,4,(t-70)/28,g_prefs.heat_on||preview?GOLD:SAND);
+    arc_scale(&arc_heat,(t-70)/28,g_prefs.heat_on||preview?GOLD:SAND);
     if(g_prefs.heat_on){
         sweep(240,240,217,184,266,2,PL_DIM);
         sweep(240,240,217,184,184+pl_boiler_arc(s),2,GOLD);
@@ -70,38 +77,48 @@ static void milk_home(void){
     bool boiler=g_prefs.heat_on||hp.cell==0,hot=g_prefs.steam_on||hp.cell==2,weight=target>0&&!g_prefs.scale_off;
     if(md_vis(0,0,234,234))pl_boiler_gauge(s,temp,hp.cell==0);
     if(md_vis(245,0,479,234))pl_steam_gauge(s,steam,hp.cell==2);
-    if(md_vis(0,236,244,479))arc_scale(90,180,pl_limit_divisions(),h_flow()?10:1,h_max()/h_range(),PL_MINT);
-    if(md_vis(245,245,479,479))arc_scale(86,4,100,10,(pl_weight_paused&&!target&&hp.cell!=1?g_prefs.tw_last:target)/100,weight?PL_GOLD:SAND);
-    int sw=neo_width(15,hv.l1);
-    dot(234-(sw<0||sw>194?194:sw)/2,65,3,hv.can?GOLD:CORAL);
-    fit_label(247,65,15,194,hv.can?GOLD:CORAL,hv.l1);
-    tile(240,111,276,44,22,PL_CARD,PL_EDGE);
-    fit_label(hv.pf?230:240,111,hv.pf?22:18,hv.pf?192:222,hv.pf?INK:PL_GOLD,hv.l2);
-    if(hv.pf)symbol(&ci_more,348,111,GOLD);
+    if(md_vis(0,236,244,479))arc_scale(h_flow()?&arc_flow:&arc_pressure,h_max()/h_range(),PL_MINT);
+    if(md_vis(245,245,479,479))arc_scale(&arc_weight,(pl_weight_paused&&!target&&hp.cell!=1?g_prefs.tw_last:target)/100,weight?PL_GOLD:SAND);
+    if(md_vis(68,46,412,139)){
+        int sw=neo_width(15,hv.l1);
+        dot(234-(sw<0||sw>194?194:sw)/2,65,3,hv.can?GOLD:CORAL);
+        fit_label(247,65,15,194,hv.can?GOLD:CORAL,hv.l1);
+        tile(240,111,276,44,22,PL_CARD,PL_EDGE);
+        fit_label(hv.pf?230:240,111,hv.pf?22:18,hv.pf?192:222,hv.pf?INK:PL_GOLD,hv.l2);
+        if(hv.pf)symbol(&ci_more,348,111,GOLD);
+    }
     stroke(55,222,193,222,1,PL_EDGE);stroke(287,222,425,222,1,PL_EDGE);
     const char *labels[]={"목표 온도","스팀",h_flow()?"패들 유량":"패들 압력","목표 무게"};
     const dl_mask_t *icons[]={&ci_heat,&ci_steam,h_flow()?&ci_flow:&ci_pressure,&ci_weight};
     const unsigned colors[]={boiler?GOLD:SAND,hot?CORAL:SAND,PL_MINT,weight?PL_GOLD:SAND};
     for(int i=0;i<4;i++){
         int x=i%2?364:116,y=i<2?162:249;
+        if(!md_vis(x-75,y-16,x+75,y+51))continue;
         symbol(icons[i],x-neo_width(16,labels[i])/2-4,y,colors[i]);
         neo(x+12,y,16,colors[i],labels[i]);
         if((i==0&&!boiler)||(i==1&&!hot)||(i==3&&!weight))neo(x,y+32,24,SAND,"꺼짐");
     }
-    if(boiler)measure(116,194,34,132,fmt("%.0f",(double)temp),"°C",INK,GOLD);
-    if(hot)measure(364,194,34,132,fmt("%d",steam),"단",INK,CORAL);
-    measure(116,281,34,132,fmt(h_flow()?"%.1f":"%.0f",(double)h_max()),h_flow()?"mL/s":"bar",INK,PL_MINT);
-    if(weight)measure(364,281,34,132,fmt("%g",(double)target),"g",INK,PL_GOLD);
-    keycap(240,209,30,4,true);pl_scale(278);
-    int n=pl_sensor_count(),j=0,step=n==3?101:109;
-    dl_box(240-(n*step+9)/2,308,n*step+9,37,18,PL_CARD);
-    for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
-        int x=240+(2*j-n+1)*step/2;
-        if(j++)stroke(x-step/2,319,x-step/2,333,1,PL_EDGE);
-        neo(x-21,326,14,SAND,i==1?"그룹":pl_sensor_names[i]);
-        neo(x+23,326,117,i==0?GOLD:i==1?PL_MINT:CORAL,fmt("%s°",pl_reading(s,i)));
+    if(md_vis(40,165,440,222)){
+        if(boiler)measure(116,194,34,132,fmt("%.0f",(double)temp),"°C",INK,GOLD);
+        if(hot)measure(364,194,34,132,fmt("%d",steam),"단",INK,CORAL);
     }
-    keys(true,hv.can,false);
+    if(md_vis(40,250,440,306)){
+        measure(116,281,34,132,fmt(h_flow()?"%.1f":"%.0f",(double)h_max()),h_flow()?"mL/s":"bar",INK,PL_MINT);
+        if(weight)measure(364,281,34,132,fmt("%g",(double)target),"g",INK,PL_GOLD);
+        pl_scale(278);
+    }
+    if(md_vis(208,177,272,241))keycap(240,209,30,4,true);
+    if(md_vis(74,307,406,346)){
+        int n=pl_sensor_count(),j=0,step=n==3?101:109;
+        dl_box(240-(n*step+9)/2,308,n*step+9,37,18,PL_CARD);
+        for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
+            int x=240+(2*j-n+1)*step/2;
+            if(j++)stroke(x-step/2,319,x-step/2,333,1,PL_EDGE);
+            neo(x-21,326,14,SAND,i==1?"그룹":pl_sensor_names[i]);
+            neo(x+23,326,117,i==0?GOLD:i==1?PL_MINT:CORAL,fmt("%s°",pl_reading(s,i)));
+        }
+    }
+    if(md_vis(106,346,374,447))keys(true,hv.can,false);
 }
 static void page_marks(int index,int count){
     if(count>10){neo(240,333,15,SAND,fmt("%d / %d",index+1,count));return;}

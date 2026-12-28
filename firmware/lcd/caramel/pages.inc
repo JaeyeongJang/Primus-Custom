@@ -77,6 +77,7 @@ static void menu_draw(void){
     }
 }
 static void caramel_row(lv_obj_t *row,int cy){
+    if(!md_vis(70,cy-21,410,cy+21))return;
     lv_obj_t *n=lv_obj_get_child(row,0),*v=lv_obj_get_child(row,1);
     const char *name=lv_label_get_text(n),*val=lv_label_get_text(v);
     bool more=lv_obj_has_flag(v,LV_OBJ_FLAG_USER_2);

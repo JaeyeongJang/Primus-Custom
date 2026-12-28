@@ -31,6 +31,7 @@ static const mk_shot_t *view_shot(int k){
  if(cur==M_PROF&&p_tab==TAB_HIST&&k>=0&&k<mk_hist_count())return mk_hist_get(k);
  return NULL;
 }
+#include "../firmware/lcd/caramel/ticks.inc"
 API(number) float view_num(int k,int i){
  switch(k){
  // Theme, sensors and home gesture previews
@@ -56,6 +57,10 @@ API(number) float view_num(int k,int i){
  case 11:return N.min;
  case 12:return N.max;
  case 13:return N.step;
+ case 130:{
+  pl_ticks_t t=pl_ticks(N.min,N.max,N.step,N.gap,N.set==bs_t_set,n_top_txt!=NULL);
+  return i<0||i>=t.count?t.count:t.value[i];
+ }
  case 113:return N.gap;
  case 114:return N.set==bs_t_set;
  case 14:return N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;

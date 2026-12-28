@@ -14,6 +14,6 @@ gcc -std=gnu11 -O0 -g -w -DFW_SIM_DLL=1 -DLV_CONF_INCLUDE_SIMPLE -DHAL_WEB_MIRRO
     -I src -I ../fw_common/src -I ../fw_common/sim_port -I "$L" -I "$L/include" -I. -I src/ui \
     -rdynamic -no-pie -Wl,--wrap=ctrl_update_ack -Wl,--wrap=ctrl_paddle_cmd \
     -Wl,--wrap=ctrl_flow_disp_hist -Wl,--wrap=ctrl_flow_disp -Wl,--wrap=ctrl_paddle_at_zero \
-    "$P/tests/lcd/host.c" $(find "$P/build/host19/obj" -name '*.o') -o "$D/test18" -lm
+    "$P/tests/lcd/host.c" $(find "$P/build/host20/obj" -name '*.o') -o "$D/test18" -lm
 cd "$P"
 LCD_OBJECTS="$D" bash tests/lcd/ota.sh

@@ -393,25 +393,18 @@ const face=(()=>{
   if(labels)labels.forEach((label,i)=>{
    const a=x+(end-x)*(positions?positions[i]:i/(labels.length-1))
    dot(a,y,2.3,a<thumb?bg:sub)
-   text(label,a,y+31,15,Math.abs(a-thumb)<1?c:sub,positions?58:Math.min(65,(end-x)/(labels.length-1)-1))
+   const shift=!i&&positions&&(end-x)*positions[1]<24?-6:0
+   text(label,a+shift,y+31,15,Math.abs(a-thumb)<1?c:sub,positions?58:Math.min(65,(end-x)/(labels.length-1)-1))
   })
   dot(thumb,y,17,bg);dot(thumb,y,14,c);dot(thumb,y,6,bg)
  }
- // Place ticks at selectable values. Pour times can start between grid lines
- // because the previous pour must finish before the next one starts.
+ // Native and simulated value editors use the same grid, including
+ // off-grid pour starts and the forbidden range below the first ramp.
  function rangeTrack(v,lo,hi,c,time){
-  const step=n(13)||1,span=hi-lo,zero=w(64),top=w(65),gap=n(113)
+  const zero=w(64),top=w(65),span=hi-lo
   const fraction=x=>span>0?clamp((x-lo)/span):0
-  const valid=x=>x>lo&&x<hi&&x>=gap&&(!top||x<=hi-1)
-  const label=x=>x===lo&&zero?zero:x===hi&&top?top:time?clock(x):+x.toFixed(2)
-  const fmtStep=time?[5,10,15,30,60,120]:[.1,.2,.5,1,2,3,4,5,10,15,20,25,30,50,100,200]
-  const major=fmtStep.find(d=>d>=span/(time?5:6)-.0001&&Math.abs(d/step-Math.round(d/step))<.001)||step
-  const marks=[lo],inset=time?52:40
-  for(let i=Math.floor(lo/major)+1;i*major<hi;i++){
-   const x=+(i*major).toFixed(3),offset=336*fraction(x)
-   if(valid(x)&&offset>=inset&&offset<=336-inset)marks.push(x)
-  }
-  if(span>0)marks.push(hi)
+  const label=x=>x===lo&&zero&&zero!=='수동'&&n(14)!==5?'끔':x===hi&&top?top:time?clock(x):+x.toFixed(2)
+  const marks=Array.from({length:n(130,-1)},(_,i)=>n(130,i))
   track(72,408,266,fraction(v),c,marks.map(label),marks.map(fraction))
  }
  function number(){
@@ -441,13 +434,10 @@ const face=(()=>{
   else if(/^-?[0-9.]+$/.test(str))value(240,202,str,w(5),c,49,184)
   else text(str,240,202,32,c,178)
   cap('minus',105,202,29);cap('plus',375,202,29)
-  const heatScale=lo===70&&hi===98&&w(5)==='°C'
-  if(!k&&!bit&&!n(104)&&!heatScale)rangeTrack(v,lo,hi,c,time)
-  else{
-   const steps=bit===1?3:bit===2||heatScale?7:[1,7,6,11,8,5][k]
-   const labels=Array.from({length:n(104)||steps+1},(_,j)=>n(104)?w(52,j):+(lo+(hi-lo)*j/steps).toFixed(2))
-   track(72,408,266,(v-lo)/(hi-lo||1),muted?mutedSetting():c,labels)
-  }
+  if(n(104)){
+   const labels=Array.from({length:n(104)},(_,j)=>w(52,j))
+   track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
+  }else rangeTrack(v,lo,hi,muted?mutedSetting():c,time)
   if(k===1||k===2)text(k===1?'보일러 '+w(33,0)+'°  ·  그룹 '+w(33,1)+'°':'스팀 온도  '+w(33,2)+'°C',240,337,18,sub)
   else if(w(71))text(w(71),240,337,16,sub,305)
   else if(n(16))text('기본값 '+w(7),240,337,17,accent,146)
