@@ -1,6 +1,6 @@
-# Primus Local 0.17–0.18 · KD360X
+# Primus Local 0.17–0.19 · KD360X
 
-[0.18 수동 설치 시험판](../firmware/v0.18/README.md)과 [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+[0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
 
 ## 아이폰에서 처음 연결하기
 

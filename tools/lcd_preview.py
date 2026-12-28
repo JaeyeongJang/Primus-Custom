@@ -1,13 +1,13 @@
-"""Create the 0.18 contact sheet and a local comparison with simulator captures."""
+"""Create the 0.19 contact sheet and a local comparison with simulator captures."""
 from pathlib import Path
 import base64
 import shutil
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT/'build/host18/caramel'
+NATIVE = ROOT/'build/host19/caramel'
 REFERENCE = ROOT/'build/simulator-tests'
-RELEASE = ROOT/'firmware/v0.18'
+RELEASE = ROOT/'firmware/v0.19'
 
 def uri(p):
     mime='image/png' if p.suffix=='.png' else 'font/woff2'
@@ -21,7 +21,7 @@ screens=[
     ('clock','clock','대기 시계'),('amount','pour-weight','주입량'),('pouring','brew-timed','브루잉 진행'),
 ]
 style="""<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Primus Local 0.18 · KD360X</title>
+<title>Primus Local 0.19 · KD360X</title>
 <style>@font-face{font-family:Neo;src:url("""+uri(ROOT/'fonts/cBd.woff2')+""")}
 *{box-sizing:border-box}body{margin:0;background:#f8f4ed;color:#31251e;font:16px/1.6 Neo,sans-serif}
 main{max-width:1020px;margin:auto;padding:30px 3vw}h1{font-size:clamp(22px,4vw,34px);margin:0}
@@ -37,7 +37,7 @@ article img{width:384px;margin:0 auto 16px;border-radius:50%;border:9px solid #2
 </style>"""
 
 def preview():
-    sheet=style+'<main style="max-width:none;padding:36px 42px"><h1>Primus Local &nbsp; 0.18</h1><p>KD360X &nbsp; / &nbsp; 캐러멜 &nbsp; · &nbsp; 펌웨어 LCD 코드로 PC에서 실행한 화면</p><article>'
+    sheet=style+'<main style="max-width:none;padding:36px 42px"><h1>Primus Local &nbsp; 0.19</h1><p>KD360X &nbsp; / &nbsp; 캐러멜 &nbsp; · &nbsp; 펌웨어 LCD 코드로 PC에서 실행한 화면</p><article>'
     for name,_,label in screens[:6]:
         sheet+=f'<div><img src="{uri(NATIVE/(name+".png"))}">{label}</div>'
     with sync_playwright() as pw:
@@ -49,7 +49,7 @@ def preview():
             page.screenshot(path=RELEASE/'LCD.png',full_page=True)
             if not (REFERENCE/'next-home.png').exists():
                 return
-            comparison=style+'<main><h1>Primus Local &nbsp; 0.18</h1><p>PC에서 실행한 두 화면입니다. 센서값과 상태, 선택한 항목은 다를 수 있어요.</p><nav><div>시뮬레이터 · 캐러멜 11</div><div>0.18 · 펌웨어 LCD 코드</div></nav>'
+            comparison=style+'<main><h1>Primus Local &nbsp; 0.19</h1><p>PC에서 실행한 두 화면입니다. 센서값과 상태, 선택한 항목은 다를 수 있어요.</p><nav><div>시뮬레이터 · 캐러멜 11</div><div>0.19 · 펌웨어 LCD 코드</div></nav>'
             for name,ref,label in screens:
                 comparison+=f'<h2>{label}</h2><section>'
                 for p in (REFERENCE/f'next-{ref}.png',NATIVE/f'{name}.png'):
@@ -58,7 +58,7 @@ def preview():
             comparison+='</main></html>'
             page.set_content(comparison)
             assert page.evaluate('Array.from(document.images).every(i=>i.naturalWidth>0)')
-            (ROOT/'build/Primus-0.18-Compare.html').write_text(comparison,encoding='utf8')
+            (ROOT/'build/Primus-0.19-Compare.html').write_text(comparison,encoding='utf8')
 
 if __name__=='__main__':
     preview()
