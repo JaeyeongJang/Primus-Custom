@@ -14,6 +14,7 @@ const face=(()=>{
   search:'M17 17L22 22M2 10a8 8 0 1 0 16 0a8 8 0 1 0-16 0',
   home:'M2 11L12 2L22 11M5 9V21H10V15H14V21H19V9',
   play:'M6 4Q6 1 9 3L22 11Q24 12 22 13L9 21Q6 23 6 20Z',
+  pause:'M8 5V19M16 5V19',repeat:'M20 10A8 8 0 1 0 19 16M20 4V10H14',
   stop:'M7 4H17Q20 4 20 7V17Q20 20 17 20H7Q4 20 4 17V7Q4 4 7 4',
   heat:'M9 14V5a3 3 0 0 1 6 0V14a5 5 0 1 1-6 0M12 10V18',
   steam:'M5 21C0 14 10 11 5 3M12 21C7 14 17 11 12 3M19 21C14 14 24 11 19 3',
@@ -153,56 +154,12 @@ const face=(()=>{
  }
  let pillWidth=260
  const holdGuide=420
- const defaultMap=[4,1,6,5],directionNames=['위','아래','왼쪽','오른쪽']
- const directions=[[240,91],[240,365],[99,222],[381,222]]
- const commands=[
-  ['사용 안 함','minus'],['브루잉','cup'],['프로필','edit'],['설정','settings'],
-  ['히스토리','time'],['스마트 추출','pressure'],['프리인퓨전','drop']
+ const directions=[
+  [240,91,4,'히스토리','time'],[240,365,1,'브루잉','cup'],
+  [99,222,6,'프리인퓨전','drop'],[381,222,5,'스마트 추출','pressure']
  ]
- let editing=-2,bindings=defaultMap.slice(),goals=3
- // Same storage lifetime as the simulator's settings, including soft restarts.
- function restore(){
-  bindings=Array.from(store.get('sim:directions')||defaultMap)
-  goals=store.get('sim:goals')?.[0]??3
- }
- function editDirections(){
-  if(editing===-1){
-   customHeader(2)
-   directions.forEach((_,i)=>{
-    const y=167+44*i
-    box(240,y,310,39,16,card)
-    text(directionNames[i],108,y,17,sub,64,'left')
-    text(commands[bindings[i]][0],350,y,17,accent,166,'right')
-    icon('next',372,y,16,sub)
-   })
-   text('기본값 복원',240,342,16,accent)
-  }else{
-   header(directionNames[editing]+' 방향','바로가기 선택')
-   commands.forEach(([label,key],i)=>{
-    const x=i===0?240:i%2?161:319,y=i===0?321:140+59*Math.floor((i-1)/2)
-    const active=i===bindings[editing],color=active?bg:ink
-    box(x,y,150,48,20,active?accent:card)
-    icon(key,x-53,y,18,color);text(label,x+12,y,16,color,103)
-   })
-  }
-  back()
- }
- function bindTap(x,y){
-  if(Math.hypot(x-159,y-383)<36){editing=-1;return}
-  if(editing===-1){
-   const i=Math.round((y-167)/44)
-   if(i>=0&&i<4&&Math.abs(x-240)<155&&Math.abs(y-167-44*i)<21)editing=i
-   else if(Math.abs(y-342)<18&&Math.abs(x-240)<88)bindings=defaultMap.slice()
-  }else{
-   const row=Math.round((y-140)/59)
-   if(Math.abs(y-321)<24&&Math.abs(x-240)<75)bindings[editing]=0
-   else if(row>=0&&row<3&&Math.abs(y-140-row*59)<24&&Math.abs(x-(x<240?161:319))<75)
-    bindings[editing]=1+row*2+(x>=240?1:0)
-   else return
-   editing=-1
-  }
-  store.set('sim:directions',Uint8Array.from(bindings))
- }
+ let goals=3
+ function restore(){goals=store.get('sim:goals')?.[0]??3}
  function direction(p){
   const dx=p.u-p.x,dy=p.v-p.y
   if(Math.hypot(dx,dy)<44)return -1
@@ -213,21 +170,20 @@ const face=(()=>{
  }
  function guide(p){
   const active=direction(p)
-  directions.forEach(([x,y],i)=>{
-   const cmd=bindings[i],[label,key]=commands[cmd]
-   const selected=active===i&&!!cmd,c=selected?accent:dim
+  directions.forEach(([x,y,cmd,label,key],i)=>{
+   const selected=active===i,c=selected?accent:dim
    ctx.save();ctx.translate(240,222);ctx.rotate([0,180,-90,90][i]*rad)
    const end=i<2?94:60
    line(0,-38,0,-end,c,2.5)
    line(-5,-end+6,0,-end,c,2);line(5,-end+6,0,-end,c,2)
    ctx.restore()
    box(x,y,146,55,28,selected?accent:card,selected?accent:edge)
-   icon(key,x-50,y,19,selected?bg:cmd?accent:sub)
-   text(label,x+12,y,17,selected?bg:cmd?ink:sub,102)
+   icon(key,x-50,y,19,selected?bg:accent)
+   text(label,x+12,y,17,selected?bg:ink,102)
    if(selected&&cmd===6)text(n(97)?'끄기':'켜기',x,y+(i===1?-41:41),15,accent)
   })
   cap('settings',240,222,29)
-  text(active<0?'원하는 방향으로 미세요':bindings[active]?'손을 떼면 선택돼요':'사용 안 함',240,417,15,sub,213)
+  text(active<0?'원하는 방향으로 미세요':'손을 떼면 선택돼요',240,417,15,sub,213)
  }
  function scaleIcon(x,y){
   const off=!!s[20],linked=connected&&!!s[30],color=off?sub:linked?accent:hot
@@ -253,16 +209,22 @@ const face=(()=>{
   gauge(90,180,s[16]?90:12,s[16]?10:1,limit/(s[16]?9:12),pressureColor)
   gauge(86,4,100,10,weightGoal/100,gold)
   const ok=n(6)
-  ctx.font='17px Neo'
+  ctx.font='15px Neo'
   const status=w(0),statusWidth=Math.min(194,ctx.measureText(status).width)
-  dot(234-statusWidth/2,57,3.5,ok?accent:hot)
-  text(status,247,57,17,ok?accent:hot,194)
-  const name=n(9)?w(2):w(1)
-  ctx.font='22px Neo'
-  pillWidth=Math.min(276,Math.max(174,ctx.measureText(name).width+65))
+  dot(234-statusWidth/2,65,3,ok?accent:hot)
+  text(status,247,65,15,ok?accent:hot,194)
+  const name=n(9)?w(2):w(1),profile=!!n(19)
+  // Reserve the chevron space only for profiles. Fit the font uniformly,
+  // so longer messages never need canvas's horizontal text compression.
+  const pad=profile?84:54
+  let size=profile?22:18
+  ctx.font=size+'px Neo'
+  const width=ctx.measureText(name).width
+  pillWidth=Math.min(302,Math.max(196,width+pad))
+  if(width>pillWidth-pad)size=Math.floor(size*(pillWidth-pad)/width)
   box(240,111,pillWidth,44,22,card,edge)
-  text(name,230,111,22,n(19)?ink:gold,pillWidth-58)
-  if(n(19))icon('more',240+pillWidth/2-24,111,18,accent)
+  text(name,profile?230:240,111,size,profile?ink:gold,300)
+  if(profile)icon('more',240+pillWidth/2-30,111,18,accent)
   function block(x,y,ic,title,val,unit,c,on=true){
    const color=on?c:sub
    ctx.font='16px Neo'
@@ -290,7 +252,6 @@ const face=(()=>{
   if(nav){
    if(near(240,395,40))return action('settingsHome')
    if(near(159,383,35)){
-    if(editing>=0)return action('binding')
     return nav.key||nav.extra?at(159,383):at(240,400)
    }
    if(nav.key&&near(321,383,34))return at(240,395)
@@ -298,17 +259,32 @@ const face=(()=>{
    if(y>=354)return {ignore:true}
   }
   if(mode==='Themes'){
-   if(editing>=0)return action('binding')
-   if(Math.abs(y-115)<=24&&Math.abs(x-240)<159){
-    if(x>=292)return action('customize')
-    return {...action('customTab'),tab:x<188?0:1}
-   }
-   if(editing===-1)return action('binding')
+   if(Math.abs(y-115)<=22&&Math.abs(x-240)<143)return at(x<240?170:310,115)
    if(n(18)){
-    const i=Math.round((y-211)/50)
-    if(i>=0&&i<3&&Math.abs(x-240)<152&&Math.abs(y-211-50*i)<23)return {...action('sensor'),i}
-    return {ignore:true}
+    const i=Math.round((y-212)/45)
+    if(i>=0&&i<3&&Math.abs(x-240)<169&&Math.abs(y-212-45*i)<=20)return {...action('sensor'),i}
+   }else{
+    for(let i=0;i<palettes.length;i++){
+     const [cx,cy]=swatch(i)
+     if(Math.abs(x-cx)<=40&&Math.abs(y-cy)<=40)
+      return at(157+166*(i%2),171+51*Math.floor(i/2))
+    }
    }
+   return {ignore:true}
+  }
+  if(mode==='Menu'){
+   if(near(240,400,36))return at(240,400)
+   const count=n(50)
+   for(let i=0;i<count;i++){
+    const r=menuRow(i,count)
+    if(Math.abs(x-r.x)<=r.width/2&&Math.abs(y-r.y)<=r.height/2)
+     return at(r.nativeX,r.nativeY)
+   }
+   return {ignore:true}
+  }
+  if(mode==='Temperature'){
+   const i=Math.round((y-235)/45)
+   if(i>=0&&i<3&&Math.abs(x-240)<169&&Math.abs(y-235-45*i)<=20)return at(240,235+i*45)
   }
   if(mode==='Number'){
    if(n(98)&&Math.abs(x-240)<97&&Math.abs(y-125)<24)return {...action('goalToggle'),bit:n(98)}
@@ -365,11 +341,12 @@ const face=(()=>{
   if(Math.abs(x-240)<=53&&Math.abs(y-278)<=22)return at(240,272,420)
   if(near(240,209,43))return action('guide',holdGuide)
   if(y>=305&&y<346&&Math.abs(x-240)<(n(1)===7?159:115))return at(240,159)
+  // Keep both rounded ends of the enlarged name inside the profile target.
+  if(Math.hypot(Math.max(0,Math.abs(x-240)-pillWidth/2+22),y-111)<=24)return at(240,216,420)
   if(!near(240,240,194)&&Math.abs(x-240)>=9&&Math.abs(y-240)>=9){
    // Project a generous hit area onto the same LVGL arc as the classic tab.
-   return {...at(),rim:true}
+   return {...at(x,y,500),rim:true}
   }
-  if(y>=87&&y<=135&&Math.abs(x-240)<pillWidth/2+3)return at(240,216,420)
   if(y>135&&y<222&&(x<194||x>286))return at(x<240?122:357,112,x<240?500:1000)
   if(y>=222&&y<306&&(x<194||x>286))return x<240?at(99,283,500):at(377,280,500)
   return {ignore:true}
@@ -383,6 +360,38 @@ const face=(()=>{
    text(label,a,y+31,15,Math.abs(a-thumb)<1?c:sub,Math.min(65,(end-x)/(labels.length-1)-1))
   })
   dot(thumb,y,17,bg);dot(thumb,y,14,c);dot(thumb,y,6,bg)
+ }
+ // Place ticks at selectable values. Pour times can start between grid lines
+ // because the previous pour must finish before the next one starts.
+ function rangeTrack(v,lo,hi,c,time){
+  const step=n(13)||1,span=hi-lo,zero=w(64),top=w(65),gap=n(113)
+  const fraction=x=>span>0?clamp((x-lo)/span):0
+  const valid=x=>x>lo&&x<hi&&x>=gap&&(!top||x<=hi-1)
+  const label=x=>x===lo&&zero?zero:x===hi&&top?top:time?clock(x):+x.toFixed(2)
+  const fmtStep=time?[5,10,15,30,60,120]:[.1,.2,.5,1,2,3,4,5,10,15,20,25,30,50,100,200]
+  const major=fmtStep.find(d=>d>=span/(time?5:6)-.0001&&Math.abs(d/step-Math.round(d/step))<.001)||step
+  const minor=step*Math.max(1,Math.ceil(span/(step*50)))
+  const pos=x=>72+336*fraction(x)
+  track(72,408,266,fraction(v),c)
+  if(span>0){
+   for(let i=Math.floor(lo/minor)+1;i*minor<hi;i++){
+    const x=+(i*minor).toFixed(3)
+    if(valid(x))line(pos(x),286,pos(x),290,dim,1.4)
+   }
+  }
+  function mark(x){
+   const active=Math.abs(x-v)<.001
+   line(pos(x),285,pos(x),293,active?c:sub,1.8)
+   text(label(x),pos(x),310,15,active?c:sub,time?49:58)
+  }
+  mark(lo)
+  if(span<=0)return
+  const inset=time?52:40
+  for(let i=Math.floor(lo/major)+1;i*major<hi;i++){
+   const x=+(i*major).toFixed(3)
+   if(valid(x)&&pos(x)>=72+inset&&pos(x)<=408-inset)mark(x)
+  }
+  mark(hi)
  }
  function number(){
   const k=n(14),bit=n(98),v=n(10),lo=n(11),hi=n(12)
@@ -399,14 +408,18 @@ const face=(()=>{
    icon('power',184,125,20,on?bg:sub)
    text((k===1?'보일러':k===2?'스팀':'목표')+(on?' 끄기':' 켜기'),254,125,18,on?bg:ink)
   }else if(k===3||k===4)tabs(240,125,222,['압력','유량'],k-3,c)
-  else text(w(6),240,124,18,sub,294)
-  const str=w(4)
-  if(/^-?[0-9.]+$/.test(str))value(240,202,str,w(5),c,49,184)
+  else text(w(6)||w(66),240,124,18,sub,294)
+  const str=w(4),time=!!n(114)
+  if(time)value(240,202,clock(v),'',c,49,184)
+  else if(/^-?[0-9.]+$/.test(str))value(240,202,str,w(5),c,49,184)
   else text(str,240,202,32,c,178)
   cap('minus',105,202,29);cap('plus',375,202,29)
-  const steps=bit===1?3:bit===2?7:[1,7,6,11,8,5][k]
-  const labels=Array.from({length:n(104)||steps+1},(_,j)=>n(104)?w(52,j):+(lo+(hi-lo)*j/steps).toFixed(2))
-  track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
+  if(!k&&!bit&&!n(104))rangeTrack(v,lo,hi,c,time)
+  else{
+   const steps=bit===1?3:bit===2?7:[1,7,6,11,8,5][k]
+   const labels=Array.from({length:n(104)||steps+1},(_,j)=>n(104)?w(52,j):+(lo+(hi-lo)*j/steps).toFixed(2))
+   track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
+  }
   if(k===1||k===2)text(k===1?'보일러 '+w(33,0)+'°  ·  그룹 '+w(33,1)+'°':'스팀 온도  '+w(33,2)+'°C',240,337,18,sub)
   else if(n(16))text('기본값 '+w(7),240,337,17,accent,146)
   else if(bit)text(goals&bit?'스마트 추출에 적용':'값만 저장하고 추출에 사용하지 않음',240,337,15,sub,290)
@@ -423,32 +436,31 @@ const face=(()=>{
    text(l,x,115,17,c)
    value(x,151,w(33,i),'°C',c,31,113)
    if(i)line(x-61,110,x-61,166,edge)
-   box(240,y,282,40,16,card)
-   text(l,124,y,18,ink,140,'left');toggle(342,y,n(1)&(1<<i),c)
+   settingRow(y)
+   text(l,92,y,18,ink,140,'left');toggle(364,y,n(1)&(1<<i),c)
   })
   text('홈 화면에 표시',240,196,16,sub);back()
  }
- function customHeader(tab){
-  text('커스터마이즈',240,59,25)
-  tabs(240,115,312,['테마 색상','화면 구성','길게 누르기'],tab)
- }
+ const swatch=i=>[111+86*(i%4),194+88*Math.floor(i/4)]
+ function settingRow(y,height=40){box(240,y,338,height,14,card)}
  function themes(){
-  customHeader(n(18))
+  text('커스터마이즈',240,59,25)
+  tabs(240,115,280,['테마 색상','화면 구성'],n(18))
   if(!n(18))palettes.forEach(([title,base,c],i)=>{
-   const x=157+166*(i%2),y=171+51*Math.floor(i/2)
-   box(x,y,158,44,17,card,i===n(0)?accent:null)
-   dot(x-53,y,14,base);dot(x-53,y,9,c)
-   text(title,x-28,y,17,ink,82,'left')
-   if(i===n(0))icon('check',x+59,y,19,accent)
+   const [x,y]=swatch(i),active=i===n(0)
+   box(x,y,80,80,17,active?accent+'18':card,active?accent:edge)
+   dot(x,y-12,20,base);dot(x,y-12,14,c)
+   if(active)icon('check',x,y-12,18,base)
+   text(title,x,y+20,16,active?accent:ink,74)
   })
   else{
    text('홈에 표시할 온도',240,164,17,sub)
    sensors.forEach((label,i)=>{
-    const y=211+i*50,c=[accent,pressureColor,hot][i]
-    box(240,y,304,44,16,card)
-    text(label,111,y,18,ink,110,'left')
-    text(w(33,i)+'°C',275,y,17,c)
-    toggle(347,y,n(1)&(1<<i),c)
+    const y=212+i*45,c=[accent,pressureColor,hot][i]
+    settingRow(y)
+    text(label,92,y,18,ink,110,'left')
+    text(w(33,i)+'°C',295,y,17,c)
+    toggle(364,y,n(1)&(1<<i),c)
    })
   }
   back()
@@ -492,6 +504,40 @@ const face=(()=>{
   icon('heat',174,301,21,accent);text('그룹  '+w(50),253,301,19,accent)
   if(w(49))text(w(49),240,343,16,sub)
   text(n(101)?'수위 확인':'가열 꺼짐',240,381,16,n(101)?hot:sub)
+ }
+ // Read the service controller's own prompts and button states. LVGL still
+ // receives the original touches, including the hold required to exit.
+ function maintenance(){
+  const kind=n(106),state=n(107),running=n(108),round=n(109)
+  const mid=w(62),right=w(63),ended=[3,14,26,33].includes(state)
+  const warn=[4,34].includes(state),c=warn?hot:accent
+  header(w(57))
+  if(running){
+   const flush=kind===3,ratio=clamp(flush?s[4]/12:n(112)/300)
+   arc(224,-90,270,dim,3)
+   if(ratio)arc(224,-90,-90+ratio*360,flush?pressureColor:accent,4)
+   text(w(58),240,127,20,n(111)?accent:sub,326)
+   box(240,201,240,92,25,card,edge)
+   value(240,200,w(60),w(61),accent,52,211)
+   text(w(59),240,278,17,sub,340)
+   if(flush){
+    for(let i=0;i<10;i++)box(123+26*i,315,20,7,4,i<round?accent:i===round?ink:dim)
+   }
+  }else{
+   const symbol=ended?'check':warn?'stop':['flush','steam','drop','repeat'][kind]
+   dot(240,150,40,c+'1e')
+   icon(symbol,240,150,41,c)
+   text(w(58),240,224,21,warn?hot:ink,366)
+   text(w(59),240,263,17,sub,350)
+   if(kind===3&&(state===30||state===31)){
+    box(240,309,260,37,18,hot+'16')
+    text('물 전용 · 세정제 사용 금지',240,309,16,hot)
+   }
+  }
+  if(!mid&&!right){back();return}
+  cap('back',159,383)
+  if(mid)cap(mid,240,395,38,n(110)?dim:mid==='stop'?hot:accent)
+  if(right)cap(right,321,383)
  }
  function info(){
   header('정보')
@@ -563,24 +609,24 @@ const face=(()=>{
    const custom=root&&i===6,l=custom?'커스터마이즈':w(10,i),v=custom?palettes[n(0)][0]:w(11,i)
    if(!l&&!v)continue
    const more=root||n(29,i),muted=n(28,i)
-   box(240,y,344,step-5,15,card)
+   settingRow(y,step-5)
    const isScale=root?i===2:l==='저울 사용'
    if(isScale)scaleIcon(94,y)
    else if(root)icon(['drop','cup','scale','pressure','time','flush','theme','settings','wifi'][i],94,y,21,accent)
-   const left=root||isScale?116:85,right=more?374:393
+   const left=root||isScale?116:92,right=more?367:387
    ctx.font='17px Neo'
    const width=Math.min(ctx.measureText(v).width,root?120:152)
-   text(l,left,y,19,muted?sub:ink,right-left-width-10,'left')
+   text(l,left,y,18,muted?sub:ink,right-left-width-10,'left')
    if((v==='켬'||v==='끔')&&!muted)toggle(right-23,y,v==='켬',accent)
    else text(v,right,y,17,muted||root?sub:accent,width+2,'right')
-   if(more)icon('next',393,y,16,sub)
+   if(more)icon('next',386,y,16,sub)
   }
   ctx.restore()
   if(limit){
    const length=h*h/(h+limit),start=top+(h-length)*n(24)/limit
    line(421,top,421,top+h,dim,3);line(421,start,421,start+length,accent,3)
   }
-  if(w(12))text(w(12),240,339,15,sub,280)
+  if(w(12))text(w(12),240,345,14,sub,280)
   if(navigation()){navKeys();return}
   const mid=w(40),right=w(41)
   if(!mid&&!right)back()
@@ -594,19 +640,27 @@ const face=(()=>{
   header('프리인퓨전',n(58)?'프로필 편집':m.profile())
   ;['종료 기준','적심 방식','적심 세기','적심 종료','대기 시간'].forEach((l,i)=>{
    const y=133+i*45
-   box(240,y,338,40,14,card)
+   settingRow(y)
    text(l,92,y,18,ink,148,'left')
    text(i===0?['끄기','시간','누적량'][n(53)]:i===1?(n(54)?'유량':'압력'):w(30,i),387,y,18,i>1&&!n(53)?sub:accent,140,'right')
   })
   back()
  }
+ // Map the more spacious rows to the classic LVGL action centres.
+ function menuRow(i,count){
+  const cols=count>6?2:1,rows=Math.ceil(count/cols),row=Math.floor(i/cols)
+  const step=rows===6?42:49
+  return {x:cols===1?240:161+158*(i%2),y:223+(row-(rows-1)/2)*step,
+   width:cols===1?306:150,height:step-8,
+   nativeX:cols===1?240:170+140*(i%2),nativeY:245-19*rows+38*row}
+ }
  function menu(){
   header(w(26))
-  const count=n(50),cols=count>6?2:1
+  const count=n(50)
   for(let i=0;i<count;i++){
-   const x=cols===1?240:170+140*(i%2),y=245-19*Math.ceil(count/cols)+38*Math.floor(i/cols)
-   box(x,y,280/cols-5,34,13,card)
-   text(w(27,i),x,y,17,/삭제|초기화/.test(w(27,i))?hot:ink,280/cols-18)
+   const {x,y,width,height}=menuRow(i,count)
+   box(x,y,width,height,14,card)
+   text(w(27,i),x,y,18,/삭제|초기화/.test(w(27,i))?hot:ink,width-32)
   }
   back()
  }
@@ -651,7 +705,7 @@ const face=(()=>{
  // reads its curve. Selection is committed once, when the finger lifts.
  let preset=-1,slide=null
  const spacing=276
- function reset(){preset=-1;slide=null;editing=-2}
+ function reset(){preset=-1;slide=null}
  function carousel(){
   return preset>=0?{count:3,index:preset}:{count:n(37),index:n(36)}
  }
@@ -687,17 +741,7 @@ const face=(()=>{
    return
   }
   if(p.action==='increment'){if(!p.moved)m.c.adjust(1,p.x<240?-1:1);return}
-  if(p.action==='customTab'){
-   if(!p.moved){
-    editing=-2
-    const x=p.tab?310:170
-    m.c.tap(x,115,1);m.c.tap(x,115,0)
-   }
-   return
-  }
   if(p.action==='sensor'){if(!p.moved)m.c.layoutSensor(p.i);return}
-  if(p.action==='binding'){if(!p.moved)bindTap(p.x,p.y);return}
-  if(p.action==='customize'){if(!p.moved)editing=-1;return}
   if(p.action==='goalToggle'){
    if(!p.moved){
     goals^=p.bit||(p.x<240?1:2)
@@ -716,7 +760,7 @@ const face=(()=>{
     if(!p.moved)m.c.shortcut(3)
     return
    }
-   const cmd=bindings[selected]
+   const cmd=directions[selected]?.[2]
    if(cmd&&(s[14]||!m.c.shortcut(cmd)))say('패들을 닫고 가상 머신이 준비되면 다시 시도하세요.')
    return
   }
@@ -1080,14 +1124,12 @@ const face=(()=>{
   const wash=ctx.createRadialGradient(240,167,0,240,167,288)
   wash.addColorStop(0,'#ffffff0e');wash.addColorStop(1,'#ffffff00')
   ctx.fillStyle=wash;ctx.fillRect(0,0,480,480)
-  if(mode!=='Themes')editing=-2
   if(!['Home','Profiles','Brewing','BrewStep','Shot','Clock'].includes(mode))arc(229,0,360,edge,1)
   const views={Home:home,Number:number,Temperature:temperature,Themes:themes,
-   Clock:sleepClock,Info:info,List:list,AutoOff:autoOff,ScheduleEdit:schedule,Mirror:web,App:pairing,
+   Clock:sleepClock,Run:maintenance,Info:info,List:list,AutoOff:autoOff,ScheduleEdit:schedule,Mirror:web,App:pairing,
    Preinfusion:pi,ProfilePreinfusion:pi,Menu:menu,Question:question,
    Profiles:profiles,Shot:shotScreen,Editor:editor,Smart:smart,Brewing:brewing,BrewStep:brewStep}
-  if(editing!==-2)editDirections()
-  else (views[mode]||fallback)()
+  ;(views[mode]||fallback)()
   if(press&&!press.ignore&&press.mode===mode&&!showGuide(press)&&!press.action?.startsWith("card")){
    dot(press.x,press.y,20,ink+'1f')
    if(press.hold&&!press.moved){
@@ -1098,7 +1140,10 @@ const face=(()=>{
   }
  }
  function hint(){
-  if(editing!==-2)return '방향별로 기능을 고르세요. 변경한 내용은 이 가상 머신을 초기화할 때까지 유지돼요.'
+  if(mode==='Run'){
+   if(n(111))return '작동을 멈추고 나가려면 왼쪽 뒤로가기 버튼을 길게 누르세요.'
+   if(w(63))return n(106)===2?'오른쪽 버튼을 누르면 배수를 종료해요.':'오른쪽 버튼으로 헹굼 단계로 이동해요.'
+  }
   if(mode==='Smart')return '목표별 사용 버튼을 눌러 설정을 해제하거나 다시 켤 수 있어요.'
   if(mode==='Mirror'||mode==='App')return '가상 웹 연결 화면이에요. 실제 기기 연결이나 인증서 발급은 진행되지 않아요.'
   if(mode==='Editor')return '그래프에서 단계를 고른 다음 값을 누르거나 위아래로 미세요. 오른쪽 물방울은 프리인퓨전 설정이에요.'
@@ -1112,10 +1157,10 @@ const face=(()=>{
   if(preset>=0)return '좌우로 넘기고 중앙 카드나 확인을 누르면 프리셋이 바뀌어요.'
   if(mode==='Home'&&s[20])return '중앙의 사선 저울 아이콘을 길게 누르면 저울 사용을 다시 켤 수 있어요.'
   if(mode==='Home'&&!connected)return '저울 사용이 켜져 있어요. 가상 머신의 저울 연결 버튼을 눌러 연결하세요.'
-  if(mode==='Home'&&!s[2]&&+$('paddle').value===0)return '테두리를 드래그해 값을 조절하세요. 가운데 메뉴를 길게 누르면 바로가기가 보여요.'
+  if(mode==='Home'&&!s[2]&&+$('paddle').value===0)return '테두리를 밀어 값을 조절하거나 0.5초 눌러 상세 설정을 여세요.'
   if(mode==='List'&&n(25))return '목록을 위아래로 밀어 더 많은 설정을 확인하세요.'
   if(mode==='Brewing'&&s[27]<2)return s[27]===1?'브루잉을 멈추려면 시작 후 0.5초가 지난 뒤 정지를 꾹 누르세요.':'카드를 위아래로 밀어 주입량을 조절하고 좌우로 밀어 다른 차수를 확인하세요.'
   if(mode==='Profiles')return '좌우로 밀거나 옆 카드를 눌러 선택하세요. 카드의 이름을 누르면 관리 메뉴가 열려요.'
  }
- return {draw,hit,hint,move,release,reset,restore,customizing:()=>editing!==-2,animating:()=>!!slide}
+ return {draw,hit,hint,move,release,reset,restore,animating:()=>!!slide}
 })()

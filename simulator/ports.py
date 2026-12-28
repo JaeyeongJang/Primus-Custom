@@ -77,8 +77,21 @@ p.write_text(s)
 sub('ui_naoken_list','#define GL_N (cur==M_DIAG?5:4)',
     '#define GL_N ((cur==M_DIAG||sim_next)?5:4)')
 sub('ui_naoken_list','#define GL_H (cur==M_DIAG?38:52)',
-    '#define GL_H (cur==M_DIAG?38:sim_next?42:52)')
+    '#define GL_H (cur==M_DIAG?38:sim_next?45:52)')
 sub('scroll','cur==M_PLSET?53:GL_H','cur==M_PLSET&&!sim_next?53:GL_H')
+sub('scroll','return cur==M_PLSET?112:cur==M_DIAG?131:114;',
+    'return cur==M_DIAG?131:sim_next?111:cur==M_PLSET?112:114;')
+# One LVGL hit surface serves both skins. gl_pick clips to the current viewport.
+sub('scroll','id==M_DIAG?226:218,id==M_DIAG?328:380,',
+    'id==M_DIAG?226:223,id==M_DIAG?328:380,')
+sub('scroll','id==M_DIAG?190:id==M_PLSET?212:208,NULL,NULL);',
+    'id==M_DIAG?190:226,NULL,NULL);')
+# On the new face an unmoved hold opens the same editor as a tap.
+# Leave the native numeric cells and classic face's hold actions alone.
+sub('rim','if(edge.kind!=EDGE_TEMP&&hal_millis()-edge.start>=hold){',
+    'if(!sim_next&&edge.kind!=EDGE_TEMP&&hal_millis()-edge.start>=hold){')
+sub('rim','}else if(c==LV_EVENT_RELEASED){',
+    '}else if(c==LV_EVENT_RELEASED||(sim_next&&hal_millis()-edge.start>=PL_HOME_HOLD_MS)){')
 # Share the native sensor preference checks with the layout tab.
 sub('touch','''static void pl_sensor(lv_event_t *e){
     int bit=1<<(intptr_t)lv_event_get_user_data(e);''','''static void sim_sensor_bit(int bit);

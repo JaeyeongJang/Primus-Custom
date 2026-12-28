@@ -72,14 +72,15 @@ with sync_playwright() as pw:
     p.locator('#scale').click();wait('s[30] && !$("tare").disabled')
     print('PASS live adjustment on all four arcs, scale off, disconnected and linked')
     restart()
-    tap(240,222);screen('SettingsIndex');run('m.c.wheel(300);paint()');tap(200,217);screen('Themes');tap(340,115)
-    wait('face.customizing()');shot('config')
-    tap(240,299);tap(159,383);wait('face.customizing()')
-    tap(240,167);tap(161,140)
-    wait('store.get("sim:directions")[0]===1')
-    tap(240,395);screen('Home');wait('!face.customizing()')
-    run('boot(false)');screen('Home')
-    tap(240,222,550,(240,83));screen('Brewing')
+    for x,y,kind in [(80,80,1),(401,80,2),(80,405,3),(401,404,5)]:
+        before=run('[s[16],s[17],s[19],s[23],s[24],s[28],s[29]]')
+        p.mouse.move(*xy(x,y));p.mouse.down()
+        screen('Number')
+        p.mouse.up();p.wait_for_timeout(440)
+        assert run('m.c.number(14,0)')==kind
+        assert run('[s[16],s[17],s[19],s[23],s[24],s[28],s[29]]')==before
+        tap(240,400);screen('Home')
+    tap(240,209,550,(240,364));screen('Brewing')
     tap(86,141,end=(132,141));wait('m.c.number(41,0)===92')
     tap(114,121,end=(114,86));wait('m.c.number(41,0)===97')
     tap(195,273,end=(195,236));wait('m.c.number(46,1)===95')
@@ -95,7 +96,7 @@ with sync_playwright() as pw:
     shot('brew7')
     tap(430,260);wait('m.c.number(44,0)===3')
     tap(130,260,end=(300,260));wait('m.c.number(44,0)===0')
-    print('PASS shortcut assignment and soft restart, brewing temperature and seven pours')
+    print('PASS four stationary rim holds, brewing temperature and seven pours')
     for mask in (1,0,2,3):
         restart()
         p.locator('[data-go="5"]').click()
@@ -137,22 +138,22 @@ with sync_playwright() as pw:
     tap(240,400);screen('Home')
     print('PASS gauges, long presses, sensors, detail sliders',flush=True)
     tap(240,222);screen('SettingsIndex');shot('settings')
-    tap(128,135);screen('Preinfusion');tap(159,383);screen('SettingsIndex')
-    p.locator('#lcd').hover();p.mouse.wheel(0,700);wait('m.c.number(24,0)===168')
+    tap(128,135);screen('Preinfusion');shot('pi');tap(159,383);screen('SettingsIndex')
+    p.locator('#lcd').hover();p.mouse.wheel(0,700);wait('m.c.number(24,0)===180')
     tap(168,217);screen('Themes');shot('themes')
-    tap(320,220);wait('m.c.number(0,0)===3');wait('m.c.number(1,0)===5')
-    tap(240,115);tap(154,261);wait('m.c.number(1,0)===7');shot('layout')
+    tap(369,194);wait('m.c.number(0,0)===3');wait('m.c.number(1,0)===5')
+    tap(310,115);tap(154,257);wait('m.c.number(1,0)===7');shot('layout')
     tap(159,383);screen('SettingsIndex');tap(240,400);screen('Home');shot('cream')
     tap(360,167);screen('Number');tap(375,213);wait('s[29]===6')
     tap(240,400);screen('Home')
     tap(240,209);screen('SettingsIndex')
     run('m.c.wheel(300);paint()')
-    tap(180,259);screen('System');wait('m.c.number(25,0)===42')
+    tap(180,259);screen('System');wait('m.c.number(25,0)===45')
     tap(180,300);screen('Update');shot('cream-update')
     tap(240,395);screen('Home')
     print('PASS menu scroll, themes, sensor layout and rebuild',flush=True)
     restart()
-    tap(240,111);screen('Profiles');shot('profile')
+    tap(367,111);screen('Profiles');shot('profile')
     original=run('m.profile()')
     tap(433,210);wait('m.c.number(36,0)===1')
     assert run('m.profile()')!=original
@@ -164,7 +165,7 @@ with sync_playwright() as pw:
     tap(335,80);wait('m.c.number(30,0)===2')
     tap(240,80);wait('m.c.number(30,0)===1')
     tap(240,125);wait('m.str(m.c.view())==="Menu"')
-    tap(240,264);screen('ProfileKind')
+    shot('profile-menu');tap(240,272);screen('ProfileKind')
     tap(240,395);screen('Editor');shot('editor')
     tap(160,232);screen('Number')
     restart()
@@ -295,4 +296,79 @@ with sync_playwright() as pw:
         tap(159,383);screen('Cleaning' if cleaning else 'Extraction')
         tap(240,395);screen('Home')
     print('PASS discrete sliders, back and home')
+    restart()
+    run('setPaddle(65)');wait('s[12] && s[2]===1')
+    run('m.c.advance(32000);s=m.state();paint()');wait('!s[2]')
+    tap(159,383);screen('Home')
+    wait('m.str(m.c.word(1,0)).includes("원위치")');shot('paddle-warning')
+    for y,kind,initial in [(178,0,0),(223,1,20),(268,2,10),(313,3,30)]:
+        settings()
+        run('m.c.wheel(400);paint()')
+        if kind==1:
+            tap(210,223);screen('Themes');tap(369,194);wait('m.c.number(0,0)===3')
+            tap(159,383);screen('SettingsIndex');run('m.c.wheel(400);paint()')
+        tap(210,178);screen('Cleaning')
+        if kind==0:shot('clean')
+        tap(200,y);screen('Run')
+        wait(f'm.str(m.c.view())==="Run" && m.c.number(106,0)==={kind} && m.c.number(107,0)==={initial}')
+        if kind==0:shot('clean-ready')
+        if kind==3:shot('backflush')
+        for delta in [1,2]:
+            tap(240,395);wait(f'm.c.number(107,0)==={initial+delta}')
+            if kind==1 and delta==1:
+                assert run('m.c.number(0,0)===3')
+                shot('clean-run')
+        if kind==3:
+            shot('backflush-run')
+        else:
+            tap(159,383);wait(f'm.c.number(107,0)!=={initial+2}')
+    print('PASS paddle warning, themed coffee and steam cleaning, drain and backflush')
+    # Check tick labels on the canvas and values after leaving each editor.
+    def slider(name,title,x,y,parent,step):
+        tap(x,y);screen('Number')
+        assert run('m.str(m.c.word(3,0))')==title,title
+        assert abs(run('m.c.number(13,0)')-step)<0.001
+        labels=run('''()=>{
+            const ctx=document.querySelector("#lcd").getContext("2d"),labels=[]
+            const original=ctx.fillText
+            ctx.fillText=function(t,x,y,...rest){
+                if(y>300 && y<325)labels.push(t)
+                original.call(this,t,x,y,...rest)
+            }
+            try{paint()}finally{ctx.fillText=original}
+            return labels
+        }''')
+        assert len(labels)>2,(title,labels)
+        tap(90,266,end=(240,266))
+        middle=run('m.c.number(10,0)')
+        assert run('m.c.number(11,0)<m.c.number(10,0) && m.c.number(10,0)<m.c.number(12,0)')
+        tap(375,202)
+        assert abs(run('m.c.number(10,0)')-middle-step)<.001,title
+        tap(105,202)
+        assert abs(run('m.c.number(10,0)')-middle)<.001,title
+        shot(name)
+        back=(240,400) if parent in ['BrewStep','Brewing'] else (159,383)
+        tap(*back);screen(parent)
+        tap(x,y);screen('Number')
+        assert abs(run('m.c.number(10,0)')-middle)<.001,title
+        tap(*back);screen(parent)
+        print('PASS slider',title,labels)
+    system()
+    slider('brightness','디스플레이 밝기',210,268,'System',5)
+    settings();tap(240,178);screen('WaterSteam')
+    slider('flush-time','물흘리기',200,155,'WaterSteam',1)
+    slider('hot-water','온수 정량',200,200,'WaterSteam',10)
+    settings();tap(240,133);screen('Preinfusion')
+    if not run('m.c.number(53,0)'):tap(240,133)
+    slider('soak','적심 세기',200,223,'Preinfusion',.1)
+    slider('soak-end','적심 종료',200,268,'Preinfusion',1)
+    slider('soak-pause','정지 대기',200,313,'Preinfusion',1)
+    restart();p.locator('[data-go="1"]').click();screen('Brewing')
+    slider('brew-heat','브루잉 목표 온도',113,120,'Brewing',1)
+    tap(348,67);screen('BrewStep')
+    tap(420,189);wait('m.c.number(45,0)===1')
+    slider('pour-start','주입 시작 시각',132,190,'BrewStep',5)
+    slider('pour-weight','이번 주입량',240,190,'BrewStep',5)
+    slider('pour-flow','주입 유량',348,190,'BrewStep',.5)
+    slider('step-heat','브루잉 목표 온도',120,105,'BrewStep',1)
     browser.close()

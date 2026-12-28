@@ -206,7 +206,7 @@ function cancelTouch(){
 }
 lcd.onlostpointercapture=lcd.onpointercancel=cancelTouch
 lcd.addEventListener('wheel',e=>{
- if(!ready||paused||pointer!==null||face.customizing()||m.str(m.c.view())!=='List'||!m.c.number(25,0))return
+ if(!ready||paused||pointer!==null||m.str(m.c.view())!=='List'||!m.c.number(25,0))return
  e.preventDefault()
  m.c.wheel(Math.round(e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?208:480/lcd.clientHeight)))
  paint()

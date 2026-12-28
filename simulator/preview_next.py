@@ -8,10 +8,13 @@ def inline(file):
     return base64.b64encode(Path(file).read_bytes()).decode()
 
 screens = [
-    ('home','홈 · 중앙 저울'), ('settings','설정 · 다섯 줄'), ('cream-update','펌웨어 업데이트 · 크림 테마'),
-    ('themes','테마 색상'), ('layout','화면 구성 · 크림 테마'), ('config','길게 누르기'),
-    ('heat','목표 온도'), ('smart-value-2','스마트 추출 · 목표 무게'), ('autooff','자동 꺼짐'),
-    ('brew7','브루잉 · 주입량 조절'), ('step7','브루잉 · 차수 편집'), ('clock','가열 종료 후 대기 시계'),
+    ('home','에스프레소 홈'), ('paddle-warning','패들 복귀 안내'), ('heat','목표 온도 상세'),
+    ('settings','설정'), ('pi','프리인퓨전'), ('profile-menu','프로필 관리'),
+    ('themes','테마 색상'), ('layout','화면 구성 · 크림 테마'), ('brightness','디스플레이 밝기'),
+    ('flush-time','물흘리기'), ('hot-water','온수 정량'), ('soak','적심 세기'),
+    ('soak-end','적심 종료'), ('soak-pause','정지 대기'), ('brew-heat','브루잉 목표 온도'),
+    ('pour-start','주입 시작 시각'), ('pour-weight','주입량'), ('pour-flow','주입 유량'),
+    ('clean-ready','커피 회로 세척'), ('clean-run','스팀 회로 세척 · 크림 테마'), ('backflush-run','백플러싱'),
 ]
 html = """<!doctype html><meta charset="UTF-8"><style>
 @font-face{font-family:Neo;src:url(data:font/woff2;base64,"""+inline('fonts/cBd.woff2')+""")}

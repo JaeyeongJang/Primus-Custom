@@ -49,6 +49,9 @@ API(number) float view_num(int k,int i){
  case 98:return N.set==sm_set_s?1:N.set==sm_set_g?2:0;
  case 11:return N.min;
  case 12:return N.max;
+ case 13:return N.step;
+ case 113:return N.gap;
+ case 114:return N.set==bs_t_set;
  case 14:return N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;
  case 15:return pl_slider_active();
  case 16:return n_has_def;
@@ -59,7 +62,7 @@ API(number) float view_num(int k,int i){
  case 20:return cur==M_PLSET;
  case 21:return gl_top();
  case 22:return gl_step();
- case 23:return cur==M_PLSET?112-gl[cur].offset:gl_y0();
+ case 23:return cur==M_PLSET?gl_top()-gl[cur].offset:gl_y0();
  case 24:return gl[cur].offset;
  case 25:return gl_limit();
  case 26:return gl_height();
@@ -137,6 +140,14 @@ API(number) float view_num(int k,int i){
  case 102:return N.back==M_SYSTEM||N.back==M_EXTRACT||N.back==M_WATER||N.back==M_CLEAN||N.back==M_SCALE||N.back==M_SCHEDE||(N.back==M_PREINF&&!pi_mode);
  case 103:return nk_log_on();
  case 105:return gl_n;
+ // The maintenance page uses the current service state and native keys.
+ case 106:return run_kind;
+ case 107:return run_st;
+ case 108:return ru.win;
+ case 109:return ru.rd;
+ case 110:return ru.dim;
+ case 111:return run_water();
+ case 112:return ctrl_status()->clean_left_s;
  case 104:return N.set==sim_alarm?6:N.set==sim_reaction?3:0;
  }
  return 0;
@@ -154,6 +165,18 @@ API(word) const char *view_word(int k,int i){
   return num_txt(N.v);
  case 52:return N.set==sim_alarm?fmt("%d",CL_L[i]):REACT_T[i];
  case 5:return N.unit;
+ case 64:return N.zero_txt;
+ case 65:return n_top_txt;
+ case 66:
+  if(N.back==M_PREINF)return pi_w.end==2?"프리인퓨전 · 누적량":"프리인퓨전 · 시간";
+  if(N.back==M_SYSTEM)return "시스템";
+  if(N.back==M_WATER)return "출수/스팀";
+  if(N.back==M_BRSTEP||N.back==M_BREWING){
+   const char *preset=g_prefs.br_preset<3?fmt("프리셋 %d",g_prefs.br_preset+1):"임시 프리셋";
+   if(N.back==M_BREWING||N.set==bs_tm_set)return preset;
+   return fmt("%s · %s",preset,pour_name(bw_edit));
+  }
+  return "";
  case 6:return n_sub_dose>0?fmt("%.1f g · 1 : %.2f",(double)n_sub_dose,(double)N.v/n_sub_dose):n_sub_txt;
  case 7:return num_txt(n_def);
  case 8:return cur==M_PLSET?"설정":gl[cur].title;
@@ -185,6 +208,14 @@ API(word) const char *view_word(int k,int i){
  case 54:return lv_label_get_text(sr_model);
  case 55:return lv_label_get_text(sr_state);
  case 56:return lv_label_get_text(sr_hint);
+ case 57:return ru.title;
+ case 58:return ru.t;
+ case 59:return ru.sub;
+ case 60:return ru.val;
+ case 61:return ru.unit;
+ case 62:return !ru.c?"":ru.c==&dm_stop?"stop":ru.c==&dm_pause?"pause":
+                ru.c==&dm_play?"play":ru.c==&dm_next?"next":"check";
+ case 63:return !ru.r?"":ru.r==&dm_again?"repeat":"next";
  case 23:return wv.l1;
  case 24:return wv.g;
  case 25:return wv.tm;
