@@ -9,3 +9,5 @@ demo/*.html linguist-generated=true
 *.tar.gz binary
 
 *.plm binary
+
+Primus-Simulator.html linguist-generated=true

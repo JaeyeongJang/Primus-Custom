@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f5ef">
+<title>Primus · KD360X 시뮬레이터</title>
+<!-- __LICENSE__ -->
+<style>
+@font-face{font-family:Neo;src:url(data:font/woff2;base64,__FONT__) format('woff2');font-weight:100 900}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#f6f5ef;--ink:#222e29;--muted:#6d756f;--line:#dedfd5;--green:#24533f;--tile:#fffefa;--mint:#e5eee4;--p:#c86638;--f:#3387a0;--g:#53834a}
+body{margin:0;background:var(--bg);font:15px Neo,sans-serif;color:var(--ink);letter-spacing:-.025em}
+button,select{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;letter-spacing:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;transition:background .15s}
+button:disabled{opacity:.43;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
+:focus-visible{outline:3px solid #86ad98;outline-offset:2px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+header,.row,.brand,.actions,.status,.tools,.shortcuts,.pace{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
+header{max-width:1180px;margin:auto;padding:20px 26px 18px;border-bottom:1px solid var(--line)}
+.brand b{font:bold 21px Arial;letter-spacing:.14em}
+.brand svg{width:33px;height:33px;color:var(--green);stroke-width:2}
+.brand span{border-left:1px solid #cbcec6;padding-left:16px;margin-left:3px;color:var(--muted);font-size:14px}
+.actions button,.tools button,.shortcuts button,dialog button{padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--tile);font-size:14px;min-height:40px}
+.actions button{background:transparent;border-color:transparent}
+.actions button:hover,.shortcuts button:hover,.tools button:hover,dialog button:hover{background:#ecefe9}
+main{display:grid;grid-template-columns:minmax(360px,524px) minmax(390px,520px);max-width:1150px;margin:0 auto;gap:clamp(36px,5vw,64px);padding:32px 26px 24px;align-items:center}
+.machine{display:grid;justify-items:center;gap:22px;min-width:0}
+.case{width:min(100%,clamp(392px,56vh,512px));aspect-ratio:1;display:grid;place-items:center;background:linear-gradient(150deg,#686863,#292927 25%,#181818 73%,#42423e);border-radius:50%;box-shadow:inset 0 2px 2px #aaa9a4,inset 0 -4px 4px #121212,0 16px 26px -15px #1e1c16a6,0 3px 5px #20211b25;position:relative}
+#lcd{width:94%;height:auto;background:#191919;border-radius:100%;box-shadow:0 0 0 4px #101010,0 2px 0 4px #ffffff32;touch-action:none;cursor:pointer;display:block;user-select:none;-webkit-user-select:none}
+#boot{position:absolute;display:grid;color:#fff0d8;max-width:75%;line-height:1.7;text-align:center;pointer-events:none}
+#boot:empty{display:none}
+.card{border:1px solid var(--line);border-radius:24px;background:var(--tile);padding:23px 25px;width:100%;min-width:0;box-shadow:0 2px 4px #39342103}
+.paddle{padding:17px 24px 16px}
+h2,h3,p{margin:0}
+h2{font-size:21px;letter-spacing:-.05em}h3{font-size:17px;letter-spacing:-.04em}
+small,.hint,.caption{font-size:13px;color:var(--muted);line-height:1.6}
+#padval{min-width:63px;font:bold 25px Arial;letter-spacing:-.04em;color:var(--green)}
+#zero{background:#edf0e9;padding:9px 13px;border-radius:10px;color:var(--green);font-size:13px}
+#padMode{margin-right:auto;color:var(--muted);font-size:13px}
+input{accent-color:var(--green);cursor:pointer}
+.rail{position:relative;margin:4px 0 0}
+#paddle{-webkit-appearance:none;appearance:none;display:block;width:100%;height:48px;background:none;margin:0;touch-action:none}
+#paddle::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--green) var(--pos,0%),#e0e0d8 var(--pos,0%));height:9px;border-radius:9px;box-shadow:inset 0 1px 2px #0002}
+#paddle::-moz-range-track{height:9px;border-radius:9px;background:linear-gradient(90deg,var(--green) var(--pos,0%),#e0e0d8 var(--pos,0%))}
+#paddle::-webkit-slider-thumb{appearance:none;margin-top:-14px;width:36px;height:37px;border-radius:12px;border:1px solid #183c2d;background:linear-gradient(90deg,transparent 44%,#fee0a0 44% 56%,transparent 56%) center/100% 15px no-repeat,linear-gradient(#3f6b55,#1b4533);box-shadow:0 2px 5px #14261844,inset 0 1px 1px #ffffff66}
+#paddle::-moz-range-thumb{height:36px;width:36px;border-radius:12px;background:var(--green)}
+.marks{display:flex;justify-content:space-between;margin:0 18px;font:12px Arial;color:#69706b;position:relative;height:15px}
+.marks span{width:0;display:flex;justify-content:center}
+.shortcuts{width:100%;gap:7px}
+.shortcuts button{flex:1;font-size:13px;padding:9px 6px}
+aside{display:grid;gap:16px;min-width:0}
+.status{background:var(--mint);padding:7px 12px;color:var(--green);font-size:13px;border-radius:40px;gap:7px}
+.status:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.status.run{background:#ffedd8;color:#a95420}
+#profile{margin-top:8px;overflow-wrap:anywhere}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0 14px;gap:6px}
+.metrics span{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:13px}
+.metrics span:before{content:'';background:var(--dot,#848780);width:8px;height:8px;border-radius:100%}
+.metrics b{display:inline-block;margin-top:5px;font:bold clamp(21px,2.3vw,30px) Arial;letter-spacing:-.04em}
+.metrics i{font:12px Arial;color:var(--muted);padding-left:4px}
+#chart{width:100%;height:clamp(150px,21vh,210px);display:block}
+.chartfoot{min-height:44px;margin-top:8px;border-top:1px solid var(--line);padding-top:12px}
+#summary{font-size:13px;color:#556158;line-height:1.5}
+#csv{font:600 13px Arial;color:var(--green);padding:7px}
+.pace{background:#edeee7;padding:4px;border-radius:11px;gap:1px}
+.pace button{min-width:39px;height:28px;font:600 14px Arial;border-radius:8px;color:#606760}
+.pace button[aria-pressed=true]{background:var(--tile);color:var(--green);box-shadow:0 1px 3px #202a1e24}
+.tools{margin-top:18px;gap:8px;display:grid;grid-template-columns:1fr 1fr 1fr}
+.tools button{padding:12px 5px;font-size:14px;border-radius:12px;min-height:47px}
+.tools [aria-pressed=true]{color:var(--green);background:var(--mint);border-color:#d0dfd1}
+.resist{margin-top:18px;font-size:14px;display:flex;align-items:center;gap:12px}
+.resist input{flex:1;min-width:50px;width:80px;height:24px;margin:0}
+.resist output{font-size:13px;color:var(--muted);width:60px;text-align:right}
+.hint{margin:15px 1px 0}
+.note{color:#747a73;line-height:1.6;font-size:12px;text-align:center}
+dialog{border:1px solid var(--line);border-radius:23px;width:min(92vw,480px);padding:24px;background:var(--tile);color:inherit}
+dialog::backdrop{background:#17221973}
+dialog p{line-height:1.72;margin:14px 0;color:#515b54;font-size:14px}
+dialog b{color:#1d352c}dialog button.primary{background:var(--green);color:white}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);border-radius:16px;background:#183629;color:#fffefa;max-width:90%;width:max-content;font-size:14px;line-height:1.6;padding:12px 18px;pointer-events:none;z-index:5}
+#toast:empty{display:none}
+@media(max-width:860px){
+main{grid-template-columns:1fr;max-width:570px;padding:20px 14px 30px;gap:18px}.case{width:min(100%,500px)}
+header{max-width:570px;padding:12px 14px}.actions{gap:1px}.actions button{padding:7px}
+.brand{gap:7px}.brand b{font-size:18px}.brand span{border:none;padding:0;font-size:12px}.brand svg{width:27px}
+.actions button span{display:none}.machine{gap:15px}.card{padding:18px 16px;border-radius:20px}.paddle{padding:14px 18px}
+.metrics b{font-size:clamp(19px,5vw,25px)}.metrics i{font-size:11px}.metrics{margin-top:17px}
+#chart{height:168px}.tools button{font-size:13px;gap:4px}.tools{gap:5px}.shortcuts button{font-size:12px;padding:8px 4px}
+.shortcutLabel{display:none} h2{font-size:19px}h3{font-size:16px}.pace button{min-width:34px}
+}
+@media(max-width:380px){.brand span{display:none}.tools svg{display:none}.metrics i{padding-left:2px}.metrics span,.hint{font-size:12px}}
+</style>
+<header>
+ <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25a14 14 0 1 1 22 0M10 22a8 8 0 1 1 13-1M16 17l7-10"/><circle cx="16" cy="17" r="2" fill="currentColor"/></svg><b>PRIMUS</b><span>KD360X 시뮬레이터</span></div>
+ <div class="actions"><button id="reset" aria-label="다시 시작"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg><span>다시 시작</span></button><button id="guide" aria-label="사용법"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v.5M12 17h.01"/></svg><span>사용법</span></button></div>
+</header>
+<main>
+<section class="machine">
+ <div class="case"><canvas width="480" height="480" id="lcd" aria-label="프리머스 터치 LCD"></canvas><div id="boot">머신 준비 중</div></div>
+ <div class="card paddle">
+  <div class="row"><h3>패들</h3><span id="padMode"></span><output id="padval">0%</output><button id="zero">닫기</button></div>
+  <div class="rail"><input id="paddle" type="range" min="0" max="100" step="1" value="0" aria-label="패들 개방률"><div class="marks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div></div>
+ </div>
+ <div class="shortcuts"><button data-go="2">프로필</button><button data-go="1">브루잉</button><button data-go="5">스마트 추출</button><button data-go="4">히스토리</button><button data-go="3">설정</button></div>
+</section>
+<aside>
+ <section class="card">
+  <div class="row"><h2>추출 모니터</h2><span class="status" id="status">준비 중</span></div>
+  <p class="caption" id="profile">Primus Local</p>
+  <div class="metrics">
+   <div><span>시간</span><b id="time">0.0</b><i>s</i></div>
+   <div style="--dot:var(--p)"><span>압력</span><b id="bar">0.0</b><i>bar</i></div>
+   <div style="--dot:var(--f)"><span>유량</span><b id="flow">0.0</b><i>mL/s</i></div>
+   <div style="--dot:var(--g)"><span>무게</span><b id="grams">0.0</b><i>g</i></div>
+  </div>
+  <canvas id="chart" aria-label="압력과 유량은 왼쪽 축, 무게는 오른쪽 축"></canvas>
+  <div class="row chartfoot"><span id="summary">패들을 오른쪽으로 밀면 수동 추출이 시작돼요.</span><button id="csv" disabled aria-label="추출 그래프 CSV 저장"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>CSV</button></div>
+ </section>
+ <section class="card">
+  <div class="row"><h3>가상 머신</h3><div class="pace"><button id="pause" aria-label="일시 정지">Ⅱ</button><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button></div></div>
+  <div class="tools">
+   <button id="steam"><svg viewBox="0 0 24 24"><path d="M5 20C0 13 10 11 5 4M12 20c-5-7 5-9 0-16M19 20c-5-7 5-9 0-16"/></svg>스팀 노브</button>
+   <button id="scale" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 19h16l-2-10H6zM9 6a3 3 0 0 1 6 0M7 16h10"/></svg><span>저울 연결됨</span></button>
+   <button id="tare"><svg viewBox="0 0 24 24"><path d="M3 5h18M6 19h12M12 5v14M6 9l-3 5h6zm12 0-3 5h6z"/></svg>영점 조절</button>
+  </div>
+  <label class="resist">커피 저항<input id="resistance" type="range" min="20" max="180" step="5" value="100"><output id="dragValue">보통</output></label>
+  <p class="hint" id="hint">LCD 중앙의 ▶를 누르면 선택한 프로필로 추출해요.</p>
+ </section>
+ <div class="note">오프라인 시뮬레이션 · 온도와 추출값은 가상 센서로 계산합니다.</div>
+</aside>
+</main>
+<dialog id="help">
+ <div class="row"><h2>프리머스 사용법</h2><button onclick="this.closest('dialog').close()">닫기</button></div>
+ <p><b>수동 추출</b>　홈에서 패들을 4% 이상 열고 잠시 유지하세요. 패들을 닫으면 추출이 멈춥니다. 0.3초 이상 열면 프로필 추출 도중에도 수동으로 전환됩니다. 자동 정지 후에는 패들을 닫아 주세요.</p>
+ <p><b>LCD 조작</b>　목표 온도, 스팀, 압력·유량, 목표 무게를 누르면 상세 설정이 열립니다. 테두리를 따라 밀어 값을 바꾸거나 숫자를 위아래로 드래그하세요. 모드와 무게는 0.5초, 스팀은 1초간 누르면 전환됩니다.</p>
+ <p><b>프로필과 브루잉</b>　홈의 프로필 이름을 눌러 선택하고 편집하세요. 이름을 길게 누른 채 아래로 밀면 브루잉, 오른쪽은 스마트 추출, 왼쪽은 프리인퓨전 전환입니다. 패들 아래 바로가기도 홈에서 쓸 수 있어요. 브루잉을 멈추려면 정지 버튼을 0.4초 이상 누르세요.</p>
+ <p><b>실험하기</b>　커피 저항이 높으면 같은 압력에서 유량이 줄어듭니다. 스팀 노브는 예열 후 사용하세요. 모니터의 왼쪽 축은 압력과 유량, 오른쪽 축은 무게입니다. CSV에는 최근 추출 데이터가 담깁니다.</p>
+ <p><b>저장과 연결</b>　이 파일을 열어 둔 동안 설정·프로필·히스토리를 유지합니다. 파일을 닫으면 사라집니다. 실제 머신, 인터넷, 블루투스, 펌웨어 설치는 연결되지 않습니다. 가상 Wi-Fi에는 실제 비밀번호를 입력하지 마세요.</p>
+</dialog>
+<dialog id="restart"><h2>가상 머신 다시 시작</h2><p>현재 추출과 모니터 기록이 종료됩니다. 설정과 히스토리를 유지하거나 처음 상태로 돌아갈 수 있어요.</p><div class="row"><button onclick="this.closest('dialog').close()">취소</button><button id="clear">초기화</button><button id="reboot" class="primary">설정 유지</button></div></dialog>
+<div id="toast" role="status"></div>
+<script type="application/octet-stream" id="module">__WASM__</script>
+<script>
+__ENGINE__
+__APP__
+</script>
+</html>
