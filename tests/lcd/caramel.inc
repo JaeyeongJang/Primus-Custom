@@ -12,7 +12,14 @@ static void caramel_test(ctrl_status_t *st){
  TAP(375,202,M_NUM);assert(g_prefs.steam_power==2);TAP(240,400,M_HOME);
  finger(355,181,0,0,510);assert(!g_prefs.steam_on);
  TAP(240,111,M_PROF);FRAME("profile");
+ card_samples=0;
  int first=p_k;TAP(56,225,M_PROF);assert(p_k!=first);
+ assert(card_samples==3*CARD_POINTS);
+ assert(scene_ok(M_PROF));
+ uint16_t *partial=malloc(480*480*2);assert(partial);
+ memcpy(partial,sc_mem,480*480*2);
+ dp_all();assert(!memcmp(partial,sc_mem,480*480*2));free(partial);
+ dp_put(10,151,468,310);assert(card_samples==3*CARD_POINTS);
  TAP(424,225,M_PROF);assert(p_k==first);
  TAP(240,145,M_PROF);FRAME("manage");ask_close();
  TAP(112,87,M_PROF);assert(p_tab==TAB_FAV);TAP(369,87,M_PROF);assert(p_tab==TAB_HIST);
@@ -48,6 +55,73 @@ static void caramel_test(ctrl_status_t *st){
  finger(240,417,0,0,90);assert(bw_st==3);
  assert(st->act==ACT_NONE);
  show(M_MIRROR);FRAME("mirror");
+ show(M_PLSET);gl[cur].offset=0;TAP(205,133,M_PREINF);FRAME("preinfusion");
+ check_key(159,383);check_key(240,395);TAP(159,383,M_PLSET);
+ TAP(205,133,M_PREINF);TAP(240,395,M_HOME);
+ pl_show_pi();fw_dll_redraw();check_key(240,400);TAP(240,400,M_HOME);
+ show(M_SCHED);FRAME("schedule");check_key(159,383);check_key(240,395);
+ ev_sc_add(NULL);assert(cur==M_SCHEDE);FRAME("schedule-edit");
+ TAP(159,383,M_SCHED);TAP(240,395,M_HOME);
+ show(M_SYSTEM);FRAME("system");gl_rows();
+ for(int i=0;i<lv_obj_get_child_count(gl[M_SYSTEM].box);i++){
+    lv_obj_t *row=lv_obj_get_child(gl[M_SYSTEM].box,i);
+    assert(strcmp(lv_label_get_text(lv_obj_get_child(row,0)),"테마 설정"));
+ }
+ show(M_AOFF);TAP(161,233,M_AOFF);assert(g_prefs.auto_off_heat);
+ if(g_prefs.aoff_screen)TAP(341,283,M_AOFF);
+ TAP(92,154,M_AOFF);assert(!g_prefs.auto_off_min);
+ drag_sample(92,154,true);drag_sample(269,154,true);
+ assert(idle_drag==3&&!g_prefs.auto_off_min);
+ drag_sample(269,154,false);assert(g_prefs.auto_off_min==30&&idle_drag==-1);
+ TAP(345,105,M_AOFF);assert(g_prefs.auto_off_min==60);
+ TAP(135,105,M_AOFF);assert(g_prefs.auto_off_min==30);
+ FRAME("idle");check_key(159,383);check_key(240,395);check_key(321,383);
+ bool heat=g_prefs.heat_on,steam=g_prefs.steam_on;
+ TAP(240,331,M_AOFF);assert(!lv_obj_has_flag(idle_layer,LV_OBJ_FLAG_HIDDEN));
+ FRAME("idle-clock");TAP(240,200,M_AOFF);assert(lv_obj_has_flag(idle_layer,LV_OBJ_FLAG_HIDDEN));
+ TAP(341,283,M_AOFF);assert(g_prefs.aoff_screen);
+ TAP(240,331,M_AOFF);FRAME("idle-dark");ts+=10001;idle_tick();
+ assert(lv_obj_has_flag(idle_layer,LV_OBJ_FLAG_HIDDEN)&&!so_on);
+ assert(heat==g_prefs.heat_on&&steam==g_prefs.steam_on&&st->act==ACT_NONE);
+ TAP(341,283,M_AOFF);TAP(321,383,M_SYSTEM);show(M_AOFF);
+ TAP(159,383,M_SYSTEM);show(M_AOFF);TAP(240,395,M_HOME);
+ show(M_CLEAN);FRAME("maintenance");TAP(190,133,M_NUM);assert(N.set==alarm_level);
+ for(int i=0;i<6;i++){TAP(72+(336*i+2)/5,266,M_NUM);assert(g_prefs.clean_alarm_l==CL_L[i]);}
+ TAP(139,266,M_NUM);FRAME("alarm");check_key(159,383);check_key(240,395);
+ TAP(375,202,M_NUM);assert(g_prefs.clean_alarm_l==50);
+ TAP(105,202,M_NUM);assert(g_prefs.clean_alarm_l==25);
+ TAP(159,383,M_CLEAN);TAP(190,133,M_NUM);TAP(240,395,M_HOME);
+ const char *names[]={"coffee","steam-clean","drain","backflush"};
+ int states[]={0,20,10,30};
+ for(int k=0;k<4;k++){
+    run_kind=k;run_st=states[k];run_was_going=false;show(M_RUN);update_run(st);
+    FRAME(names[k]);check_key(159,383);check_key(240,395);
+    assert(st->act==ACT_NONE);
+ }
+ st->clean_left_s=155;
+ run_kind=1;run_st=21;update_run(st);FRAME("steam-run");
+ run_kind=0;run_st=2;update_run(st);FRAME("paused");
+ run_st=3;update_run(st);FRAME("finished");
+ run_st=4;update_run(st);FRAME("stopped");
+ run_kind=3;run_st=32;st->pressure=6;update_run(st);FRAME("backflush-run");
+ st->pressure=0;st->clean_left_s=0;run_st=34;update_run(st);
+ show(M_WATER);TAP(180,155,M_NUM);FRAME("flush-number");TAP(240,395,M_HOME);
+ show(M_PLSET);gl[cur].offset=0;pl_show_pi();
+ if(!pi_w.end)TAP(184,133,M_PREINF);
+ TAP(188,313,M_NUM);TAP(375,202,M_NUM);assert(pi_dirty);TAP(240,395,M_HOME);assert(!pi_dirty);
+ assert(neo_width(18,"수요일 · 출수/스팀 · 세척 알림 · 자동 꺼짐")>0);
+ char frame[24];
+ for(int i=0;i<8;i++){
+    pl_theme_open(M_PLSET);finger(111+86*(i%4),194+88*(i/4),0,0,60);ts+=120;lv_timer_handler();
+    assert(nk_th()==i&&!rb_note);
+    show(M_WATER);sprintf(frame,"water-%d",i);FRAME(frame);
+    assert(rgb[190*480+52]==lv_color_to_u16(lv_color_hex(NIGHT)));
+    show(M_CLEAN);sprintf(frame,"clean-%d",i);FRAME(frame);
+    show(M_PLSET);gl[cur].offset=0;pl_show_pi();sprintf(frame,"pi-%d",i);FRAME(frame);
+    show(M_SYSTEM);show(M_AOFF);sprintf(frame,"idle-%d",i);FRAME(frame);
+    assert(st->act==ACT_NONE);
+ }
+ puts("PASS flat settings, eight palettes, navigation and cleaning prompts");
  puts("PASS native LCD gestures, steam, menus, profile tabs, brew selection, edit, cancel and save");
  #undef TAP
  #undef FRAME

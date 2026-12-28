@@ -5,6 +5,7 @@ PYTHONPATH=tools:${PYTHONPATH:-} python -c 'import firmware; firmware.prepare();
 export D=${LCD_OBJECTS:-$P/build/host18}
 mkdir -p "$D/obj"
 cd build/diagnostic/naoken_fw
+python tools/embed_web.py
 L=.pio/libdeps/naoken/lvgl
 if [[ ! -d $L/src ]]; then
     echo "LVGL 9.6.0 required in $PWD/$L" >&2
@@ -19,6 +20,6 @@ for config in 00 01 10 11; do
     PL_BOOT="$config" timeout 15 "$D/test18"
 done
 timeout 45 "$D/test18"
-for x in home menu steam brew preset profile edit amount ramp themes mirror single temperature manage edit1 layout smart clock keyboard water shot pouring; do
+for x in home menu steam brew preset profile edit amount ramp themes mirror single temperature manage edit1 layout smart clock keyboard water shot pouring preinfusion schedule schedule-edit system idle maintenance alarm coffee steam-clean drain backflush steam-run paused finished stopped backflush-run idle-clock idle-dark flush-number water-3 idle-3 clean-3 pi-3; do
     ffmpeg -threads 1 -loglevel error -y -f rawvideo -video_size 480x480 -pix_fmt rgb565le -i "$x" -frames:v 1 "$x.png"
 done

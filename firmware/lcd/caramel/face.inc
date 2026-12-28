@@ -115,66 +115,50 @@ static void card_shell(int x,bool side){
     if(side)tile(x,225,230,172,25,tint(NIGHT,fill,140),tint(NIGHT,PL_EDGE,140));
     else tile(x,216,254,192,28,fill,tint(fill,GOLD,134));
 }
-/* Chart helpers consume centiseconds and hundredths of a bar. Restore the
-   shared plot viewport before any other screen uses it. */
+/* Miniatures have their own coordinates, independent of the active shot plot. */
 static void card_line(int x,bool side,const uint16_t *t,const uint16_t *v,int n,unsigned color){
-    if(!t||!v||n<2||!t[n-1])return;
-    int x0=SC_X0,x1=SC_X1,y0=SC_Y0,y1=SC_Y1;
-    int half=side?92:102;
-    SC_X0=x-half;SC_X1=x+half;SC_Y0=side?204:192;SC_Y1=side?262:257;
-    int peak=100;
+    if(!t||!v||n<2||!t[n-1]||!md_vis(x-105,189,x+105,266))return;
+    int half=side?92:102,base=side?262:257,height=side?58:65,peak=100;
     for(int i=0;i<n;i++)if(v[i]>peak)peak=v[i];
     if(side)color=tint(PL_CARD,color,126);
-    stroke(SC_X0,SC_Y1,SC_X1,SC_Y1,1,PL_EDGE);
-    float span=(t[n-1]+.1f)*.01f,high=(peak+.1f)*.01f;
-    bool raw=md_raw;md_raw=true;
-    sc_fill(t,v,n,span,high,color,side?40:82,8);
-    sc_series(t,v,n,span,high,color,3);
-    md_raw=raw;SC_X0=x0;SC_X1=x1;SC_Y0=y0;SC_Y1=y1;
+    if(md_vis(x-half,base-1,x+half,base+1))stroke(x-half,base,x+half,base,1,PL_EDGE);
+    int a=0,b=0;
+    for(int k=0;k<n;k++){
+        int px=x-half+2*half*t[k]/t[n-1],py=base-height*v[k]/peak;
+        if(k&&md_vis(a-3,(b<py?b:py)-3,px+3,(b>py?b:py)+3))
+            stroke(a,b,px,py,3,color);
+        a=px;b=py;
+    }
 }
 static void milk_profile(void){
-    dial_base();
-    tile(240,87,286,46,23,PL_CARD,PL_EDGE);
-    const char *labels[]={"즐겨찾기","프로필","히스토리"};
-    for(int i=0;i<3;i++){
-        int x=147+i*93;
-        if(p_tab==i)dl_box(x-47,67,94,40,20,GOLD);
-        neo(x,87,p_tab==i?117:17,p_tab==i?NIGHT:SAND,labels[i]);
+    if(md_vis(96,63,384,111)){
+        tile(240,87,286,46,23,PL_CARD,PL_EDGE);
+        for(int i=0;i<3;i++){
+            int x=147+i*93;
+            if(p_tab==i)dl_box(x-47,67,94,40,20,GOLD);
+            neo(x,87,p_tab==i?117:17,p_tab==i?NIGHT:SAND,PV_TAB[i]);
+        }
     }
+    if(md_vis(115,345,365,440))keys(false,!pv.empty,false);
+    if(!md_vis(0,117,479,344))return;
     bool hist=p_tab==TAB_HIST;
-    int idx[PROFILE_COUNT],count=hist?mk_hist_count():prof_shown(idx),pos=hist?p_hk:p_k;
+    int count=cards.count,pos=cards.pos;
     if(pv.empty||!count||pos<0||pos>=count){
         neo(240,209,20,INK,hist?"아직 추출 기록이 없어요":"저장된 프로필이 없어요");
         neo(240,248,17,SAND,hist?"추출이 끝나면 여기에 저장돼요":"프로필 탭에서 추가하세요");
     }else{
         for(int j=-1;j<=1;j++){
             if(j&&count<2)continue;
-            int x=240+276*j,i=(pos+j+count)%count;
+            int x=240+276*j;
+            if(!md_vis(x-129,118,x+129,314))continue;
             card_shell(x,j!=0);
-            if(hist){
-                const mk_shot_t *h=mk_hist_get(i);
-                if(!h)continue;
-                card_line(x,j!=0,h->t,h->p,h->n,PL_MINT);
-                if(!j){
+            const card_curve_t *curve=&cards.line[j+1];
+            card_line(x,j!=0,curve->t,curve->v,curve->n,curve->flow?GOLD:PL_MINT);
+            if(!j){
+                if(hist){
                     neo(x,174,14,SAND,"추출 기록  ·  압력");
-                    neo(x,286,15,INK,fmt("%.1f초  ·  %.1f g",(double)h->dur_s,(double)h->final_g));
-                }
-            }else{
-                const profile_t *pr=&g_profiles[idx[i]];
-                if(chb_mem){
-                    uint16_t *tt=chb(1),*vv=chb(2);
-                    int n=MK_HIST_PTS<144?MK_HIST_PTS:144;
-                    float duration=profile_duration(pr);
-                    bool flow=false;
-                    for(int k=0;k<n;k++){
-                        uint8_t kind=0;float v=0;
-                        profile_setpoint(pr,duration*k/n,&kind,&v);
-                        if(kind==SEG_FLOW)flow=true;
-                        tt[k]=k;vv[k]=u100(v);
-                    }
-                    card_line(x,j!=0,tt,vv,n,flow?GOLD:PL_MINT);
-                }
-                if(!j){
+                    neo(x,286,15,INK,cards.history);
+                }else{
                     char meta[96],summary[128];snprintf(meta,sizeof meta,"%s",pv.sub);
                     char *sep=strstr(meta," · ");if(sep)*sep=0;
                     neo(x,174,14,SAND,meta);
@@ -191,5 +175,4 @@ static void milk_profile(void){
         }
         page_marks(pos,count);
     }
-    keys(false,!pv.empty,false);
 }

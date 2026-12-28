@@ -42,7 +42,7 @@ static void theme_interactions(ctrl_status_t *st){
  finger(240,124,0,0,50);assert(g_prefs.steam_on&&!ctrl_steam_running());
  finger(240,400,0,0,50);assert(cur==M_HOME);
  check_home_values(st);
- show(M_SYSTEM);ev_theme(NULL);assert(cur==M_PLTHEME);
+ show(M_SYSTEM);pl_theme_open(M_SYSTEM);assert(cur==M_PLTHEME);
  finger(310,115,0,0,50);finger(155,236,0,0,50);assert(!pl_home_layout);
  finger(240,324,0,0,50);finger(240,280,0,0,50);assert(pl_sensors==1);
  finger(240,400,0,0,50);finger(240,400,0,0,50);assert(cur==M_SYSTEM);

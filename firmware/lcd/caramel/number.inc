@@ -7,10 +7,19 @@ static unsigned control_color(void){
 }
 static void pl_mark(float v){
     int x=pl_slider_x(v);
-    const char *label=N.set==bs_t_set?pl_clock_text(v):v==N.max&&n_top_txt?n_top_txt:
+    const char *label=N.set==alarm_level?fmt("%d",CL_L[(int)v]):N.set==bs_t_set?pl_clock_text(v):v==N.max&&n_top_txt?n_top_txt:
         v==N.min&&N.zero_txt?"끔":fmt("%g",(double)v);
     dot(x,266,2,v<N.v?NIGHT:SAND);
     neo(x,297,15,fabsf(v-N.v)<.001f?control_color():SAND,label);
+}
+static bool settings_number(void){
+    return N.back==M_CLEAN||N.back==M_SYSTEM||N.back==M_WATER||N.back==M_SCALE||N.back==M_EXTRACT||
+        (N.back==M_PREINF&&pi_mode==0&&pi_from==M_PLSET);
+}
+static void settings_number_home(lv_event_t *e){
+    if(!settings_number())return;
+    if(N.back==M_PREINF)pi_flush();
+    ev_to_home(e);
 }
 static void pl_slider_paint(void){
     bool muted=(N.set==set_steam&&!g_prefs.steam_on)||(N.set==set_brew_temp&&!g_prefs.heat_on)||pl_special_value();
@@ -20,7 +29,8 @@ static void pl_slider_paint(void){
     bool word=(N.zero_txt&&N.v<=N.min)||(n_top_txt&&N.v>=N.max)||pl_special_value();
     const char *value=N.set==bs_t_set?pl_clock_text(N.v):pl_special_value()?"꺼짐":num_txt(N.v);
     const char *unit=word||N.set==bs_t_set||!N.unit?"":N.unit;
-    if(pl_special_value())measure(240,202,49,184,fmt("%g",(double)shown),"g",SAND,SAND);
+    if(N.set==alarm_level)measure(240,202,49,184,fmt("%d",CL_L[(int)N.v]),"L",INK,GOLD);
+    else if(pl_special_value())measure(240,202,49,184,fmt("%g",(double)shown),"g",SAND,SAND);
     else if(word)fit_label(240,202,32,178,c,value);
     else measure(240,202,49,184,value,unit,muted?SAND:INK,c);
     for(int d=-1;d<=1;d+=2){
@@ -55,5 +65,8 @@ static void pl_slider_paint(void){
     else if(N.set==set_brew_temp||N.set==bs_tm_set||N.back==M_BREWING)neo(240,337,15,SAND,pl_heat_text(s));
     else if(N.back==M_BRSTEP)neo(240,337,15,SAND,fmt("약 %.0f초 주입  ·  총 %.0f g",(double)bw_dur(bp(),bw_edit),(double)bp_total(bp())));
     else if(n_has_def)neo(240,337,15,GOLD,fmt("기본값 %s",num_txt(n_def)));
-    pl_solo();
+    if(settings_number()){
+        dl_wing(DW_COM,false,&dm_back,false);
+        dot(240,395,38,GOLD);symbol(&ci_home,240,395,NIGHT);
+    }else pl_solo();
 }

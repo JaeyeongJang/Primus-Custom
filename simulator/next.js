@@ -879,10 +879,6 @@ const face=(()=>{
   const path=new Path2D()
   for(const [t,v] of values)path.lineTo(x(t),y(v))
   ctx.strokeStyle=color;ctx.lineWidth=3.4;ctx.stroke(path)
-  path.lineTo(x(values.at(-1)[0]),32);path.lineTo(-102,32);path.closePath()
-  const fill=ctx.createLinearGradient(0,-33,0,32)
-  fill.addColorStop(0,color+'52');fill.addColorStop(1,color+'08')
-  ctx.fillStyle=fill;ctx.fill(path)
  }
  function cardData(index){
   const values=[]
@@ -1229,15 +1225,12 @@ const face=(()=>{
   ctx.setTransform(2,0,0,2,0,0)
   ctx.lineCap=ctx.lineJoin='round'
   ctx.fillStyle=bg;ctx.fillRect(0,0,480,480)
-  const wash=ctx.createRadialGradient(240,167,0,240,167,288)
-  wash.addColorStop(0,'#ffffff0e');wash.addColorStop(1,'#ffffff00')
-  ctx.fillStyle=wash;ctx.fillRect(0,0,480,480)
-  if(preset>=0||!['Home','Brewing','BrewStep','Shot','Clock'].includes(mode))arc(229,0,360,edge,1)
   const views={Home:home,Number:number,Temperature:temperature,Themes:themes,
    Clock:sleepClock,Run:maintenance,Info:info,List:list,AutoOff:autoOff,ScheduleEdit:schedule,Mirror:web,App:pairing,
    Preinfusion:pi,ProfilePreinfusion:pi,Menu:menu,Question:question,TextInput:keyboard,
    Profiles:profiles,Shot:shotScreen,Editor:editor,Smart:smart,Brewing:brewing,BrewStep:brewStep}
   ;(views[mode]||fallback)()
+  if(preset>=0||!['Home','Brewing','BrewStep','Shot','Clock'].includes(mode))arc(229,0,360,edge,1)
   if(press&&!press.ignore&&press.mode===mode&&mode!=='TextInput'&&!showGuide(press)&&!press.action?.startsWith("card")){
    dot(press.x,press.y,20,ink+'1f')
    if(press.hold&&!press.moved){

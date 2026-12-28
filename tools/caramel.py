@@ -282,4 +282,137 @@ static void menu_draw(void);
         }else if(md_chg(&bd,6,x,&a))dp_put((int)a-15,154,x+7,289);"""))
     lcd=ui/'lcd.inc'
     lcd.write_text(lcd.read_text().split('static void milk_smart(')[0]+fragment('pages'))
+    # The scene and all its dirty rectangles already start with face_src.
+    # Paint the ring after the cards, also on direct (no PSRAM) draws.
+    edit('ui_naoken.c',
+         ('static void face_grad_fill(', 'static uint32_t dl_c(int);\nstatic void face_grad_fill('),
+         ('NK_DIAL[nk_th()][D_FACE]', 'dl_c(D_FACE)'),
+         (('    /* one 1 px column per x, a vertical gradient', '    PF_E(PF_FILL);'),
+          '    /* Flat skin uses only chart strokes. */\n'),
+         (', *v_theme,', ','),
+         ('    v_theme = list_row(box, "테마 설정", ev_theme, NULL);',''),
+         ('        set_text(v_theme, T.name);',''),
+         ('static void ev_theme(lv_event_t *e){ (void)e;pl_theme_open(M_SYSTEM); }',''))
+    edit('ui_naoken_draw.inc',
+         (('    /* the face darkens towards the rim:', '    PF_E(PF_FACE);'),
+          '''    lv_draw_rect_dsc_t r;lv_draw_rect_dsc_init(&r);
+    r.radius=LV_RADIUS_CIRCLE;r.bg_opa=LV_OPA_COVER;r.bg_color=lv_color_hex(md_c(0x201e1d));
+    lv_area_t a={0,0,479,479};lv_draw_rect(md_l,&r,&a);
+'''))
+    edit('ui_naoken_dial.inc',
+         ('    int t=nk_th();','''    int t=nk_th();
+    if(k==D_OKB)k=D_AM;
+    if(k==D_OKF||k==D_ACF)k=D_FACE;
+    if(k==D_KTOP||k==D_KDN)k=D_WIN;
+    if(k==D_KIC)k=D_TXT;'''),
+         ('static void dp_paint(int id) { dp_draw_f[id](); }','''static void dial_edge(void);
+static void dp_paint(int id){
+    if(md_l->draw_buf!=&sc_buf)dl_box(0,0,480,480,0,dl_c(D_FACE));
+    dp_draw_f[id]();
+    if(id!=M_HOME&&id!=M_BREWING&&id!=M_BRSTEP&&id!=M_BREW&&id!=M_CLOCK)
+        dial_edge();
+}'''),
+         ('dl_put(x, y, al, dl_c(ck), dl_c(D_FACE), &nkt20, s);',
+          'dl_text(x, y, al, dl_c(ck), &nkt20, s);'))
+    edit('ui_naoken_list.inc',
+         ('dl_put(x, y, al, col, dl_c(D_FACE), &nkt20, s);','dl_text(x,y,al,col,&nkt20,s);'),
+         ('if(id==M_WATER||id==M_SCALE','if(id==M_WATER||id==M_SCHED||id==M_WIFI||id==M_MPAIR||id==M_SCALE'),
+         ('static void caramel_row(', 'static void fit_label(int,int,int,int,uint32_t,const char *);\nstatic void caramel_row('),
+         ('dl_tc(240,91,D_SUB,gl[cur].sub,324);','fit_label(240,91,16,305,dl_c(D_SUB),gl[cur].sub);'),
+         ('dl_t(240,348,0,D_SUB,gl_foot);','fit_label(240,345,14,302,dl_c(D_SUB),gl_foot);'))
+    edit('ui_naoken_page.inc',
+         ('case M_AOFF:pl_heading("자동 꺼짐");break;', 'case M_AOFF:break; /* title drawn with slider */'),
+         ('dl_box(97,100,286,1,0,dl_c(D_LINE)); gk_draw(&ov, ov_back); if (ov_fn) ov_fn();',
+          '''if(!ov_fn)dl_box(97,100,286,1,0,dl_c(D_LINE));
+    gk_draw(&ov,ov_back);if(ov_fn)ov_fn();dial_edge();'''))
+    prof=ui/'ui_naoken_prof.inc'
+    prof.write_text(prof.read_text().split('static void prof_values(void)')[0]+fragment('profiles'))
+    edit('ui_naoken_run.inc',
+         (('static void run_page(void)', 'static void run_over('),'static void run_page(void);\n'))
+    edit('ui_naoken.c',
+         (('static lv_obj_t *ao_k[6]', 'static void gb_line('),''),
+         (('static void ao_values(void)', 'static void ev_ao_scr('),
+          'static void idle_page(void),idle_controls(lv_obj_t *);\nstatic void ao_values(void){if(cur==M_AOFF)dp_all();}\n'),
+         (('    lv_obj_t *f = gp_new(M_AOFF,', 'static void rebuild_all(void);'),'''    lv_obj_t *f=gp_new(M_AOFF,ev_ao_back,&dm_home,false,ev_to_home,&dm_check,ev_ao_back,idle_page);
+    idle_controls(f);
+}
+'''))
+    # A profile editor must retain the return path to its unsaved draft.
+    edit('ui_naoken_preinf.inc',
+         ('static void pi_values(void){if(cur==M_PREINF)dp_all();}', '''static void pi_values(void){
+    if(cur!=M_PREINF)return;
+    pl_sync_keys(pl_gp[M_PREINF],true,pi_mode==0&&pi_from==M_PLSET,false);
+    dp_all();
+}'''))
+    edit('design.inc',
+         ('dl_tc(240,94,D_SUB,pi_mode?"프로필 편집":g_profiles[g_prefs.profile].name,302);',
+          'fit_label(240,93,16,300,SAND,pi_mode?"프로필 편집":g_profiles[g_prefs.profile].name);'),
+         ('dl_put_max(387,y,2,!pi_w.end&&i>1?SAND:GOLD,value,146);',
+          'row_label(387,y,true,146,!pi_w.end&&i>1?SAND:GOLD,value);'),
+         ('    pl_solo();\n}\nstatic void pl_pi_row','''    if(pi_mode==0&&pi_from==M_PLSET){
+        dl_wing(DW_COM,false,&dm_back,false);dot(240,395,38,GOLD);symbol(&ci_home,240,395,NIGHT);
+    }else pl_solo();
+}
+static void pl_pi_row'''),
+         ('pl_move_solo(dk_wing(f,DW_COM,false,ev_pi_back));','''pl_gp[M_PREINF].back=dk_wing(f,DW_COM,false,ev_pi_back);
+    pl_gp[M_PREINF].mid=pl_key(f,240,395,38,ev_to_home);'''),
+         ('dl_text(x,160,0,dl_c(on?D_OKF:D_SUB),&nkt20,','neo(x,160,18,on?NIGHT:SAND,'),
+         ('dl_text(x,214,0,dl_c(lit?D_OKF:D_SUB),&nkt20,','neo(x,214,18,lit?NIGHT:SAND,'),
+         ('dl_t(84,265,1,D_TXT,"보일러");','row_label(84,265,false,124,INK,"보일러");'),
+         ('dl_t(392,265,2,D_SUB,"꺼짐");','row_label(392,265,true,124,SAND,"꺼짐");'),
+         ('dl_t(84,313,1,D_TXT,"스팀");','row_label(84,313,false,64,INK,"스팀");'),
+         ('dl_t(298,313,0,D_TXT,"예약");','neo(298,313,18,INK,"예약");'),
+         ('dot(PL_MID,PL_ACTION,PL_RADIUS,GOLD);dl_icon(&dm_check,PL_MID,PL_ACTION,NIGHT);',
+          'dot(PL_MID,PL_ACTION,38,GOLD);symbol(&ci_confirm,PL_MID,PL_ACTION,NIGHT);'),
+         ('on?color:0x504b46','on?color:PL_EDGE'),('on?0x211e1c:0xccc4b7','on?NIGHT:SAND'))
+    # The separate private-certificate build already uses both QR action keys.
+    if 'pl_https_hide_cert()' in (ui/'ui_naoken.c').read_text():
+        edit('ui_naoken.c',('gp_new(M_APP, ev_mi_back, NULL, false, NULL,',
+                             'gp_new(M_APP, ev_mi_back, &dm_home, false, ev_to_home,'))
+    edit('ui_naoken.c',
+         ('gp_new(M_INFO, ev_i_back, &dm_check, false, ev_i_back,','gp_new(M_INFO, ev_i_back, &dm_home, false, ev_to_home,'),
+         ('    pn_dx += v.x;', """    pn_dx += v.x;
+    if(step==p_step && (pn_dx>=60||pn_dx<=-60)){
+        int d=pn_dx/60;pn_dx-=60*d;pn_swiped=true;step(-d);return;
+    }"""),
+         ('    if(n<2)return;\n    if(p_tab==TAB_HIST)p_hk=', '    if(n<2)return;\n    d%=n;if(!d)return;\n    if(p_tab==TAB_HIST)p_hk='))
+    edit('ui_naoken_run.inc',
+         ('static void run_over(void) { dn_draw(&run_n); }','static void run_over(void);'))
+    edit('design.inc',
+         ('    bool slider=pl_slider_active();\n    for(int i=0;i<5;i++)',"""    pl_sync_keys(pl_gp[M_NUM],true,settings_number(),false);
+    bool slider=pl_slider_active();
+    for(int i=0;i<5;i++)"""),
+         ('pl_move_solo(dk_wing(f,DW_COM,false,ev_num_back));',"""pl_gp[M_NUM].back=dk_wing(f,DW_COM,false,ev_num_back);
+    pl_gp[M_NUM].mid=pl_key(f,240,395,38,settings_number_home);"""))
+    edit('ui_naoken.c',
+         (('static void cl0(void)', 'static void ev_cl(lv_event_t *e)'), """static void alarm_level(float v){
+    if(v>=0&&v<6)cl_set((int)v);
+}
+static void ev_cl_alarm(lv_event_t *e){
+    (void)e;
+    int index=0;
+    while(index<5&&CL_L[index]<g_prefs.clean_alarm_l)index++;
+    num_open("세척 알림","L",0,5,1,0,index,alarm_level,NULL);
+}
+"""),
+         ('static void pi_flush(void);','static void idle_end(void);\nstatic void pi_flush(void);'),
+         ('    cur = id;', '    if(cur==M_AOFF&&id!=M_AOFF)idle_end();\n    cur = id;'),
+         ('    case M_RUN: update_run(s); break;', '    case M_AOFF:idle_tick();break;\n    case M_RUN: update_run(s); break;'))
+    edit('ui_naoken_run.inc',
+         ('90, 108, 390, 134','73, 110, 407, 144'),
+         ('160, 154, 320, 212','130, 162, 350, 241'),
+         ('80, 228, 400, 255','67, 259, 413, 293'),
+         ('115, 276, 366, 284','111, 310, 369, 320'),
+         ('70, 206, 410, 233','54, 206, 426, 242'),
+         ('70, 238, 410, 265','60, 246, 420, 280'),
+         (('    dn_set(&run_n.ned,', '\n}'), """    float part=run_kind==3?s->pressure/12.f:s->clean_left_s/300.f;
+    int angle=ru.win?lroundf(360*fmaxf(0,fminf(1,part))):-1;
+    int before=(int)run_n.ned;
+    if(before!=angle&&before>=0&&angle>=0){
+        for(int a=before<angle?before:angle;a<=(before>angle?before:angle);a+=5)dp_inv_ray(a);
+        dp_inv_ray(before>angle?before:angle);
+    }
+    run_n.ned=angle;"""))
+    with lcd.open('a') as out:
+        out.write(fragment('autooff')+fragment('clean'))
     generate(ui)

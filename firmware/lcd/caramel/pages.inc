@@ -27,6 +27,7 @@ static void milk_clock(void){
     neo(240,224,76,INK,ck.time);
     symbol(&ci_heat,174,301,GOLD);neo(253,301,19,GOLD,fmt("그룹  %s",ck.temp));
     fit_label(240,343,16,302,SAND,ck.sub[0]?ck.sub:ck.next);
+    if(cur==M_AOFF){neo(240,381,16,GOLD,"시계 체험 · 터치하면 종료");return;}
     neo(240,381,16,ck.warn?CORAL:SAND,ck.warn?"수위 확인":"가열 꺼짐");
 }
 static void tx_page(void){
@@ -81,14 +82,12 @@ static void caramel_row(lv_obj_t *row,int cy){
     bool more=lv_obj_has_flag(v,LV_OBJ_FLAG_USER_2);
     bool toggle=!gl_dim(n)&&(!strcmp(val,tr("켬"))||!strcmp(val,tr("끔")));
     int right=more?367:387;
-    int width=toggle?46:neo_width(17,val);
+    int width=toggle?46:neo_width(18,val);
     if(width<0)width=dl_w(&nkt20,val);
     if(width>148)width=148;
     dl_box(71,cy-20,338,40,14,PL_CARD);
-    int room=right-92-width-10,w=neo_width(18,name);
-    if(w>0&&w<=room)neo(92+w/2,cy,18,gl_dim(n)?SAND:INK,name);
-    else dl_put_max(92,cy,1,gl_dim(n)?SAND:INK,name,room);
+    row_label(92,cy,false,right-92-width-10,gl_dim(n)?SAND:INK,name);
     if(toggle)pl_toggle_at(right-23,cy,!strcmp(val,tr("켬")),GOLD);
-    else if(val[0])fit_label(right-width/2,cy,17,width,gl_dim(n)||lv_obj_has_flag(v,LV_OBJ_FLAG_USER_3)?SAND:GOLD,val);
-    if(more)symbol(&ci_next,389,cy,GOLD);
+    else if(val[0])row_label(right,cy,true,width,gl_dim(n)||lv_obj_has_flag(v,LV_OBJ_FLAG_USER_3)?SAND:GOLD,val);
+    if(more)symbol(&ci_smallnext,386,cy,SAND);
 }

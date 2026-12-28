@@ -19,7 +19,7 @@ static void pl_picker_page(void){
             neo(x,174,14,SAND,fmt("%d°C  ·  %d회 주입",p->temp,p->n));
             neo(x,286,15,INK,fmt("%.0f g  ·  %s",(double)bp_total(p),pl_clock_text(bw_tend(p))));
         }
-        if(!chb_mem)continue;
+        if(!chb_mem||!md_vis(x-105,189,x+105,266))continue;
         uint16_t *tt=chb(1),*vv=chb(2);
         int n=0;
         for(int k=0;k<p->n&&n+6<=MK_HIST_PTS;k++){

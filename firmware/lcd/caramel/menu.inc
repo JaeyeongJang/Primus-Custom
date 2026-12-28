@@ -11,10 +11,8 @@ static void pl_index(void){
             symbol(icons[i],94,y,GOLD);
             if(i==2&&g_prefs.scale_off)stroke(85,y-9,103,y+9,2,CORAL);
             const char *v=pl_summary(i);
-            int w=neo_width(17,v);
-            neo(116+neo_width(17,pl_titles[i])/2,y,17,INK,pl_titles[i]);
-            if(w>0&&w<=124)neo(367-w/2,y,17,SAND,v);
-            else dl_put_max(367,y,2,SAND,v,122);
+            row_label(116,y,false,157,INK,pl_titles[i]);
+            row_label(367,y,true,91,SAND,v);
             pl_next(389,y,1);
         }
         gl_track();md_l->_clip_area=clip;
