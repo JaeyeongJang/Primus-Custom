@@ -148,6 +148,7 @@ const face=(()=>{
   text(label,240,subtitle?57:65,26,ink,266,'center',800)
   if(subtitle)text(subtitle,240,90,16,sub,320)
  }
+ const menuTabsWidth=280,profileTabs=['즐겨찾기','프로필','히스토리']
  function tabs(x,y,width,labels,sel,color=accent){
   box(x,y,width+6,46,23,card,edge)
   const d=width/labels.length
@@ -348,7 +349,10 @@ const face=(()=>{
    }
   }
   if(mode==='Profiles'){
-   if(y>=61&&y<=110&&Math.abs(x-240)<145)return at(x<195?148:x>285?330:240,70)
+   if(Math.abs(y-87)<=24&&Math.abs(x-240)<menuTabsWidth/2+5){
+    const halfTab=menuTabsWidth/profileTabs.length/2
+    return at(x<240-halfTab?148:x>=240+halfTab?330:240,70)
+   }
    if(y>=112&&y<343&&n(37))return action('cards')
    if(y<343)return {ignore:true}
   }
@@ -456,7 +460,7 @@ const face=(()=>{
  function settingRow(y,height=40){box(240,y,338,height,14,card)}
  function themes(){
   header('커스터마이즈')
-  tabs(240,115,280,['테마 색상','화면 구성'],n(18))
+  tabs(240,115,menuTabsWidth,['테마 색상','화면 구성'],n(18))
   if(!n(18))palettes.forEach(([title,base,c],i)=>{
    const [x,y]=swatch(i),active=i===n(0)
    box(x,y,80,80,17,active?accent+'18':card,active?accent:edge)
@@ -927,12 +931,7 @@ const face=(()=>{
  }
  function profiles(){
   const active=n(30)
-  box(240,86,284,44,22,card,edge)
-  ;['즐겨찾기','프로필','히스토리'].forEach((l,i)=>{
-   const x=240+(i-1)*90
-   if(i===active)box(x,86,86,36,18,accent)
-   text(l,x,86,16,i===active?bg:ink,76)
-  })
+  tabs(240,87,menuTabsWidth,profileTabs,active)
   if(n(31)){
    text(active===2?'아직 추출 기록이 없어요':'저장된 프로필이 없어요',240,209,21)
    text(active===2?'추출이 끝나면 여기에 저장돼요':'프로필 탭에서 추가하세요',240,248,16,sub)

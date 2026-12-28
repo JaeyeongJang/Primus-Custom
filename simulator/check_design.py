@@ -254,6 +254,10 @@ def check_cards():
     run('startTest(2)')
     check_ring('cards')
     shot('profile')
+    # Check both ends and both sides of the dividers on the 280 px strip.
+    for x, tab in [(104, 0), (194, 1), (193, 0), (376, 2), (286, 1), (287, 2), (240, 1)]:
+        run(f'tapTest({x},87)')
+        assert run('m.c.number(30,0)') == tab, (x, tab)
     run('tapTest(433,210)')
     assert run('m.c.number(36,0)') == 1
     run('startTest(1)')
