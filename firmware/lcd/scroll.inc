@@ -1,13 +1,14 @@
 /* Pixel offsets, in display coordinates. The source rows remain Naoken's hidden
  * labels. A moving viewport can show a partial row at each end. */
 static void pl_index_open(int index);
+static int pl_index_count(void);
 static int gl_top(void){return cur==M_PLSET?112:cur==M_DIAG?131:114;}
 static int gl_step(void){return cur==M_PLSET?53:GL_H;}
 static int gl_height(void){return gl_step()*GL_N;}
 static int gl_limit(void){return gl_n>GL_N?(gl_n-GL_N)*gl_step():0;}
 static int gl_clamp(int v){return v<0?0:v>gl_limit()?gl_limit():v;}
 static void gl_rows(void){
-    if(cur==M_PLSET){gl_n=8;gl[cur].offset=gl_clamp(gl[cur].offset);return;}
+    if(cur==M_PLSET){gl_n=pl_index_count();gl[cur].offset=gl_clamp(gl[cur].offset);return;}
     lv_obj_t *b=gl[cur].box;
     int count=lv_obj_get_child_count(b);
     gl_n=0;

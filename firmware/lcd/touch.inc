@@ -142,7 +142,11 @@ static lv_obj_t *pl_zone(lv_obj_t *f,int x,int y,int w,int h,int k){
     lv_obj_add_event_cb(o,pl_gesture,LV_EVENT_ALL,(void*)(intptr_t)k);
     return o;
 }
-static void pl_sensor_open(lv_event_t *e){(void)e;show(M_PLTEMP);}
+static int pl_sensor_parent=M_HOME;
+static void pl_sensor_open(lv_event_t *e){
+    (void)e;pl_sensor_parent=cur==M_PLTHEME?M_PLTHEME:M_HOME;show(M_PLTEMP);
+}
+static void pl_sensor_back(lv_event_t *e){(void)e;show(pl_sensor_parent);}
 #include "rim.inc"
 static void pl_open_pi(lv_event_t *e){(void)e;pl_show_pi();}
 static void pl_build_home(void){
@@ -168,7 +172,7 @@ static void pl_build_home(void){
 static void pl_temp_page(void){
     dial_base();pl_heading("온도 상세");
     const char *labels[]={"보일러","그룹헤드","스팀"};
-    const unsigned tint[]={GOLD,0xa6d4c7,CORAL};
+    const unsigned tint[]={GOLD,PL_MINT,CORAL};
     for(int i=0;i<3;i++){
         int x=118+i*122,y=235+i*45;
         thermo(x,104);
@@ -176,7 +180,7 @@ static void pl_temp_page(void){
         neo(x,169,29,tint[i],pl_reading(ctrl_status(),i));
         neo(x+41,174,15,tint[i],"°C");
         if(i<2)dl_box(x+60,111,1,68,0,0x554b42);
-        dl_box(99,y-20,282,41,21,0x342f2c);
+        dl_box(99,y-20,282,41,21,pl_surface(0x342f2c));
         dl_text(137,y,1,INK,&nkt20,labels[i]);
         pl_toggle_at(342,y,pl_sensors&(1<<i),tint[i]);
     }
@@ -187,8 +191,12 @@ static void pl_temp_page(void){
 static void pl_sensor(lv_event_t *e){
     int bit=1<<(intptr_t)lv_event_get_user_data(e);
     if(pl_sensors==bit){ask("온도","하나 이상 선택하세요",NULL,NULL);return;}
-    pl_sensors^=bit;
-    if(!g_nk_safe)hal_store_save("pl-temp",&pl_sensors,1);
+    if(g_nk_safe)return;
+    uint8_t next=pl_sensors^bit;
+    if(!hal_store_save("pl-temp",&next,1)){
+        ask("온도","화면 설정을 저장하지 못했습니다",NULL,NULL);return;
+    }
+    pl_sensors=next;
     dp_all();
 }
 static void pl_smart_go(lv_event_t *e){
@@ -199,7 +207,7 @@ static void pl_build_aux(void){
     if(!hal_store_load("pl-temp",&pl_sensors,1)||pl_sensors<1||pl_sensors>7)pl_sensors=1;
     lv_obj_t *f=dp_screen(M_PLTEMP,pl_temp_page,NULL);
     for(int i=0;i<3;i++)dk_area(f,240,235+45*i,282,42,pl_sensor,(void*)(intptr_t)i);
-    pl_move_solo(dk_wing(f,DW_COM,false,pl_return));
+    pl_move_solo(dk_wing(f,DW_COM,false,pl_sensor_back));
     f=dp_screen(M_SMART,milk_smart,NULL);
     for(int i=0;i<2;i++)dk_area(f,155+170*i,130,153,98,ev_sm,(void*)(intptr_t)i);
     dk_area(f,240,322,105,39,ev_h_tare,NULL);

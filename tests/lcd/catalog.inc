@@ -3,7 +3,11 @@ static void catalog(ctrl_status_t *st) {
     snap("home",M_HOME);
     pl_show_receipt(327);snap("receipt",M_HOME);ts+=3000;
     g_prefs.ctrl_mode=CTRL_FLOW;g_prefs.max_flow=6;snap("flow",M_HOME);g_prefs.ctrl_mode=CTRL_PRESSURE;
-    gl[M_PLSET].offset=0;snap("settings",M_PLSET);gl[M_PLSET].offset=212;snap("settings2",M_PLSET);gl[M_PLSET].offset=0;
+    gl[M_PLSET].offset=0;snap("settings",M_PLSET);gl[M_PLSET].offset=265;snap("settings2",M_PLSET);gl[M_PLSET].offset=0;
+    pl_theme_open(M_PLSET);snap("theme-colors",M_PLTHEME);
+    pl_theme_tabs(true);snap("theme-layout",M_PLTHEME);
+    pl_layout_select(1);snap("theme-slider",M_PLTHEME);
+    show(M_HOME);hw_tap(2);snap("slider",M_NUM);pl_layout_select(0);
     snap("water",M_WATER);snap("scale",M_SCALE);snap("scan",M_SCREG);
     snap("extract",M_EXTRACT);snap("clean",M_CLEAN);gl[M_CLEAN].offset=9999;snap("clean2",M_CLEAN);
     snap("system",M_SYSTEM);gl[M_SYSTEM].offset=9999;snap("system2",M_SYSTEM);

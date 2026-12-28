@@ -12,9 +12,12 @@ static void pl_next(int x,int y,int dir){
     stroke(x+3*dir,y,x-3*dir,y+6,2,GOLD);
 }
 
+#include "themes.inc"
+
 /* Settings use the same viewport and gesture tracking as the native lists. */
-static const int pl_ids[]={M_PREINF,M_WATER,M_SCALE,M_EXTRACT,M_SCHED,M_CLEAN,M_SYSTEM,M_MIRROR};
-static const char *const pl_titles[]={"프리인퓨전","출수/스팀","저울연동","추출","예약","세척/관리","시스템","웹 연결"};
+static const int pl_ids[]={M_PREINF,M_WATER,M_SCALE,M_EXTRACT,M_SCHED,M_CLEAN,M_PLTHEME,M_SYSTEM,M_MIRROR};
+static int pl_index_count(void){return sizeof pl_ids/sizeof *pl_ids;}
+static const char *const pl_titles[]={"프리인퓨전","출수/스팀","저울연동","추출","예약","세척/관리","테마 설정","시스템","웹 연결"};
 static const char *pl_summary(int i){
     nk_pi_t pi;
     switch(i){
@@ -25,13 +28,14 @@ static const char *pl_summary(int i){
         case 3:return h_flow()?"유량 모드":"압력 모드";
         case 4:return fmt("%d / 4",SC.n);
         case 5:return fmt("%.1f L",(double)g_prefs.water_l);
-        case 6:return "Wi-Fi · 화면";
+        case 6:return NK_TH_NAME[nk_th()];
+        case 7:return "Wi-Fi · 화면";
         default:return nk_mirror_on()?"켜짐":"꺼짐";
     }
 }
 static void pl_index_icon(int i,int y){
     int x=86;
-    dot(x,y,19,0x36312b);
+    dot(x,y,19,pl_surface(0x36312b));
     if(i==0||i==4){
         sweep(x,y,10,0,360,2,GOLD);stroke(x,y,x,y-7,2,GOLD);stroke(x,y,x+5,y+2,2,GOLD);
         if(!i)dot(x+8,y-7,3,GOLD);
@@ -44,7 +48,9 @@ static void pl_index_icon(int i,int y){
     }else if(i==5){
         for(int k=-1;k<=1;k++)stroke(x+6*k,y+1,x+6*k,y+7,2,GOLD);
         stroke(x-10,y-4,x+10,y-4,3,GOLD);
-    }else if(i==6)dl_icon(&dm_power20,x,y,GOLD);
+    }else if(i==6){
+        dot(x-5,y-4,5,GOLD);dot(x+5,y-4,5,CORAL);dot(x,y+5,5,PL_MINT);
+    }else if(i==7)dl_icon(&dm_power20,x,y,GOLD);
     else {sweep(x,y+7,15,226,314,2,GOLD);sweep(x,y+7,9,226,314,2,GOLD);dot(x,y+7,2,GOLD);}
 }
 static void pl_index(void){
@@ -57,7 +63,7 @@ static void pl_index(void){
     gl_rows();
     lv_area_t clip;
     if(gl_clip(&clip)){
-        for(int i=0;i<8;i++){
+        for(int i=0;i<pl_index_count();i++){
             int y=138+i*53-gl[cur].offset;
             if(y<86||y>=350)continue;
             pl_index_icon(i,y);
@@ -71,9 +77,10 @@ static void pl_index(void){
     pl_solo();
 }
 static void pl_index_open(int index){
-    if(index<0||index>=8)return;
+    if(index<0||index>=pl_index_count())return;
     int id=pl_ids[index];
     if(id==M_PREINF)pl_show_pi();
+    else if(id==M_PLTHEME)pl_theme_open(M_PLSET);
     else{gl[id].offset=0;show(id);}
 }
 static void pl_build_index(void){
@@ -86,7 +93,8 @@ static bool pl_heat_key(void){return N.set==set_temp_heat||N.set==set_steam;}
 static void pl_steam_tick(const ctrl_status_t *s){
     static md_dirty_t dirty;
     if(cur==M_NUM){
-        dp_chg(&dirty,0,pl_steam_valid(s)?1+lroundf(s->t_st):0,140,262,340,291);
+        int y=pl_slider_active()?334:276;
+        dp_chg(&dirty,0,pl_steam_valid(s)?1+lroundf(s->t_st):0,132,y-16,348,y+16);
         dp_chg(&dirty,1,g_prefs.steam_on,150,103,330,147);
     }else{
         unsigned key=g_prefs.steam_on?256*g_prefs.steam_power+pl_steam_arc(s):0;
@@ -99,12 +107,13 @@ static void pl_num_page(void){
     if(pl_heat_key()){
         bool steam=N.set==set_steam;
         const char *t=steam?(g_prefs.steam_on?"스팀 끄기":"스팀 켜기"):(g_prefs.heat_on?"보일러 끄기":"보일러 켜기");
-        dl_box(150,103,180,44,22,0x4a4239);
+        dl_box(150,103,180,44,22,pl_surface(0x4a4239));
         dl_icon(&dm_power20,179,125,INK);dl_text(256,125,0,INK,&nkt20,t);
     }else{
         const char *sub=n_sub_dose>0?fmt("%.1f g · 1 : %.2f",(double)n_sub_dose,(double)N.v/n_sub_dose):n_sub_txt;
         if(sub)dl_tc(240,123,D_SUB,sub,332);
     }
+    if(pl_slider_active()){pl_slider_paint();return;}
     const char *v=num_txt(N.v);
     neo(240,199,strlen(v)>5?29:48,CORAL,v);
     if(N.unit)neo(240,249,18,INK,N.unit);
@@ -114,7 +123,7 @@ static void pl_num_page(void){
     }
     for(int i=0;i<2;i++){
         int x=i?375:105;uint32_t c=(i?N.v<N.max:N.v>N.min)?INK:0x736c64;
-        dot(x,213,32,0x353230);
+        dot(x,213,32,pl_surface(0x353230));
         stroke(x-11,213,x+11,213,2,c);if(i)stroke(x,202,x,224,2,c);
     }
     int count=N.step>0?(int)lroundf((N.max-N.min)/N.step):0;
@@ -135,6 +144,11 @@ static void pl_num_page(void){
 static void pl_num_bar(lv_event_t *e){
     (void)e;lv_indev_t *in=lv_indev_active();if(!in)return;
     lv_point_t p;lv_indev_get_point(in,&p);
+    if(pl_slider_active()){
+        if(ask_o||so_on||hal_touch_count()>1)return;
+        num_apply(1+(float)(p.x-PL_SLIDER_X)/PL_SLIDER_STEP);
+        return;
+    }
     num_apply(N.min+(N.max-N.min)*fminf(1,fmaxf(0,(float)(p.x-PL_BAR_LEFT)/PL_BAR_WIDTH)));
 }
 static void pl_num_toggle(lv_event_t *e){
@@ -142,13 +156,27 @@ static void pl_num_toggle(lv_event_t *e){
     if(N.set==set_steam)steam_toggle();else heat_toggle();
     page_values(M_NUM);
 }
-static void pl_num_controls(lv_obj_t *f){
-    pl_key(f,105,213,34,ev_num_minus);pl_key(f,375,213,34,ev_num_plus);
-    dk_area(f,240,124,180,43,pl_num_toggle,NULL);
-    lv_obj_t *o=dk_area(f,240,304,360,36,NULL,NULL);
+static lv_obj_t *pl_num_classic[5],*pl_slider_area;
+static void pl_num_sync(void){
+    bool slider=pl_slider_active();
+    for(int i=0;i<5;i++)vis(pl_num_classic[i],!slider);
+    vis(pl_slider_area,slider);
+}
+static lv_obj_t *pl_bar_area(lv_obj_t *f,int y,int width,int height){
+    lv_obj_t *o=dk_area(f,240,y,width,height,NULL,NULL);
+    lv_obj_add_flag(o,LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(o,pl_num_bar,LV_EVENT_PRESSED,NULL);
     lv_obj_add_event_cb(o,pl_num_bar,LV_EVENT_PRESSING,NULL);
-    dk_area(f,240,337,148,28,ev_num_def,NULL);
+    return o;
+}
+static void pl_num_controls(lv_obj_t *f){
+    pl_num_classic[0]=dw_obj(f,&NW);
+    pl_num_classic[1]=pl_key(f,105,213,34,ev_num_minus);
+    pl_num_classic[2]=pl_key(f,375,213,34,ev_num_plus);
+    dk_area(f,240,124,180,43,pl_num_toggle,NULL);
+    pl_num_classic[3]=pl_bar_area(f,304,360,36);
+    pl_num_classic[4]=dk_area(f,240,337,148,28,ev_num_def,NULL);
+    pl_slider_area=pl_bar_area(f,260,384,80);
     pl_move_solo(dk_wing(f,DW_COM,false,ev_num_back));
 }
 static void pl_pi_page(void){
@@ -211,7 +239,7 @@ static void pl_shot_page(void){
         }
     }
     if(bv.run){
-        dot(PL_MID,PL_ACTION,PL_RADIUS,0x9b3c29);dl_box(PL_MID-11,PL_ACTION-11,22,22,5,INK);
+        dot(PL_MID,PL_ACTION,PL_RADIUS,0x9b3c29);dl_box(PL_MID-11,PL_ACTION-11,22,22,5,0xfff4dc);
     }else{
         keycap(PL_MID,PL_ACTION,PL_RADIUS,0,true);keycap(PL_RIGHT,PL_ROW,32,2,true);
     }
@@ -274,7 +302,7 @@ static void pl_glass_draw(int x,int y,int h,int grams,bool selected){
     dl_box(x-30,y-30,60,8,0,dl_c(D_FACE));
     if(h>0){
         h=h>53?53:h;
-        dl_box(x-28,y+26-h,56,h,h>12?9:2,selected?0x9e6439:0x685037);
+        dl_box(x-28,y+26-h,56,h,h>12?9:2,nk_th()==TH_CREAM?(selected?0xe9bc72:0xe1d2bb):(selected?0x9e6439:0x685037));
     }
     neo(x,y+1,22,INK,fmt("%d",grams));
 }
@@ -294,7 +322,7 @@ static void pl_pour_page(void){
     pl_pour_back();
     bool run=wv.st==1;
     dot(PL_MID,PL_POUR_ACTION,PL_RADIUS,run?0x9b3c29:GOLD);
-    dl_icon(run?&dm_stop:&dm_check,PL_MID,PL_POUR_ACTION,run?INK:NIGHT);
+    dl_icon(run?&dm_stop:&dm_check,PL_MID,PL_POUR_ACTION,run?0xfff4dc:NIGHT);
 }
 static void pl_bs_page(void){
     const br_preset_t *p=bp();

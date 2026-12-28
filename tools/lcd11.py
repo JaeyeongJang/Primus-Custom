@@ -1,7 +1,7 @@
 """Presentation-only overrides for the pinned Naoken + Local 0.10 UI."""
 def apply_design(root, fw):
     ui = fw / 'src/ui'
-    for name in ('design.inc','controls.inc','scroll.inc','rim.inc'):
+    for name in ('design.inc','controls.inc','scroll.inc','rim.inc','themes.inc'):
         (ui/name).write_bytes((root/'firmware/lcd'/name).read_bytes())
     def patch(name, changes):
         path = ui / ('ui_naoken_'+name+'.inc' if name else 'ui_naoken.c')
@@ -19,14 +19,20 @@ def apply_design(root, fw):
     patch('',[
         ('#include "ui_naoken_dial.inc"', '''#include "controls.inc"
 #include "ui_naoken_dial.inc"'''),
-        ('M_PLTEMP, M_N','M_PLTEMP, M_PLSET, M_N'),
-        ('"Temperature" };','"Temperature", "SettingsIndex" };'),
-        ('#include "ui_naoken_page.inc"','''static void pl_num_page(void), pl_num_controls(lv_obj_t *), pl_shot_page(void), pl_pi_controls(void);
+        ('M_PLTEMP, M_N','M_PLTEMP, M_PLSET, M_PLTHEME, M_N'),
+        ('"Temperature" };','"Temperature", "SettingsIndex", "Themes" };'),
+        ('#include "ui_naoken_page.inc"','''static void pl_num_sync(void);
+static void pl_num_page(void), pl_num_controls(lv_obj_t *), pl_shot_page(void), pl_pi_controls(void);
 static void pl_heading(const char *), pl_switch(int,int,bool);
 #include "ui_naoken_page.inc"'''),
         ('#include "touch.inc"', '#include "touch.inc"\n#include "design.inc"'),
-        ('pl_build_home, pl_build_aux','pl_build_home, pl_build_index, pl_build_aux'),
+        ('pl_build_home, pl_build_aux','pl_build_home, pl_build_index, pl_build_themes, pl_build_aux'),
         ('id = menu_id();','id = M_PLSET;'),
+        ('rebuild_all(); show(M_SYSTEM);','rebuild_all(); show(cur==M_PLTHEME?M_PLTHEME:M_SYSTEM);'),
+        (('static void th0(void)', '/* 언어 (Naoken, user'),"""static void pl_theme_open(int parent);
+static void ev_theme(lv_event_t *e){ (void)e;pl_theme_open(M_SYSTEM); }
+"""),
+        ('list_row(box, "화면 테마", ev_theme','list_row(box, "테마 설정", ev_theme'),
         ('ev_to_menu(lv_event_t *e) { ev_to_home(e); }','ev_to_menu(lv_event_t *e) { ev_to_set(e); }'),
         (('static void mi_rim_paint(void)','    mi_st = gt_label'),'''static void mi_rim_paint(void){ pl_heading("웹 연결"); }
 static void build_mirror(void)
@@ -40,7 +46,7 @@ static void build_mirror(void)
         ('"Next: %d"', '"다음 · %d"'),
         ('dl_t(240, 76, 0, D_SUB, menu_title);','pl_heading(menu_title);'),
         ('dl_box(140, y + 18, 200, 1, 0, dl_c(D_LINE))','dl_box(108, y + 18, 264, 1, 0, dl_c(D_LINE))'),
-        ('if (id == cur) gl_upd();','if (id == cur) gl_upd();\n    if (id==M_PLSET) dp_all();'),
+        ('if (id == cur) gl_upd();','if (id == cur) gl_upd();\n    if (id==M_PLSET || id==M_PLTHEME) dp_all();'),
     ])
     patch('dial',[
         (('static void dl_rim(void)','static void dl_tick'), 'static void dl_rim(void) {}\n'),
@@ -124,10 +130,9 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
         ('위 여섯 줄은 누르는 동안 동작','진단은 0.5초간 길게 누르세요'),
     ])
     patch('num',[
-        (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM)dp_all(); }
+        (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM){pl_num_sync();dp_all();} }
 '''),
         (('    lv_obj_t *f = dp_screen(M_NUM,','\n}'),'''    lv_obj_t *f=dp_screen(M_NUM,pl_num_page,NULL);
-    dw_obj(f,&NW);
     pl_num_controls(f);'''),
     ])
     patch('preinf',[(('static void pi_page(void)', 'static void build_preinf(void)'),'''static void pi_values(void){if(cur==M_PREINF)dp_all();}

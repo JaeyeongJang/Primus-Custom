@@ -3,12 +3,17 @@
 static uint8_t pl_sensors=1;
 static int pl_direction;
 static const char *const pl_dirs[]={"","프리인퓨전","스마트 추출","브루잉"};
-#define INK 0xfff4dc
-#define SAND 0xd9cbb6
-#define GOLD 0xf0d193
-#define CORAL 0xf1956a
-#define COCOA 0x483729
-#define NIGHT 0x201e1d
+/* The default amber palette retains its original widget shades. */
+#define INK dl_c(D_TXT)
+#define SAND dl_c(D_SUB)
+#define GOLD dl_c(D_AMT)
+#define CORAL dl_c(D_NED)
+#define NIGHT (nk_th()==TH_CREAM?dl_c(D_FACE):0x201e1d)
+#define PL_MINT (nk_th()==TH_CREAM?0x216057:0xa6d4c7)
+#define COCOA pl_surface(0x483729)
+static uint32_t pl_surface(uint32_t amber){
+    return nk_th()==6?amber:nk_th()==TH_CREAM?0xeee2d1:dl_c(D_WIN);
+}
 static const neo_glyph *neo_find(int size,unsigned c){
     const neo_glyph *a;int n;
     switch(size){
@@ -56,7 +61,7 @@ static void sweep(int x,int y,int r,int a,int b,int w,uint32_t c){
 static void dot(int x,int y,int r,uint32_t c){dl_box(x-r,y-r,r*2,r*2,r,c);}
 static void dial_base(void){
     // Clipped by the LVGL scene renderer, including its no-PSRAM fallback.
-    dl_box(0,0,480,480,0,0x1c1a19);
+    dl_box(0,0,480,480,0,dl_c(D_FACE));
 }
 static int pl_title(int x,int y,int max,const char *s,unsigned c){
     int w=0;
@@ -88,12 +93,12 @@ static bool pl_ready(void){
            ctrl_paddle_at_zero()&&g_prefs.heat_on&&!ctrl_steam_running();
 }
 static void keycap(int x,int y,int r,int kind,bool active){
-    unsigned c=kind==1?0xffbb8d:GOLD;
+    unsigned c=kind==1&&nk_th()==6?0xffbb8d:GOLD;
     bool play=kind==0;
-    if(play)dot(x,y,r,active?GOLD:0x706253);
-    else pl_disc(x,y,r,kind==1?0x55382a:COCOA,0x936a43,1);
+    if(play)dot(x,y,r,active?dl_c(D_AM):0x706253);
+    else pl_disc(x,y,r,kind==1?pl_surface(0x55382a):COCOA,0x936a43,1);
     if((kind==1&&ctrl_status()->act==ACT_HOTWATER)||(kind==2&&ctrl_status()->act==ACT_FLUSH)){
-        pl_disc(x,y,r,kind==1?0x55382a:COCOA,CORAL,4);
+        pl_disc(x,y,r,kind==1?pl_surface(0x55382a):COCOA,CORAL,4);
         dl_box(x-9,y-9,18,18,3,INK);return;
     }
     if(play){dl_icon(&dm_play,x+1,y,0x211d1a);return;}
@@ -123,7 +128,7 @@ static void keys(bool home,bool enabled,bool pour){
 }
 static void weight_chip(int y){
     float w;bool has=!g_prefs.scale_off&&mk_scale_weight(&w)&&isfinite(w);
-    dl_box(190,y-16,100,32,16,0x353230);dl_frame(190,y-16,100,32,16,0x514941,1);
+    dl_box(190,y-16,100,32,16,pl_surface(0x353230));dl_frame(190,y-16,100,32,16,0x514941,1);
     neo(240,y,18,has?INK:CORAL,has?fmt("%.1f g",(double)w):g_prefs.scale_off?"저울 꺼짐":"저울 없음");
 }
 static void thermo(int x,int y){
@@ -184,7 +189,7 @@ static void milk_home(void){
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
         int x=240+(2*j++-n+1)*(n==3?47:58);
         const char *v=pl_reading(s,i);
-        uint32_t tint[]={GOLD,0xa6d4c7,CORAL};
+        uint32_t tint[]={GOLD,PL_MINT,CORAL};
         int w=neo(x,159,n==1?48:22,n==1?INK:tint[i],v);
         neo(x+w/2+(n==1?14:5),n==1?170:155,n==1?18:15,GOLD,n==1?"°C":"°");
     }
@@ -214,7 +219,7 @@ static void milk_home(void){
 }
 static void milk_profile(void){
     dial_base();
-    dl_box(102,43,276,54,27,0x34312f);
+    dl_box(102,43,276,54,27,pl_surface(0x34312f));
     dl_box(104+91*p_tab,46,88,48,24,GOLD);
     dl_icon(&dm_star28,148,70,p_tab==0?NIGHT:INK);
     neo(240,70,15,p_tab==1?NIGHT:INK,"프로필");
@@ -267,10 +272,10 @@ static void milk_brewing(void){
     neo(240,50,22,INK,"브루잉");
     int w=neo(234,115,bp_total(p)>=1000?29:48,INK,fmt("%.0f",(double)bp_total(p)));
     neo(248+w/2,131,18,SAND,"g");
-    neo(113,131,22,0xffbd66,fmt("%d°C",p->temp));
+    neo(113,131,22,nk_th()==6?0xffbd66:GOLD,fmt("%d°C",p->temp));
     neo(112,167,15,SAND,fmt("현재 %s°C",pl_reading(ctrl_status(),1)));
     neo(366,131,22,GOLD,preset>2?"임시":fmt("%d/3",preset+1));
-    dl_box(326,150,82,35,18,0x604831);dl_icon(&dm_edit20,349,167,INK);neo(379,167,15,INK,"편집");
+    dl_box(326,150,82,35,18,pl_surface(0x604831));dl_icon(&dm_edit20,349,167,INK);neo(379,167,15,INK,"편집");
     weight_chip(171);
     int n=ww_n(),w0=wv.w0;float max=100;
     for(int i=0;i<n;i++)max=fmaxf(max,p->g[w0+i]);
@@ -278,9 +283,9 @@ static void milk_brewing(void){
     for(int i=0;i<n;i++){
         int j=w0+i,x=240+80*i-(n-1)*40;int h=lroundf(32*p->g[j]/max)+9;
         dl_frame(x-31,211,62,60,14,SAND,2);dl_box(x-30,206,60,15,0,NIGHT);
-        dl_box(x-28,268-h,56,h,10,0x544332);
+        dl_box(x-28,268-h,56,h,10,pl_surface(0x544332));
         for(int k=0;k<h-9;k++){
-            int v=135-k*60/h;
+            int v=nk_th()==TH_CREAM?240-k*20/h:135-k*60/h;
             dl_box(x-28,268-h+k,56,1,0,(v<<16)|((v-19)<<8)|(v-40));
         }
         neo(x,241,22,INK,fmt("%.0f",(double)p->g[j]));
