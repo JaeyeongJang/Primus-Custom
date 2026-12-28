@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release09').glob('*.bin')).read_bytes()
+image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release10').glob('*.bin')).read_bytes()
 version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
 pages = {}
 for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -131,7 +131,7 @@ def run(browser, origin, server):
     errors = []
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html?v=09')
+    page.goto(origin+'/a/check.html?v=10')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -154,12 +154,12 @@ def run(browser, origin, server):
     expect(page.locator('#app')).to_be_visible()
     page.click('#app')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.9')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.10')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
     assert '30s' in page.inner_text('#plot')
-    page.screenshot(path=str(ROOT/'build/home09.png'),full_page=True)
+    page.screenshot(path=str(ROOT/'build/home10.png'),full_page=True)
     expect(page.locator('[data-probe=shot]')).to_be_disabled()
     server.edit=True
     for key in ('shot','stop','heat','steam','brew'):
@@ -172,7 +172,7 @@ def run(browser, origin, server):
     expect(page.locator('#detail')).to_contain_text('에티오피아 내추럴')
     page.click('#editE')
     page.fill('#tg','37')
-    page.locator('#editor').screenshot(path=str(ROOT/'build/editor09.png'))
+    page.locator('#editor').screenshot(path=str(ROOT/'build/editor10.png'))
     page.fill('#r0_0','2.5')
     page.click('#save')
     expect(page.locator('#saved')).to_contain_text('다시 읽어 확인')
@@ -201,7 +201,7 @@ def run(browser, origin, server):
     server.mode='e';server.n=260
     expect(page.locator('#monitorFoot')).to_contain_text('260개')
     assert server.backfill>=2
-    page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso09.png'))
+    page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso10.png'))
     server.n=265;server.shot+=1;server.mode='stop'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
     expect(page.locator('#monitorFoot')).to_contain_text('265개')
@@ -235,7 +235,7 @@ def run(browser, origin, server):
     expect(page.locator('#records button')).to_have_count(2)
     assert server.posts==7 and not errors,(server.posts,errors)
     page.close()
-    print('PASS v0.9 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests and profile writes')
+    print('PASS v0.10 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests and profile writes')
 with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
     server.edit=False;server.goal=36;server.temp=92
     server.ble=True;server.shot=0;server.seq=0;server.mode="idle";server.n=0;server.el=0;server.backfill=0

@@ -1,10 +1,20 @@
 # Primus Local
 
+## 0.10 · KD360X 원형 LCD와 터치 제스처
+
+[설치 및 시험 안내](firmware/v0.10/README.md) · [시험용 BIN](firmware/v0.10/Primus-Local-v0.10-KD360X-test.bin) · [SHA-256](firmware/v0.10/Primus-Local-v0.10-KD360X-test.bin.sha256)
+
+| 홈 | 프로필 | 브루잉 |
+| --- | --- | --- |
+| ![홈](firmware/v0.10/home.png) | ![프로필](firmware/v0.10/profile.png) | ![브루잉](firmware/v0.10/brew.png) |
+
+Naoken의 제어 코드와 브루잉 정지 판정을 유지합니다. 웹 조작 버튼은 수신 시험 전용이고 프로필 저장은 실제로 반영됩니다. LCD 버튼과 패들은 실제로 작동합니다. 서명 없는 실물 검증 전 시험판입니다.
+
 ## 0.9 · 프로필 편집과 LCD 수신 시험
 
 [설치 및 시험 안내](firmware/v0.9/README.md) · [KD360X 시험용 BIN](firmware/v0.9/Primus-Local-v0.9-KD360X-test.bin) · [편집 화면](firmware/v0.9/editor09.png)
 
-웹 프로필 저장은 머신에 실제로 기록됩니다. 조작 버튼은 LCD 수신 번호만 표시합니다. 실물 검증 전인 서명 없는 시험판입니다. 현재 빌드 스크립트는 0.9용입니다.
+웹 프로필 저장은 머신에 실제로 기록됩니다. 조작 버튼은 LCD 수신 번호만 표시합니다. 실물 검증 전인 서명 없는 시험판입니다. 0.9 빌드 스크립트는 커밋 d4ac28c에 있습니다.
 
 ## 0.8 · 실기 대시보드
 
