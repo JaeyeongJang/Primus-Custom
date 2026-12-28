@@ -197,6 +197,8 @@ def version(data):
 
 def build_image(private_dir=None):
     prepare(device_https=private_dir is None)
+    from caramel import apply
+    apply(FW)
     if private_dir:
         from private_https import configure
         configure(FW, PORT, private_dir, replace, write)

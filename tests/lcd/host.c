@@ -152,6 +152,9 @@ static bool local_ip(uint32_t *ip,uint32_t *mask){
  *ip=0xc000020au;*mask=0xffffff00u;return true; /* simulator 192.0.2.10 */
 }
 static int local_port(bool on){return on?80:0;}
+#ifdef PL_CARAMEL_TEST
+#include "caramel.inc"
+#endif
 int main(){
  signal(SIGSEGV,crash);signal(SIGABRT,crash);
  fw_host_t host={.abi=FW_DLL_ABI};
@@ -195,6 +198,9 @@ int main(){
  prep_done=true;
  assert(!scr[M_BEANS] && !scr[M_BEANE]);
  assert(PL_RADIUS==39 && PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
+#ifdef PL_CARAMEL_TEST
+ caramel_test(st);return 0;
+#endif
  if(scenario){update_test(st);return 0;}
  if(getenv("PL_STEAM_SLIDER")){steam_slider_preview(st);return 0;}
  if(getenv("CATALOG")){
