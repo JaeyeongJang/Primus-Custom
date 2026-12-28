@@ -4,3 +4,7 @@ __pycache__/
 build/
 .pio/
 .env
+
+# OTA private material stays outside this repository
+*.key
+*.pem

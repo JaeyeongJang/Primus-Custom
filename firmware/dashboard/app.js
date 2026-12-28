@@ -292,7 +292,7 @@ function connection(ok){
  $('offline').hidden=ok
  text('status',ok?'연결됨 · '+rt+' ms':'수신 중단')
  $('status').classList.toggle('bad',!ok)
- if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=12">연결 확인</a>')
+ if(!ok)html('offline',(paused?'세션이 만료됐습니다.':'상태 수신 중단 · 자동 재연결 중입니다.')+' 마지막 값은 현재 상태와 다를 수 있습니다. <a href="/a/check.html?v=13">연결 확인</a>')
 }
 async function archiveStep(){
  const token=cloud

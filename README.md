@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.13 · KD360X Wi-Fi 업데이트
+
+[최초 설치용 BIN](firmware/v0.13/Primus-Local-v0.13-KD360X-test.bin) · [설치와 업데이트 안내](firmware/v0.13/README.md) · [서명된 배포 절차](ota/README.md)
+
+머신이 Wi-Fi로 새 버전을 확인합니다. LCD에서 승인하면 BIN을 다운로드하고 서명된 정보와 대조해 설치합니다. 0.12에서는 0.13을 한 번 수동으로 설치해야 합니다. 실물 검증 전 시험판입니다.
+
 ## 0.12 · KD360X 저울 영점 조절과 프로필 선택
 
 [설치 및 시험 안내](firmware/v0.12/README.md) · [시험용 BIN](firmware/v0.12/Primus-Local-v0.12-KD360X-test.bin) · [SHA-256](firmware/v0.12/Primus-Local-v0.12-KD360X-test.bin.sha256)

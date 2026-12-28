@@ -1,5 +1,5 @@
-"""Build a private, unsigned Naoken LCD application for profile editing, selection and scale tare.
-Only modifies build/diagnostic and build/release12 (disposable). Never connects to hardware or publishes.
+"""Build the Primus Local LCD application with signed OTA discovery.
+Only modifies build/diagnostic and build/release13 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release12'
+OUT = R / 'build/release13'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.12-KD360X-test.bin'
+BIN = 'Primus-Local-v0.13-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -71,7 +71,7 @@ def prepare():
     path = FW / 'src/web/nk_mirror.c'
     s = path.read_text(encoding='utf8')
     start = s.index('    if (url) { wp_load(); if (WP.pin[0])')
-    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=12", addr);\n' + s[s.index('\n', start)+1:]
+    s = s[:start] + '    if (url) snprintf(url, n, "http://%s/a/check.html?v=13", addr);\n' + s[s.index('\n', start)+1:]
     s = replace(s, 'dev_load(); mp_load(); ctl = MP.ctl == 1;', 'dev_load(); mp_load(); ctl = false;')
     from local09 import edit
     s = edit(R, FW, s, replace)
@@ -140,7 +140,9 @@ def prepare():
                 'float el = run ? (hal_millis() - bw_t0) / 1000.0f : 0;',
                 'float el = run ? (hal_millis() - bw_t0) / 1000.0f : bw_st >= 2 ? (bw_t1 - bw_t0) / 1000.0f : 0;')
     write(path, s)
-    write(FW/'tools/build_number.txt', '4 20261228 4\n')
+    from ota13 import apply
+    apply(FW, PORT, replace, write)
+    write(FW/'tools/build_number.txt', '5 20261228 5\n')
     dash = R / 'firmware/dashboard'
     html = (dash / 'index.html').read_text(encoding='utf8')
     for name in ['style.css', 'app.js', 'editor.js']:
@@ -162,7 +164,9 @@ def verify(data):
     for name in ['primus.html', 'check.html']:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require(b'/a/check.html?v=12' in data, 'LCD QR target')
+    require(b'/a/check.html?v=13' in data, 'LCD QR target')
+    for value in [b"PL-KD360X-0.13", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+        require(value in data, "OTA channel")
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:
         require(marker not in data, 'Unexpected HTTP URL')
 

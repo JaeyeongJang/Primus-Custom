@@ -1,8 +1,12 @@
 """Verify native control, mainboard protocol, and brewing stop paths against the vendor ZIP."""
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root/'tools'))
+from ota13 import update_core
+from firmware import replace
 build = root/'build/diagnostic'
 with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
     checked = []
@@ -12,6 +16,8 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
         if not name.endswith(('.c', '.h')) or name.endswith(('/nk_build.h', '/nk_syslog.h')):
             continue
         expected = vendor.read(name)
+        if name.endswith('/nk_update.c'):
+            expected = update_core(expected.decode().replace('\r\n','\n'),replace).encode()
         if name.endswith('/profiles.c'):
             expected += b'\n' + (root/'firmware/history.inc').read_bytes()
         assert expected == (build/name).read_bytes(), name

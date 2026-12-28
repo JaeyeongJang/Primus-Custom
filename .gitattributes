@@ -7,3 +7,5 @@ Primus-Local.html linguist-generated=true
 demo/*.html linguist-generated=true
 *.bin binary
 *.tar.gz binary
+
+*.plm binary
