@@ -6,6 +6,9 @@
 <meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#234e3f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Primus">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/a/app.webmanifest">
 <link rel="apple-touch-icon" href="/a/icon-192.png">
 <title>PRIMUS · 로컬 대시보드</title>
@@ -20,6 +23,7 @@
 </header>
 <main class="wrap">
 <div id="syncbar"><div><b id="syncState">연결 확인 중</b><small id="syncDetail"></small></div><button class="soft" id="syncNow">동기화</button></div>
+<p id="setupGuide" class="sub" hidden></p>
 <div id="pending" hidden></div>
 <div id="offline" class="warn" hidden role="alert"></div>
 <div id="warning" class="warn" hidden></div>
@@ -29,7 +33,7 @@
 <div class="offlineLinks"><button data-tab="history">추출 기록 보기</button><button data-tab="espresso">에스프레소 수정</button><button data-tab="brew">브루잉 수정</button></div>
 </article>
 <section id="home">
-<div class="hero"><div class="flex"><span class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.16</span><span id="lcd"></span></div>
+<div class="hero"><div class="flex"><span class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.17</span><span id="lcd"></span></div>
 <h1 id="state">상태 확인 중</h1><div id="reason"></div><div id="temps"></div></div>
 <div class="cols"><article><div id="scale"></div>
 <button class="action" disabled id="tare">저울 영점 조절</button>

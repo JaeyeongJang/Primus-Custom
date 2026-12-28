@@ -1,5 +1,5 @@
 """Build the Primus Local LCD application with signed OTA discovery.
-Only modifies build/diagnostic and build/release16 (disposable). Never connects to hardware or publishes.
+Only modifies build/diagnostic and build/release17 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release16'
+OUT = R / 'build/release17'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.16-KD360X-test.bin'
+BIN = 'Primus-Local-v0.17-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -46,7 +46,7 @@ def write(path, data):
         path.write_bytes(data)
 
 
-def prepare():
+def prepare(device_https=True):
     naoken = checked('Naoken_src_20261227_194_9.zip',
                      '6d3737f29f0db6d2f46e61f280e7f5b6dbec19358bf95edca4e5a6a328646998')
     scales = checked(BLE + '.tar.gz',
@@ -153,7 +153,7 @@ def prepare():
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '8 20261228 8\n')
+    write(FW/'tools/build_number.txt', '9 20261228 9\n')
     from pwa import assets, MIME
     for name, raw in assets().items():
         write(FW / 'web' / name, raw)
@@ -165,6 +165,9 @@ def prepare():
     items = ''.join(f"items.append(('/a/{name}', '{MIME[name]}', rd('{name}')))\n"
                     for name in MIME)
     write(path, replace(path.read_text(encoding='utf8'), anchor, items + anchor))
+    if device_https:
+        from device_https import configure
+        configure(FW, PORT, replace, write)
 
 
 def verify(data, private=False):
@@ -176,8 +179,11 @@ def verify(data, private=False):
     for name in MIME:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require((b'https' if private else b'http') + b'://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
-    for value in [b"PL-KD360X-0.16", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+    require(b'https://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
+    if not private:
+        for value in [b'/primus.cer', b'pl_tls1', b'primus-%.8s']:
+            require(value in data, 'Missing on-device HTTPS identity')
+    for value in [b"PL-KD360X-0.17", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:
         require(marker not in data, 'Unexpected HTTP URL')
@@ -190,7 +196,7 @@ def version(data):
 
 
 def build_image(private_dir=None):
-    prepare()
+    prepare(device_https=private_dir is None)
     if private_dir:
         from private_https import configure
         configure(FW, PORT, private_dir, replace, write)

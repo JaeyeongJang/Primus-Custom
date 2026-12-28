@@ -9,12 +9,15 @@ extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 
 // The ESP32-S3 Arduino SDK uses internal-only mbedTLS allocation. The 16 KiB
 // records can exceed the largest free block while the display and BLE are live.
-// Redirect only this task's TLS allocations. The SDK frees via heap_caps_free.
+// Keep TLS records for the OTA worker and the HTTPS server in PSRAM.
+// The SDK frees via heap_caps_free. The scale and control tasks are unaffected.
 static TaskHandle_t volatile pl_tls_task;
 extern "C" void *__real_esp_mbedtls_mem_calloc(size_t,size_t);
 extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t count,size_t size)
 {
-    if (pl_tls_task && pl_tls_task==xTaskGetCurrentTaskHandle())
+    const char *task=pcTaskGetName(NULL);
+    if ((pl_tls_task && pl_tls_task==xTaskGetCurrentTaskHandle()) ||
+        (task && (!strcmp(task,"httpd") || !strcmp(task,"pl-identity"))))
         return heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     return __real_esp_mbedtls_mem_calloc(count,size);
 }

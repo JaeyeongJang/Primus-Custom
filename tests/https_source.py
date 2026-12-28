@@ -7,6 +7,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(root/'tools'),str(root/'pwa')]
 from certificate import issue
+import firmware
 from firmware import PORT, FW, replace, write
 from private_https import configure
 from pwa import assets
@@ -17,13 +18,30 @@ with tempfile.TemporaryDirectory() as temp:
     issue('192.168.4.22',cert)
     assert sorted(p.name for p in cert.iterdir())==['server.key','server.pem','trust.crt']
     (tmp/'src/web').mkdir(parents=True)
-    shutil.copy(PORT/'web_esp32.cpp',tmp)
-    shutil.copy(FW/'src/web/nk_mirror.c',tmp/'src/web')
+    # Keep the separate private-IP option covered without modifying the default tree.
+    firmware.BASE=tmp/'private'
+    firmware.FW=firmware.BASE/'naoken_fw'
+    firmware.PORT=firmware.BASE/'fw_common/port_esp32'
+    firmware.prepare(device_https=False)
+    shutil.copy(firmware.PORT/'web_esp32.cpp',tmp)
+    shutil.copy(firmware.FW/'src/web/nk_mirror.c',tmp/'src/web')
     configure(tmp,tmp,cert,replace,write)
     src=(tmp/'web_esp32.cpp').read_text()
     assert 'httpd_ssl_start(&msrv, &tls)' in src and 'httpd_ssl_stop(msrv)' in src
     assert 'httpd_start(&srv, &c)' in src and 'httpd_stop(srv)' in src
-    assert 'httpd_ssl_start' not in (PORT/'web_esp32.cpp').read_text()
+    device=(PORT/'web_esp32.cpp').read_text()
+    assert '#include "identity.inc"' in device and '#include "server.inc"' in device
+    assert 'httpd_start(&srv, &c)' in device and 'httpd_stop(srv)' in device
+    assert 'PRIVATE KEY' not in device
+    server=(PORT/'server.inc').read_text()
+    assert 'httpd_ssl_start(&msrv,&tls)' in server and 'httpd_ssl_stop(msrv)' in server
+    assert '"/primus.cer",HTTP_GET,sendRoot' in server
+    assert 'id->rootLen' in server and 'tls.prvtkey_pem=id->key' in server
+    machine=(FW/'src/web/nk_mirror.c').read_text()
+    assert 'https://%s/a/check.html' in machine and 'pl_https_prepare(dev_id)' in machine
+    assert 'http://%s' not in machine and 'nkw=%s; Path=/; Secure;' in machine
+    lcd=(FW/'src/ui/ui_naoken.c').read_text()
+    assert 'pl_https_hide_cert()' in lcd and '"인증서", ev_mi_pair' in lcd
     mirror=(tmp/'src/web/nk_mirror.c').read_text()
     assert 'http://%s' not in mirror and 'https://%s/a/check.html' in mirror
     assert 'nkm=%s; Path=/; Secure;' in mirror and 'nkw=%s; Path=/; Secure;' in mirror
@@ -31,4 +49,4 @@ with tempfile.TemporaryDirectory() as temp:
         assert (FW/'web'/name).read_bytes()==value
         assert "'/a/"+name+"'" in (FW/'tools/embed_web.py').read_text()
         assert b'PRIVATE KEY' not in value
-print('PASS private TLS source, unversioned QR, cookies, unchanged update AP and packaged PWA')
+print('PASS device + private TLS source, unversioned QR, cookies, unchanged update AP and packaged PWA')

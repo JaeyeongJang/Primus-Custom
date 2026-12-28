@@ -246,7 +246,13 @@ function syncView(){
  }
  const records=cloud.filter(r=>r.points).length
  const total=profiles?.list.length||0,n=profiles?.list.filter(p=>details.has(p.i)).length||0
- const inProgress=connected&&(scan<20||missingProfile()!=null||records<cloud.length)
+ const inProgress=connected&&(!profiles||!br||scan<20||missingProfile()!=null||records<cloud.length)
+ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches
+ const guide=!connected?'':inProgress&&live?.scr!==1?'머신 LCD를 홈으로 돌려놓으면 남은 프로필과 그래프를 가져옵니다.':
+  ready&&owner&&!inProgress&&!storageError&&!standalone&&location.hostname.endsWith('.local')?
+   'Safari에서 공유 → 홈 화면에 추가를 선택하세요. 머신이 켜져 있을 때 홈 화면 앱을 한 번 열어 저장을 마치세요.':''
+ $('setupGuide').hidden=!guide
+ text('setupGuide',guide)
  text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':!isSecureContext?'HTTP 연결 · 오프라인 재실행 불가':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
  text('libraryMsg',(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
@@ -266,7 +272,10 @@ async function install(){
  try{
   await navigator.serviceWorker.register('/a/sw.js',{scope:'/a/',updateViaCache:'none'})
   await navigator.serviceWorker.ready
-  ready=true;text('installMsg','화면 저장 완료 · Safari 공유 메뉴의 홈 화면에 추가 또는 브라우저의 앱 설치를 선택하세요.')
+  ready=true
+  text('installMsg',navigator.standalone||matchMedia('(display-mode: standalone)').matches?
+   '앱 화면을 저장했습니다. 동기화된 프로필과 기록은 오프라인에서도 열립니다.':
+   '화면 저장 완료 · Safari 공유 메뉴의 홈 화면에 추가 또는 브라우저의 앱 설치를 선택하세요.')
   render()
  }catch{text('installMsg','앱 화면을 저장할 수 없습니다. 연결 및 사이트 권한을 확인하고 다시 여세요.')}
 }
