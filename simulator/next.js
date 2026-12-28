@@ -363,12 +363,13 @@ const face=(()=>{
   if(y>=305&&y<346&&Math.abs(x-240)<(n(1)===7?159:115))return at(240,159)
   // Keep both rounded ends of the enlarged name inside the profile target.
   if(Math.hypot(Math.max(0,Math.abs(x-240)-pillWidth/2+22),y-111)<=24)return at(240,216,420)
+  const homeHold=n(126)
   if(!near(240,240,194)&&Math.abs(x-240)>=9&&Math.abs(y-240)>=9){
    // Project a generous hit area onto the same LVGL arc as the classic tab.
-   return {...at(x,y,500),rim:true}
+   return {...at(x,y,homeHold),rim:true}
   }
-  if(y>135&&y<222&&(x<194||x>286))return at(x<240?122:357,112,x<240?500:1000)
-  if(y>=222&&y<306&&(x<194||x>286))return x<240?at(99,283,500):at(377,280,500)
+  if(y>135&&y<222&&(x<194||x>286))return at(x<240?122:357,112,homeHold)
+  if(y>=222&&y<306&&(x<194||x>286))return x<240?at(99,283,homeHold):at(377,280,homeHold)
   return {ignore:true}
  }
  function track(x,end,y,t,c,labels,positions){

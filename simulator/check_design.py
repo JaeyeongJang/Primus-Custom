@@ -165,6 +165,34 @@ def setup_controls():
     }""")
 
 
+def check_home_holds():
+    for x, y, field in [(116, 170, 23), (360, 170, 24), (116, 275, 16), (360, 275, 19)]:
+        run('startTest(0)')
+        assert run(f'face.hit({x},{y}).hold') == 500
+        before = run(f's[{field}]')
+        run(f'tapTest({x},{y},500)')
+        assert run(f'm.screen()==="Home" && s[{field}]!=={before}')
+    run('startTest(0)')
+    run('tapTest(360,170,499)')
+    assert run('m.screen()==="Number" && m.c.number(14,0)===2 && s[24]===1')
+    run('startTest(0)')
+    run('tapTest(360,170,1500)')
+    assert run('m.screen()==="Home" && !s[24]')
+    run('tapTest(360,170,500)')
+    assert run('m.screen()==="Home" && s[24]===1')
+    run('tapTest(401,80,500)')
+    assert run('m.screen()==="Number" && m.c.number(14,0)===2 && s[24]===1')
+    # The original LCD still has its own one-second steam hold.
+    run('startTest(0)')
+    run('tabs[0].click();tapTest(357,112,999)')
+    assert run('m.screen()==="Number" && s[24]===1')
+    run('startTest(0)')
+    run('tapTest(357,112,1000)')
+    assert run('m.screen()==="Home" && !s[24]')
+    run('tabs[1].click()')
+    print('PASS home holds, 499/500 ms steam boundary, rim editor and classic 999/1000 ms')
+
+
 def check_palettes():
     for theme in range(8):
         run('startTest(3)')
@@ -433,6 +461,7 @@ with sync_playwright() as pw:
     check_fonts()
     check_levels()
     setup_controls()
+    check_home_holds()
     check_palettes()
     check_cards()
     check_keyboard()

@@ -41,6 +41,7 @@ API(number) float view_num(int k,int i){
  case 4:return h_max();
  case 5:return hp.cell==1?hp.tw:mk_dose();
  case 125:return sim_weight_paused&&!mk_dose()&&hp.cell!=1?g_prefs.tw_last:0;
+ case 126:return PL_HOME_HOLD_MS;
  case 6:return hv.can;
  case 7:return pl_boiler_arc(ctrl_status())/82.f;
  case 8:return pl_steam_arc(ctrl_status())/82.f;

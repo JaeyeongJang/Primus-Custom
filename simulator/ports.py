@@ -93,8 +93,11 @@ sub('scroll','id==M_DIAG?226:218,id==M_DIAG?328:380,',
     'id==M_DIAG?226:223,id==M_DIAG?328:380,')
 sub('scroll','id==M_DIAG?190:id==M_PLSET?212:208,NULL,NULL);',
     'id==M_DIAG?190:226,NULL,NULL);')
-# On the new face an unmoved hold opens the same editor as a tap.
-# Leave the native numeric cells and classic face's hold actions alone.
+# All four value cells on the new face share the home hold threshold.
+# Keep the longer steam gesture on the classic face.
+sub('touch','kind==PL_STEAM?PL_STEAM_HOLD_MS:PL_HOME_HOLD_MS',
+    '!sim_next&&kind==PL_STEAM?PL_STEAM_HOLD_MS:PL_HOME_HOLD_MS')
+# On the new face an unmoved rim hold opens the same editor as a tap.
 sub('rim','if(edge.kind!=EDGE_TEMP&&hal_millis()-edge.start>=hold){',
     'if(!sim_next&&edge.kind!=EDGE_TEMP&&hal_millis()-edge.start>=hold){')
 sub('rim','}else if(c==LV_EVENT_RELEASED){',
