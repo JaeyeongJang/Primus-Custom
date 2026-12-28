@@ -42,6 +42,10 @@ API(number) float view_num(int k,int i){
  case 5:return hp.cell==1?hp.tw:mk_dose();
  case 125:return sim_weight_paused&&!mk_dose()&&hp.cell!=1?g_prefs.tw_last:0;
  case 126:return PL_HOME_HOLD_MS;
+ // Use the controller's timing, including ramps, for both preview and playback.
+ case 127:return bw_tend(bp());
+ case 128:return bw_st ? ((bw_st==1?hal_millis():bw_t1)-bw_t0)*.001f : 0;
+ case 129:return cur==M_BRSTEP&&bs_ri_max()>0;
  case 6:return hv.can;
  case 7:return pl_boiler_arc(ctrl_status())/82.f;
  case 8:return pl_steam_arc(ctrl_status())/82.f;
@@ -173,7 +177,13 @@ API(word) const char *view_word(int k,int i){
  case 0:return hv.l1;
  case 1:return hv.l2;
  case 2:return pl_dirs[pl_direction];
- case 3:return N.title;
+ case 3:return N.set==bs_ri_set?"램프업 시간":N.title;
+ case 71:
+  if(cur!=M_NUM||(N.back!=M_BRSTEP&&N.back!=M_BREWING))return "";
+  if(N.set==bs_ri_set)return n_sub_txt;
+  if(N.set==bs_tm_set||N.back==M_BREWING)
+   return fmt("보일러 %.0f°  ·  그룹헤드 %.0f°",(double)ctrl_status()->t_hw,(double)ctrl_status()->t_gp);
+  return fmt("약 %.0f초 주입  ·  총 %.0f g",(double)bw_dur(bp(),bw_edit),(double)bp_total(bp()));
  case 4:
   if(N.set==sim_alarm)return fmt("%d",CL_L[(int)N.v]);
   if(N.set==sim_reaction)return REACT_T[(int)N.v];
@@ -300,13 +310,16 @@ API(trace) float *view_trace(int index){
 }
 
 // Temperature, total grams, step count, then triples of start, grams and flow.
+// Temperature, total grams, count, duration, then [start, duration, flow, ramp in, ramp out].
 API(pourCard) float *pour_card(int index){
- static float data[3+3*BR_POURS];
+ static float data[4+5*BR_POURS];
  if(cur!=M_BREWING||index<0||index>=3)return NULL;
  const br_preset_t *p=&BP.p[index];
- data[0]=p->temp;data[1]=bp_total(p);data[2]=p->n;
+ data[0]=p->temp;data[1]=bp_total(p);data[2]=p->n;data[3]=bw_tend(p);
  for(int j=0;j<p->n;j++){
-  data[3+3*j]=p->start_s[j];data[4+3*j]=p->g[j];data[5+3*j]=p->flow[j];
+  int k=4+5*j;
+  data[k]=p->start_s[j];data[k+1]=bw_dur(p,j);data[k+2]=p->flow[j];
+  data[k+3]=p->ri[j];data[k+4]=p->ro[j];
  }
  return data;
 }

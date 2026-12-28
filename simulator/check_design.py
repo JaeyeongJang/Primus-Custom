@@ -267,6 +267,63 @@ def check_cards():
     print('PASS both inset rings and side cards beyond the ring')
 
 
+def check_brewing():
+    run('startTest(1)')
+    def taps(*points):
+        for x, y in points:
+            run(f'tapTest({x},{y})')
+    def check_total(screen, grams):
+        assert run(f'm.screen()==="{screen}" && m.c.number(42,0)==={grams}'), run('labelsTest()')
+
+    check_total('Brewing', 270)
+    assert '4회 주입   ·   예상 01:58' in run('labelsTest()')
+    shot('brew-ready')
+    taps((240, 60))
+    assert '270 g  ·  01:58' in run('labelsTest()')
+    shot('brew-presets')
+    taps((159, 405), (348, 60), (132, 189), (350, 118))
+    check_total('BrewStep', 270)  # The bloom has a fixed start and cannot be removed.
+    shot('brew-bloom')
+    taps((420, 189))
+    shot('brew-edit')
+    taps((157, 255))
+    assert run('m.screen()==="Number" && m.c.number(10,0)===0')
+    taps((375, 202))
+    assert run('m.c.number(10,0)===2.5')
+    shot('brew-ramp')
+    taps((240, 400), (403, 118))
+    check_total('BrewStep', 330)
+    taps((350, 118))
+    check_total('BrewStep', 270)
+    taps((159, 405), (195, 265), (240, 189), (375, 202))
+    assert any('275 g' in label for label in run('labelsTest()'))
+    shot('brew-amount')
+    taps((240, 400), (159, 405))
+    check_total('Brewing', 270)
+    taps((195, 265), (240, 189), (375, 202), (240, 400), (240, 417))
+    check_total('Brewing', 275)
+    run('startTest(1)')
+    taps((240, 417))
+    run('advanceTest(4000)')
+    assert run('s[27]===1 && !m.c.number(78,0)')
+    shot('brew-live')
+    run('advanceTest(11000)')
+    assert run('m.c.number(45,0)===1')
+    shot('brew-wait')
+    run('for(let i=0;i<23;i++)advanceTest(5000)')
+    assert run('s[27]===2')
+    shot('brew-done')
+    run('startTest(0)')
+    run('m.c.homeScale(1);advanceTest(1800);m.c.shortcut(1);advanceTest(850)')
+    assert run('s[20] && m.screen()==="Brewing"')
+    taps((240, 417))
+    run('advanceTest(4200)')
+    assert run('s[27]===1 && m.c.number(78,0)')
+    assert '누적 주입량' not in run('labelsTest()')
+    shot('brew-timed')
+    print('PASS brewing timing, locked bloom, ramp, add/remove, undo/save, live and time-only')
+
+
 def check_key_bounds():
     drawn, touch = run("""()=>{
         const drawn=[],touch=[],draw=ctx.roundRect
@@ -468,6 +525,7 @@ with sync_playwright() as pw:
     check_home_holds()
     check_palettes()
     check_cards()
+    check_brewing()
     check_keyboard()
     check_targets()
     check_monitor()
