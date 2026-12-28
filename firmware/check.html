@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>프리머스 · 로컬 연결 확인</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ef;color:#25382d;margin:auto;padding:28px 18px 46px;max-width:640px;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
+header,.row,form{display:flex;gap:8px;align-items:center;justify-content:space-between}header{font-weight:750;letter-spacing:2px;font-size:12px}header span{letter-spacing:0;border:1px solid #bccab5;border-radius:2em;padding:3px 10px}
+h1{letter-spacing:-1px;font-size:26px;margin:25px 0 6px}p{color:#56655d;margin:5px 0;font-size:14px}
+section{background:#fff;border:1px solid #e4e5da;border-radius:18px;padding:18px;margin:16px 0}
+button,input,a{font:inherit;border-radius:10px;border:0;padding:12px;min-width:0}
+input{width:55%;background:#f6f5ef;letter-spacing:2px}
+button,a{cursor:pointer;background:#264f3c;color:white;font-weight:650;text-decoration:none;text-align:center;flex:1}button:disabled{opacity:.5}
+#msg{color:#924526;margin:10px 0 0}#msg.good{color:#226242}
+.row{padding:10px 0;border-bottom:1px solid #ededeb;font-size:14px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-variant-numeric:tabular-nums}
+#exit{background:#e4e8df;color:#274630}footer{margin-top:16px}a{display:block;margin-top:14px}
+</style>
+<header>PRIMUS / 0.7 <span>로컬 · 읽기 전용</span></header>
+<h1>머신 연결 확인</h1>
+<p id="addr"></p>
+<section>
+<form id="login"><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form>
+<p id="msg" role="status">LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.</p>
+<div class="row">펌웨어 <b id="fw">—</b></div>
+<div class="row">최근 응답 <b id="last">—</b></div>
+<div class="row">수신 횟수 · 응답 시간 <b id="count">—</b></div>
+<div class="row">메인보드 통신 <b id="link">—</b></div>
+<div class="row">LCD 화면 <b id="scr">—</b></div>
+<div class="row">머신 오류 코드 <b id="err">—</b></div>
+<div class="grid">
+<div><small>압력 · bar</small><strong id="pressure">—</strong></div>
+<div><small>유량 · mL/s</small><strong id="flow">—</strong></div>
+<div><small>보일러 · °C</small><strong id="t_hw">—</strong></div>
+<div><small>그룹 · °C</small><strong id="t_gp">—</strong></div>
+</div>
+<a id="app" hidden href="/a/primus.html?v=07#monitor">실기 그래프 열기</a>
+</section>
+<button id="exit" hidden>로그아웃</button>
+<footer><p>수신 횟수가 늘면 웹 통신이 되고 있습니다. 대기 중 압력과 유량은 0일 수 있습니다. 통신 확인을 위해 추출할 필요는 없습니다.</p>
+<p>오류가 표시되거나 메인보드가 끊기면 머신 사용을 중단하고 LCD를 확인하세요.</p></footer>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const put=(id,text)=>el(id).textContent=text
+const fields=['pressure','flow','t_hw','t_gp']
+let epoch=0, count=0, timer
+put('addr',location.host+' · HTTP / Wi-Fi')
+function report(msg,ok=false){put('msg',msg);el('msg').className=ok?'good':''}
+function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=true}
+async function get(url){
+ const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),2800)
+ try{
+  const r=await fetch(url,{cache:'no-store',signal:ctl.signal,redirect:'error'})
+  if(r.status===429)throw Error(url.startsWith('/pin')?'PIN 입력 잠금 · 5분 후 다시 시도하세요.':'다른 기기의 접속을 종료하고 다시 시도하세요.')
+  if(r.status===403)throw Error(url.startsWith('/pin')?'PIN을 확인하세요. 5회 오류 시 5분간 잠깁니다.':'인증이 만료됐습니다. PIN을 다시 입력하세요.')
+  if(!r.ok)throw Error('응답 오류 HTTP '+r.status)
+  return await r.text()
+ }catch(e){
+  if(e instanceof TypeError||e.name==='AbortError')throw Error('수신 중단 · Wi-Fi와 LCD의 웹 연결을 확인하세요.')
+  throw e
+ }finally{clearTimeout(timeout)}
+}
+function failed(id,e){
+ if(id!==epoch)return
+ clearValues();el('login').hidden=false;el('submit').disabled=false
+ report(e.message)
+}
+async function poll(id){
+ if(id!==epoch)return
+ try{
+  const t=performance.now(),body=await get('/live')
+  if(id!==epoch)return
+  let x
+  try{x=JSON.parse(body)}catch{}
+  if(!x||!fields.every(k=>Number.isFinite(x[k]))||![0,1].includes(x.link_ok)||!Number.isInteger(x.err)||!Number.isInteger(x.scr))throw Error('상태 응답 형식을 확인할 수 없습니다.')
+  put('last',new Date().toLocaleTimeString('ko-KR'))
+  put('count',++count+'회 · '+Math.round(performance.now()-t)+' ms')
+  put('link',x.link_ok?'정상':'끊김')
+  put('scr',['기타','홈','추출 / 결과','브루잉'][x.scr]||'기타')
+  put('err',x.err||'없음')
+  for(const k of fields)put(k,x[k].toFixed(k.startsWith('t_')?1:2))
+  const good=x.link_ok&&!x.err
+  report(good?'웹 연결 정상 · 상태 수신 중':'웹 응답 수신 · 머신 상태를 확인하세요.',good)
+  el('app').hidden=!good
+  timer=setTimeout(()=>poll(id),750)
+ }catch(e){failed(id,e)}
+}
+el('login').onsubmit=async ev=>{
+ ev.preventDefault()
+ clearTimeout(timer)
+ const id=++epoch,pin=el('pin').value
+ el('pin').value='';el('submit').disabled=true;el('exit').hidden=true
+ report('PIN 확인 중…')
+ try{
+  if(!/^\d{6}$/.test(pin)||(await get('/pin?v='+pin+'&r=0')).trim()!=='OK')throw Error('PIN 인증에 실패했습니다.')
+  el('exit').hidden=false
+  const home=await get('/')
+  if(id!==epoch)return
+  const fw=/fw:"([^"]{1,32})"/.exec(home)?.[1]
+  if(!fw||!home.includes('window.NK='))throw Error('세션을 열 수 없습니다. 쿠키 설정을 확인하세요.')
+  put('fw',fw);count=0;el('login').hidden=true
+  poll(id)
+ }catch(e){failed(id,e)}
+}
+el('exit').onclick=async()=>{
+ epoch++;clearTimeout(timer);clearValues();el('submit').disabled=true
+ try{
+  await get('/logout');el('exit').hidden=true;report('로그아웃했습니다.')
+ }catch{report('로그아웃을 확인할 수 없습니다. LCD에서 웹 연결을 꺼 주세요.')}
+ for(const k of ['fw','last','count'])put(k,'—')
+ el('login').hidden=false;el('submit').disabled=false
+}
+window.onpageshow=e=>{if(e.persisted)location.reload()}
+</script>
+<style>[hidden]{display:none!important}</style>
+</html>
