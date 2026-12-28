@@ -43,3 +43,19 @@ dialog::backdrop{background:#112c2388}
 #tareMsg:empty,#msgE:empty,#msgB:empty{display:none}
 #tareMsg,#msgE,#msgB{color:#21513e;font-weight:650;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
 #editB,#editE{width:100%;border-radius:12px;padding:12px}
+#syncbar{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:14px 17px;background:#e8eee5;border-radius:16px;margin-bottom:18px}
+#syncbar small{display:block;margin-top:3px;color:#516154;line-height:1.55}
+#syncbar button{flex:none;background:#fff;border-radius:12px;font-size:13px;padding:10px 12px}
+#syncbar button:disabled{opacity:.65}
+#pending article{padding:14px 17px;margin:10px 0;background:#fffaef;border-color:#e8d9b9}
+#pending p,#install p{font-size:14px;margin:7px 0 12px}
+#pending button{font-size:13px;padding:9px 12px;margin:3px 6px 0 0}
+#install{margin:23px 0;color:#536259}
+#install summary{cursor:pointer;font-weight:650}
+.offlineLinks{display:flex;flex-wrap:wrap;gap:9px}
+.offlineLinks button{padding:12px 14px;border-radius:12px;background:#e8eee5;font-size:14px}
+#pending details{padding:10px;font-size:13px;margin-bottom:8px}
+#pending table{table-layout:fixed;white-space:normal}
+#pending td,#pending th{white-space:normal;overflow-wrap:anywhere}
+#pending button{background:#f4e9d9;color:#674525;border-radius:10px}
+#pending button[data-retry]{color:white;background:#234e3f}

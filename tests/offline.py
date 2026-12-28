@@ -1,0 +1,138 @@
+"""Cold-start against an actual service worker and the loopback adapter. No LCD needed."""
+import http.client
+import json
+import shutil
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from http.server import ThreadingHTTPServer
+
+from playwright.sync_api import sync_playwright, expect
+from firmware import MockLCD, init_mock
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'pwa'))
+from serve import make_server
+
+
+class LCD(MockLCD):
+    def do_POST(self):
+        if self.server.reject:
+            self.server.posts+=1
+            return self.send('invalid ack',503)
+        return super().do_POST()
+
+
+def exercise(pw, machine, proxy, profile):
+    url=proxy.origin+'/a/primus.html'
+    errors=[]
+    def wait(expr):
+        for _ in range(150):
+            if p.evaluate("Boolean("+expr+")"):return
+            p.wait_for_timeout(100)
+        raise AssertionError((expr,p.locator("body").inner_text()[:550],errors))
+    def launch(offline=False):
+        ctx=pw.chromium.launch_persistent_context(profile,executable_path=shutil.which('chromium'),
+            viewport={'width':375,'height':820},offline=offline)
+        page=ctx.pages[0]
+        page.set_default_timeout(14000)
+        page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
+        page.on('dialog',lambda d:d.accept())
+        return ctx,page
+
+    ctx,p=launch()
+    p.goto(proxy.origin+'/a/check.html')
+    p.check('#remember')
+    p.fill('#pin','012345')
+    p.click('#submit')
+    p.click('#app')
+    wait('ready && cloud.length===2 && cloud.every(x=>x.points) && details.size===2 && br')
+    assert p.evaluate("caches.keys().then(async ks=>(await (await caches.open(ks[0])).keys()).map(r=>new URL(r.url).pathname).sort())")==sorted(k for k in proxy.files if not k.endswith('sw.js'))
+    ctx.close()
+
+    ctx,p=launch(True)
+    p.goto(url)
+    wait('cloud.length===2')
+    p.click('nav [data-tab=history]')
+    expect(p.locator('#record')).to_contain_text('185개')
+    assert p.locator('#record svg').count()
+    p.screenshot(path=str(ROOT/"build/pwa-history.png"),full_page=True)
+    p.click('[data-record="1"]')
+    expect(p.locator('#record')).to_contain_text('저장된 추출 0')
+    def edit(b=False,val='37'):
+        p.click('nav [data-tab='+('brew' if b else 'espresso')+']')
+        if b:p.click('[data-preset="2"]')
+        p.click('#editB' if b else '#editE')
+        p.fill('#bt' if b else '#tg',val)
+        if not b:p.fill('#r0_0','2.5')
+        p.click('#save')
+        expect(p.locator('#editor')).to_be_hidden()
+    edit(False,'36.5')
+    edit()
+    edit(True,'94')
+    p.reload()
+    wait('Object.keys(jobs).length===2')
+    p.click('nav [data-tab=espresso]')
+    expect(p.locator('#detail')).to_contain_text('37.0 g')
+    expect(p.locator('#applyE')).to_be_disabled()
+    p.screenshot(path=str(ROOT/'build/pwa-offline.png'),full_page=True)
+    ctx.set_offline(False)
+    wait('connected && info?.edit===0')
+    assert machine.posts==0
+    machine.edit=True
+    wait('Object.keys(jobs).length===0')
+    assert machine.posts==2 and machine.goal==37 and machine.temp==94
+
+    ctx.set_offline(True)
+    wait('!connected')
+    edit(True,'93')
+    machine.dev='0123456789abcdef'
+    ctx.set_offline(False)
+    wait("problem==='different'")
+    assert machine.posts==2
+    machine.dev='ffeeddcc99887766'
+    machine.temp=96
+    p.click('#syncNow')
+    wait("jobs.b2?.state==='conflict'")
+    p.click("#pending summary")
+    expect(p.locator("#pending table")).to_contain_text("96")
+    assert machine.posts==2
+    p.click('[data-discard]')
+    wait('!jobs.b2')
+    ctx.set_offline(True)
+    wait('!connected')
+    edit(True,'94')
+    machine.reject=True
+    ctx.set_offline(False)
+    wait("jobs.b2?.state==='uncertain'")
+    p.reload()
+    wait("connected && info?.edit===1 && jobs.b2?.state==='uncertain'")
+    p.wait_for_timeout(2400)
+    assert machine.posts==3
+    p.click('#install summary')
+    p.click('#eraseLocal')
+    p.wait_for_url('**/check.html')
+    ctx.set_offline(True)
+    p.goto(url)
+    wait('!!db && !!problem')
+    assert p.evaluate('!owner && !cloud.length && !Object.keys(jobs).length')
+    assert not errors,errors
+    ctx.close()
+
+
+with ThreadingHTTPServer(('127.0.0.1',0),LCD) as machine, make_server('127.0.0.1:'+str(machine.server_port),port=0) as proxy:
+    init_mock(machine)
+    machine.reject=False
+    for srv in (machine,proxy):
+        threading.Thread(target=srv.serve_forever,daemon=True).start()
+    for path,headers in [('/info',{'Host':'other'}),('/ctl',{'Origin':'http://other'}),('/logout',{'Sec-Fetch-Site':'cross-site'})]:
+        c=http.client.HTTPConnection('127.0.0.1',proxy.server_port)
+        c.request('POST' if path=='/ctl' else 'GET',path,headers=headers)
+        assert c.getresponse().status==403
+        c.close()
+    with sync_playwright() as pw,tempfile.TemporaryDirectory() as profile:
+        exercise(pw,machine,proxy,profile)
+    proxy.shutdown()
+    machine.shutdown()
+print('PASS offline cold launch, graphs, espresso + brewing edits, LCD gate, reconnection, conflict, device swap, lost ACK, local erase')

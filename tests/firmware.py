@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-source_mode = sys.argv[1:] == ['--source']
+source_mode = __name__ != '__main__' or sys.argv[1:] == ['--source']
 if source_mode:
     # Run after firmware.prepare() without invoking the ESP32 toolchain.
     web = ROOT/'build/diagnostic/naoken_fw/web'
@@ -92,13 +92,13 @@ class MockLCD(BaseHTTPRequestHandler):
         if path in pages:
             return self.send(pages[path], mime='text/html')
         if path == '/pin':
-            if self.path == '/pin?v=012345&r=0':
-                return self.send('OK', cookie='nkw=view')
+            if self.path in ('/pin?v=012345&r=0','/pin?v=012345&r=1'):
+                return self.send('OK', cookie='nkw=view'+('; Max-Age=86400' if self.path.endswith('1') else ''))
             return self.send('bad', 403)
         if path == '/logout':
             return self.send('OK', cookie='nkw=; Max-Age=0')
         if path == '/' and 'nkw=view' in cookies:
-            return self.send('<script>window.NK={fw:"'+version+'",csrf:"'+'d'*32+'"}</script>',
+            return self.send('<script>window.NK={dev:"'+self.server.dev+'",fw:"'+version+'",csrf:"'+'d'*32+'"}</script>',
                              mime='text/html', cookie='nkm=ui')
         if 'nkm=ui' not in cookies:
             return self.send('auth',403)
@@ -286,14 +286,19 @@ def run(browser, origin, server):
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
     print('PASS', 'prepared pages' if source_mode else 'v0.16 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
-with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
+def init_mock(server):
+    server.dev='ffeeddcc99887766'
     server.selected=8;server.preset=1;server.tared=False
     server.edit=False;server.goal=36;server.temp=92
     server.ble=True;server.shot=0;server.seq=0;server.mode="idle";server.n=0;server.el=0;server.backfill=0
     server.posts, server.link, server.failure = 0,1,False
-    threading.Thread(target=server.serve_forever,daemon=True).start()
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
-        run(browser,'http://127.0.0.1:'+str(server.server_port),server)
-        browser.close()
-    server.shutdown()
+
+if __name__ == '__main__':
+    with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
+        init_mock(server)
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+            run(browser,'http://127.0.0.1:'+str(server.server_port),server)
+            browser.close()
+        server.shutdown()

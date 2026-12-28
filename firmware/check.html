@@ -17,13 +17,14 @@ button,a{cursor:pointer;background:#264f3c;color:white;font-weight:650;text-deco
 .row{padding:10px 0;border-bottom:1px solid #ededeb;font-size:14px;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
 small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-variant-numeric:tabular-nums}
-#exit{background:#e4e8df;color:#274630}footer{margin-top:16px}a{display:block;margin-top:14px}
+#login[hidden]+#rememberLabel{display:none!important}#exit{background:#e4e8df;color:#274630}footer{margin-top:16px}a{display:block;margin-top:14px}
 </style>
 <header>PRIMUS / 0.16 <span>로컬 · 프로필과 저울</span></header>
 <h1>머신 연결 확인</h1>
 <p id="addr"></p>
 <section>
-<form id="login"><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form>
+<form id="login"><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form><label id="rememberLabel" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:12px 0"><input type="checkbox" id="remember" style="width:18px;height:18px">개인 기기에서 자동 로그인 유지</label>
+<p><a href="/a/primus.html" style="background:none;color:#264f3c;text-decoration:underline;padding:4px">저장된 기록과 프로필 열기</a></p>
 <p id="msg" role="status">LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.</p>
 <div class="row">펌웨어 <b id="fw">—</b></div>
 <div class="row">최근 응답 <b id="last">—</b></div>
@@ -48,7 +49,7 @@ const el=id=>document.getElementById(id)
 const put=(id,text)=>el(id).textContent=text
 const fields=['pressure','flow','t_hw','t_gp']
 let epoch=0, count=0, timer
-put('addr',location.host+' · HTTP / Wi-Fi')
+put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
 function report(msg,ok=false){put('msg',msg);el('msg').className=ok?'good':''}
 function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=true}
 async function get(url){
@@ -96,7 +97,7 @@ el('login').onsubmit=async ev=>{
  el('pin').value='';el('submit').disabled=true;el('exit').hidden=true
  report('PIN 확인 중…')
  try{
-  if(!/^\d{6}$/.test(pin)||(await get('/pin?v='+pin+'&r=0')).trim()!=='OK')throw Error('PIN 인증에 실패했습니다.')
+  if(!/^\d{6}$/.test(pin)||(await get('/pin?v='+pin+'&r='+(el('remember').checked?'1':'0'))).trim()!=='OK')throw Error('PIN 인증에 실패했습니다.')
   el('exit').hidden=false
   const home=await get('/')
   if(id!==epoch)return

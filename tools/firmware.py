@@ -154,28 +154,29 @@ def prepare():
     from ota13 import apply
     apply(FW, PORT, replace, write)
     write(FW/'tools/build_number.txt', '8 20261228 8\n')
-    dash = R / 'firmware/dashboard'
-    html = (dash / 'index.html').read_text(encoding='utf8')
-    for name in ['style.css', 'app.js', 'editor.js']:
-        html = replace(html, '/*' + name + '*/', (dash / name).read_text(encoding='utf8'))
-    write(FW / 'web/primus.html', html)
-    write(FW / 'web/check.html', (R / 'firmware/check.html').read_bytes())
+    from pwa import assets, MIME
+    for name, raw in assets().items():
+        write(FW / 'web' / name, raw)
+    server = PORT / 'web_esp32.cpp'
+    write(server, replace(server.read_text(), 'strstr(ct, "text/html") ? "no-store" : "max-age=86400"',
+                          'strstr(ct, "text/html") ? "no-store" : "no-cache"'))
     path = FW / 'tools/embed_web.py'
     anchor = "o = ['/* nk_web_assets.c"
-    items = ''.join(f"items.append(('/a/{name}', 'text/html; charset=utf-8', rd('{name}')))\n"
-                    for name in ['primus.html', 'check.html'])
+    items = ''.join(f"items.append(('/a/{name}', '{MIME[name]}', rd('{name}')))\n"
+                    for name in MIME)
     write(path, replace(path.read_text(encoding='utf8'), anchor, items + anchor))
 
 
-def verify(data):
+def verify(data, private=False):
     require(len(data) < 0x640000 and data[0] == 0xe9 and data[23] == 1, 'Image header / size')
     require(struct.unpack_from('<H', data, 12)[0] == 9 and data[3] >> 4 == 4, 'ESP32-S3, 16 MB')
     require(hashlib.sha256(data[:-32]).digest() == data[-32:], 'ESP image SHA-256')
     require(data[48:80].rstrip(b'\0') == version(data), 'Version mismatch')
-    for name in ['primus.html', 'check.html']:
+    from pwa import MIME
+    for name in MIME:
         raw = (FW / 'web' / name).read_bytes()
         require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
-    require(b'http://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
+    require((b'https' if private else b'http') + b'://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
     for value in [b"PL-KD360X-0.16", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for marker in [b'http://google.com/primus/', b'https://google.com/primus/']:
@@ -188,8 +189,11 @@ def version(data):
     return matches[0]
 
 
-def main():
+def build_image(private_dir=None):
     prepare()
+    if private_dir:
+        from private_https import configure
+        configure(FW, PORT, private_dir, replace, write)
     subprocess.run([sys.executable, '-m', 'platformio', 'run', '-j', '5'], cwd=FW,
                    env={**os.environ, 'NK_NO_PUBLISH': '1'}, check=True)
     image = (FW / '.pio/build/naoken/firmware.bin').read_bytes()
@@ -200,11 +204,35 @@ def main():
     import nk_publish
     nk_publish.patch_app_desc(str(path), tag)
     data = path.read_bytes()
-    verify(data)
+    verify(data, bool(private_dir))
     digest = hashlib.sha256(data).hexdigest()
+    if private_dir:
+        result = private_dir / 'Primus-Local-PRIVATE.bin'
+        write(result, data)
+        print('Contains this device’s TLS key. Never share or publish.', digest, result)
+        return
+    require(b'PRIVATE KEY-----\nM' not in data, 'Private material cannot enter release')
     write(OUT / BIN, data)
     write(OUT / (BIN + '.sha256'), digest + '  ' + BIN + '\n')
     print(tag, len(data), digest, OUT / BIN)
+
+
+def main():
+    import argparse
+    import tempfile
+    global BASE, FW, PORT
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--private-https', type=Path, help='Private directory outside git with server.pem and server.key')
+    options = parser.parse_args()
+    if not options.private_https:
+        return build_image()
+    private = options.private_https.resolve()
+    require(R.resolve() not in (private, *private.parents), 'Use an external directory')
+    with tempfile.TemporaryDirectory(dir=private) as isolated:
+        BASE = Path(isolated)
+        FW = BASE / 'naoken_fw'
+        PORT = BASE / 'fw_common/port_esp32'
+        build_image(private)
 
 
 if __name__ == '__main__':

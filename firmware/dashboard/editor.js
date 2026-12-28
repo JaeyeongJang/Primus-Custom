@@ -1,9 +1,9 @@
 let csrf='',sending=false,cooldown=0,draft
 const probes=document.querySelectorAll('[data-probe]')
 function locked(){
- if(!csrf||paused||!live||Date.now()-stamp>2600)return '연결과 로그인을 확인해 주세요.'
+ if(!csrf||!connected||!live||Date.now()-stamp>2600)return '연결과 로그인을 확인해 주세요.'
  if(!info?.edit)return '머신 설정 → 웹 연결 → 원격 조작 허용을 켠 뒤 홈으로 돌아오세요.'
- if(!live.link_ok||live.scr!==1||live.act||live.err||live.slp||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
+ if(!live.link_ok||live.scr!==1||live.act||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
  return ''
 }
 function refreshControls(){
@@ -17,11 +17,14 @@ function refreshControls(){
  for(const k of ['E','B']){
   const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur
   const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
-  $('apply'+k).disabled=blocked||!!wait||!valid||cur===slot
+  $('apply'+k).disabled=blocked||!!wait||!valid||cur===slot||!!jobs[k.toLowerCase()+slot]
   text('hint'+k,wait||(cur===slot?'현재 머신에 적용 중입니다.':valid?'선택만 바뀌며 추출은 시작되지 않습니다.':'저장된 항목을 선택하세요.'))
  }
  for(const b of probes)b.disabled=blocked
- $('save').disabled=blocked
+ const local=draft&&queueMode(draft)
+ $('save').disabled=local?sending:blocked
+ text('save',local?'이 기기에 저장 · 자동 동기화':'머신에 저장')
+ if(local)text('hint','연결 및 원격 조작 허용 후 머신 홈에서 자동 저장됩니다.')
  $('cancel').disabled=sending
  $('editE').disabled=sending||!detail||detail.i!==selected||!!detail.t
  $('editB').disabled=sending||!br?.ps[preset]||preset>2
@@ -43,7 +46,7 @@ async function post(data){
   a=await r.json()
   if(!r.ok||!a.ok)throw Error('refused')
  }catch{
-  if(a)throw Error(a.code==='busy'?'머신 홈에서 3초 이상 기다려 주세요.':(a.msg||'요청 거절')+' · '+(a.code||''))
+  if(a)throw Object.assign(Error(a.code==='busy'?'머신 홈에서 3초 이상 기다려 주세요.':(a.msg||'요청 거절')+' · '+(a.code||'')),{code:a.code})
   throw Error('응답 미확인 · 자동 재전송하지 않습니다. 머신에서 확인하세요.')
  }finally{clearTimeout(timer)}
  if(a.cmd!==data.cmd)throw Error('응답 불일치 · 머신에서 확인하세요.')
@@ -70,8 +73,8 @@ function addRow(row){
  $('steps').insertAdjacentHTML('beforeend','<fieldset><legend>'+(n+1)+(b?'차 주입':'단계')+'</legend><div class="inputs">'+contents+'</div></fieldset>')
 }
 function openEdit(b){
- const i=b?preset:selected,d=b?br.ps[i]:detail
- draft={b,i,base:d,title:b?brewName(i):d.n}
+ const i=b?preset:selected,d=b?project(true,i,br.ps[i]):detail
+ draft={b,i,base:d,previous:jobs[jobKey(b,i)],title:b?brewName(i):d.n}
  text('editTitle',draft.title+' 수정');text('feedback','');text('saved','')
  const p=d.pi
  let s=b?field('목표 온도 °C','bt',d.t,70,98):
@@ -134,11 +137,12 @@ function changes({b,i,base:d}){
  }
  const matches=data=>Object.keys(expected).every(k=>equal(expected[k],data?.[k]))
  if(matches(d))throw Error('변경된 값이 없습니다.')
- return {req,matches}
+ return {req,matches,expected}
 }
 $('editForm').onsubmit=e=>{
  e.preventDefault()
  const {i,b,title,base}=draft
+ if(queueMode(draft))return enqueue(draft)
  command('feedback',async()=>{
   const {req,matches}=changes(draft)
   if(!confirm(title+'의 기존 설정을 머신에 덮어쓸까요? 추출은 시작되지 않습니다.'))return text('feedback','저장을 취소했습니다.')
@@ -148,15 +152,14 @@ $('editForm').onsubmit=e=>{
   due.prof=due.detail=due.brew=0
   let result
   try{result=await read()}catch{throw Error('저장 응답 수신 · 재조회 실패. 다시 읽어 확인하세요.')}
-  if(!b&&selected===i)detail=result
-  if(b&&result)br.ps[i]=result
+  if(!b&&result)await saveDetail(result)
+  if(b&&result){br.ps[i]=result;await cacheItem('brew',{ps:br.ps,cur:br.cur,st:0,tn:br.tn})}
   render()
   $('editor').close()
   const message=matches(result)?'저장 후 머신에서 다시 읽어 확인했습니다.':'저장 응답과 요청값이 다릅니다. 머신의 보정값을 확인하세요.'
   text('saved',title+' · '+message);$('saved').scrollIntoView({block:'center'})
  })
 }
-refreshControls()
 
 // Acknowledgement, then a separate read. Never repeat a POST after an uncertain result.
 $('tare').onclick=()=>command('tareMsg',async()=>{

@@ -1,5 +1,11 @@
 # Primus Local
 
+## 오프라인 PWA 개발판
+
+[설치와 동기화 안내](pwa/README.md) · [Windows 실행기](pwa/start.cmd)
+
+마지막으로 받은 추출 기록과 그래프를 오프라인으로 열고, 에스프레소와 브루잉 수정본을 재연결 후 동기화합니다. 현재 0.16에서 PC 로컬 실행기로 시험할 수 있습니다. 머신 직접 HTTPS 경로는 소스 단계이며 이 변경에 대한 BIN과 OTA 배포는 없습니다.
+
 ## 0.16 · KD360X 테마와 화면 구성
 
 [0.16 설치 안내](firmware/v0.16/README.md) · [수동 설치용 BIN](firmware/v0.16/Primus-Local-v0.16-KD360X-test.bin) · [SHA-256](firmware/v0.16/Primus-Local-v0.16-KD360X-test.bin.sha256) · [화면 미리보기](firmware/design/previews/README.md)
