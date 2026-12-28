@@ -134,6 +134,12 @@ def prepare():
     write(path, s)
     for name in ['monitor.inc','format.inc']:
         write(path.parent / name, (R/'firmware'/name).read_bytes())
+    # Keep the manual paddle flow resolution on save and startup.
+    path = FW / 'src/core/prefs.c'
+    before = b'stepf(p->max_flow, 1, NK_PAD_FMAX, 0.5f)'
+    raw = path.read_bytes()
+    require(raw.count(before)==1, 'manual flow preference')
+    write(path, raw.replace(before, b'stepf(p->max_flow, 1, 9.0f, 0.1f)'))
     path = FW / 'src/core/profiles.c'
     write(path, path.read_bytes() + b'\n' + (R/'firmware/history.inc').read_bytes())
     path = FW / 'src/ui/ui_naoken_more.inc'

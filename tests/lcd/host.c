@@ -117,6 +117,7 @@ static void finger(int x,int y,int dx,int dy,int hold){
 }
 #include "interaction.inc"
 #include "steam_slider.inc"
+#include "home_values.inc"
 #include "themes.inc"
 #include "catalog.inc"
 #include "ota.inc"
@@ -168,6 +169,7 @@ int main(){
  const char *boot=getenv("PL_BOOT");
  if(boot){
   prefs_t saved; prefs_defaults(&saved);
+  saved.max_flow=boot[1]=='1'?NK_PAD_FMAX:4.3f;
   saved.heat_on=boot[0]=='1';
   saved.steam_keep=boot[1]=='1';
   saved.steam_on=true;
@@ -177,7 +179,8 @@ int main(){
  }
  fw_dll_start(&host);
  if(boot){
-  assert(pl_steam_layout==(boot[0]=='1'));
+  assert(lroundf(g_prefs.max_flow*10)==(boot[1]=='1'?90:43));
+  assert(pl_home_layout==(boot[0]=='1'));
   assert(g_prefs.heat_on==(boot[0]=='1'));
   assert(g_prefs.steam_keep==(boot[1]=='1'));
   assert(g_prefs.steam_on==(boot[0]=='1'&&boot[1]=='1'));
@@ -247,13 +250,21 @@ int main(){
  finger(331,70,0,0,50);assert(p_tab==TAB_HIST);
  finger(240,70,0,0,50);assert(p_tab==TAB_PROF);
  finger(159,383,0,0,50);assert(cur==M_HOME);
- finger(99,283,0,0,50);assert(g_prefs.ctrl_mode==CTRL_FLOW);
+ finger(99,283,0,0,540);assert(g_prefs.ctrl_mode==CTRL_FLOW);
  snap("flow",M_HOME);
- finger(99,283,0,0,50);assert(g_prefs.ctrl_mode==CTRL_PRESSURE);
- finger(377,280,0,0,50);assert(g_prefs.target_weight==0);
- finger(377,280,0,0,50);assert(g_prefs.target_weight==36);
+ finger(99,283,0,0,540);assert(g_prefs.ctrl_mode==CTRL_PRESSURE);
+ finger(377,280,0,0,540);assert(g_prefs.target_weight==0);
+ finger(377,280,0,0,540);assert(g_prefs.target_weight==36);
  finger(402,402,0,0,50);assert(cur==M_NUM);show(M_HOME);
- finger(99,283,0,0,540);assert(cur==M_NUM);show(M_HOME);
+ finger(99,283,0,0,50);assert(cur==M_NUM&&!pl_slider_active()&&N.set==set_maxp);
+ finger(295,125,0,0,40);assert(N.set==set_maxf&&!pl_slider_active());
+ finger(375,213,0,0,40);assert(lroundf(N.v*10)==50);
+ capture_live("flow-buttons");
+ finger(407,305,0,0,40);finger(375,213,0,0,40);assert(N.v==9&&!n_top_txt);
+ finger(105,213,0,0,40);assert(lroundf(N.v*10)==89);
+ finger(184,125,0,0,40);finger(240,400,0,0,40);assert(cur==M_HOME&&!h_flow());
+ finger(377,280,0,0,50);assert(cur==M_NUM&&!pl_slider_active()&&N.set==set_tw);
+ finger(240,400,0,0,40);
  finger(122,112,0,0,50);assert(cur==M_NUM);show(M_HOME);
  finger(357,112,0,0,50);assert(cur==M_NUM);show(M_HOME);
  finger(122,112,0,-32,50);assert(g_prefs.brew_temp==94);

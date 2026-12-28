@@ -1,6 +1,8 @@
 /* 480 x 480 dial views. Draw with the current Naoken controller snapshots. */
 #include "glyphs.h"
 static uint8_t pl_sensors=1;
+static const char *const pl_sensor_names[]={"보일러","그룹헤드","스팀"};
+static int pl_sensor_count(void){return !!(pl_sensors&1)+!!(pl_sensors&2)+!!(pl_sensors&4);}
 static int pl_direction;
 static const char *const pl_dirs[]={"","프리인퓨전","스마트 추출","브루잉"};
 /* The default amber palette retains its original widget shades. */
@@ -153,30 +155,53 @@ static void pl_steam_gauge(const ctrl_status_t *s,int power,bool preview){
         sweep(240,240,226,355-pl_steam_arc(s),355,2,CORAL);
     }
 }
+/* Fixed scale includes the boiler offset above the brew setpoint.
+ * Only a fresh boiler reading can fill the inner arc, never the group sensor. */
+static int pl_boiler_arc(const ctrl_status_t *s){
+    if(!g_prefs.heat_on||!s->have_resp||!s->link_ok||s->err||
+       !isfinite(s->t_hw)||s->t_hw<5||s->t_hw>139)return 0;
+    return lroundf(82*fminf(1,s->t_hw/110.0f));
+}
+static void pl_boiler_gauge(const ctrl_status_t *s,float target,bool preview){
+    int end=184+lroundf(82*fminf(1,fmaxf(0,(target-70)/28)));
+    sweep(240,240,236,184,266,6,0x574f44);
+    if(g_prefs.heat_on||preview){
+        sweep(240,240,236,184,end,6,GOLD);
+        dot(dl_px(236,90+end),dl_py(236,90+end),3,GOLD);
+    }
+    if(g_prefs.heat_on){
+        sweep(240,240,226,184,266,2,0x574f44);
+        sweep(240,240,226,184,184+pl_boiler_arc(s),2,GOLD);
+    }
+}
+static int pl_limit_divisions(void){return h_flow()?90:12;}
+static void pl_limit_arc(void){
+    int count=pl_limit_divisions();
+    float fraction=fminf(1,h_max()/h_range());
+    int end=lroundf(count*fraction);
+    sweep(240,240,236,90,180,2,0x534e45);
+    sweep(240,240,236,90,90+lroundf(90*fraction),3,INK);
+    for(int i=0;i<=count;i++){
+        bool main=!h_flow()||i%10==0;
+        int r=main?225:i%5==0?229:233;
+        dl_ray(180+90.0f*i/count,r,239,i<=end?INK:dl_c(D_LINE),main?2:1);
+    }
+    dl_ray(180+90*fminf(1,o1_paddle()/h_range()),213,226,INK,3);
+    if(hp.rim)dl_ray(180+90*fraction,209,239,GOLD,4);
+}
 static void milk_home(void){
     const ctrl_status_t *s=ctrl_status();
     dial_base();
     float temp=hp.cell==0?hp.temp:g_prefs.brew_temp;
     int steam=hp.cell==2?hp.steam:g_prefs.steam_power;
     float target=hp.cell==1?hp.tw:mk_dose();
-    int t=184+(int)lroundf(82*(temp-70)/28);
-    if(t>266)t=266;
-    sweep(240,240,236,184,266,4,0x574f44);
-    if(g_prefs.heat_on||hp.cell==0){
-        sweep(240,240,236,184,t,4,GOLD);sweep(240,240,223,184,t,3,GOLD);
-        dl_ray(90+t,223,237,GOLD,2);dot(dl_px(223,90+t),dl_py(223,90+t),4,GOLD);
-    }
-    pl_steam_gauge(s,steam,hp.cell==2);
+    if(md_vis(0,0,234,234))pl_boiler_gauge(s,temp,hp.cell==0);
+    if(md_vis(245,0,479,234))pl_steam_gauge(s,steam,hp.cell==2);
     sweep(240,240,236,4,86,4,0x554e45);
     if(target>0&&!g_prefs.scale_off){
         int a=86-lroundf(82*target/100);sweep(240,240,236,a,86,4,CORAL);dl_ray(90+a,224,238,CORAL,2);dot(dl_px(223,90+a),dl_py(223,90+a),4,CORAL);
     }
-    float limit=fminf(1,h_max()/h_range());
-    int angle;
-    sweep(240,240,236,90,180,2,0x534e45);angle=180+lroundf(90*limit);sweep(240,240,236,90,angle-90,3,INK);
-    for(int i=0;i<=24;i++)dl_ray(180+i*3.75,i%4?233:225,239,i<=24*limit?INK:0x605649,i%4?1:2);
-    dl_ray(180+90*fminf(1,o1_paddle()/h_range()),213,226,INK,3);
-    if(hp.rim)dl_ray(angle,209,239,GOLD,4);
+    if(md_vis(0,236,244,479))pl_limit_arc();
     keycap(240,76,31,4,true);
     thermo(87,95);neo(135,95,15,SAND,"목표 온도");
     uint32_t steam_color=g_prefs.steam_on?CORAL:SAND;
@@ -185,13 +210,18 @@ static void milk_home(void){
     if(g_prefs.heat_on||hp.cell==0){neo(118,126,29,INK,fmt("%.0f",(double)temp));neo(155,132,15,GOLD,"°C");}
     else neo(130,126,18,SAND,"꺼짐");
     neo(350,126,29,INK,fmt("%d",steam));neo(374,130,15,steam_color,"단");
-    int n=!!(pl_sensors&1)+!!(pl_sensors&2)+!!(pl_sensors&4),j=0;
+    int n=pl_sensor_count(),j=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i)){
         int x=240+(2*j++-n+1)*(n==3?47:58);
         const char *v=pl_reading(s,i);
         uint32_t tint[]={GOLD,PL_MINT,CORAL};
-        int w=neo(x,159,n==1?48:22,n==1?INK:tint[i],v);
-        neo(x+w/2+(n==1?14:5),n==1?170:155,n==1?18:15,GOLD,n==1?"°C":"°");
+        if(n==1){
+            int w=neo(x,159,48,INK,v);
+            neo(x+w/2+14,170,18,GOLD,"°C");
+        }else{
+            neo(x,156,22,tint[i],fmt("%s°",v));
+            neo(x,181,15,SAND,pl_sensor_names[i]);
+        }
     }
     if(s->state!=MS_READY||s->act!=ACT_NONE||!g_prefs.heat_on||ctrl_steam_running())
         dl_text(240,32,0,GOLD,&nkt20,hv.l1);
@@ -207,7 +237,9 @@ static void milk_home(void){
     weight_chip(272);
     sweep(60,266,8,155,385,1,GOLD);stroke(60,266,65,261,2,GOLD);
     neo(105,265,15,SAND,h_flow()?"유량모드":"압력모드");
-    neo(53,300,15,INK,"최대");neo(95,295,29,INK,fmt("%g",(double)h_max()));neo(145,301,15,INK,h_flow()?"mL/s":"bar");
+    if(!h_flow())neo(53,300,15,INK,"최대");
+    neo(h_flow()?78:95,295,29,INK,fmt(h_flow()?"%.1f":"%.0f",(double)h_max()));
+    neo(h_flow()?131:145,301,15,INK,h_flow()?"mL/s":"bar");
     stroke(350,260,350,270,2,CORAL);stroke(344,261,356,261,1,CORAL);
     for(int j=-1;j<=1;j+=2){int x=350+5*j;stroke(x,261,x-3,267,1,CORAL);stroke(x,261,x+3,267,1,CORAL);sweep(x,266,3,0,180,1,CORAL);}
     neo(398,265,15,SAND,"목표 무게");

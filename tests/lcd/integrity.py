@@ -18,6 +18,9 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
         expected = vendor.read(name)
         if name.endswith('/nk_update.c'):
             expected = update_core(expected.decode().replace('\r\n','\n'),replace).encode()
+        if name.endswith('/prefs.c'):
+            expected = expected.replace(b'stepf(p->max_flow, 1, NK_PAD_FMAX, 0.5f)',
+                                        b'stepf(p->max_flow, 1, 9.0f, 0.1f)')
         if name.endswith('/profiles.c'):
             expected += b'\n' + (root/'firmware/history.inc').read_bytes()
         assert expected == (build/name).read_bytes(), name

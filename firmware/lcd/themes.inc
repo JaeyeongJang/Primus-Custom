@@ -1,24 +1,28 @@
 /* Per-screen choices are independent of the native palette and of machine prefs. */
-enum { PL_SLIDER_X=72, PL_SLIDER_STEP=56, PL_SLIDER_Y=248 };
-static uint8_t pl_steam_layout;
+enum { PL_SLIDER_X=72, PL_SLIDER_W=336, PL_SLIDER_Y=248 };
+static uint8_t pl_home_layout;
 static bool pl_layout_tab;
 static int pl_theme_parent=M_PLSET;
 static lv_obj_t *pl_colors[NK_THEMES],*pl_layouts[3];
 
-static bool pl_slider_active(void){return N.set==set_steam&&pl_steam_layout==1;}
+static bool pl_limit_key(void){return N.set==set_maxp||N.set==set_maxf;}
+static bool pl_slider_active(void){
+    return pl_home_layout&&(N.set==set_brew_temp||N.set==set_steam||pl_limit_key()||N.set==set_tw);
+}
+// Reuse the 0.16 key so the user's previous choice survives the update.
 static void pl_layout_load(void){
     uint8_t value=0;
     if(g_nk_safe||!hal_store_load("pl-steam-ui",&value,1)||value>1)value=0;
-    pl_steam_layout=value;
+    pl_home_layout=value;
 }
 static void pl_layout_select(int value){
-    if(value==pl_steam_layout||g_nk_safe)return;
+    if(value==pl_home_layout||g_nk_safe)return;
     uint8_t choice=value;
     if(!hal_store_save("pl-steam-ui",&choice,1)){
         ask("테마 설정","화면 설정을 저장하지 못했습니다",NULL,NULL);
         return;
     }
-    pl_steam_layout=choice;
+    pl_home_layout=choice;
     dp_all();
 }
 
@@ -68,10 +72,10 @@ static void pl_theme_colors(void){
     }
 }
 static void pl_theme_layouts(void){
-    neo(240,167,18,SAND,"스팀 설정");
+    neo(240,167,18,SAND,"온도 · 스팀 · 압력/유량 · 무게");
     for(int i=0;i<2;i++){
         int x=155+170*i;
-        bool selected=i==pl_steam_layout;
+        bool selected=i==pl_home_layout;
         uint32_t c=selected?GOLD:SAND;
         dl_box(x-80,189,160,94,20,pl_surface(0x302c29));
         if(selected){
@@ -120,34 +124,4 @@ static void pl_build_themes(void){
         pl_colors[i]=dk_area(f,157+166*(i%2),171+51*(i/2),158,44,pl_theme_pick,(void*)(intptr_t)i);
     pl_move_solo(dk_wing(f,DW_COM,false,pl_theme_back));
     pl_theme_tabs(pl_layout_tab);
-}
-
-static void pl_slider_paint(void){
-    const ctrl_status_t *s=ctrl_status();
-    int level=(int)N.v;
-    neo(228,193,48,CORAL,fmt("%d",level));
-    neo(261,203,18,INK,"단");
-
-    enum { left=PL_SLIDER_X, step=PL_SLIDER_STEP, y=PL_SLIDER_Y };
-    int thumb=left+step*(level-1);
-    dl_box(left-5,y-5,6*step+10,10,5,nk_th()==6?0x534b43:dl_c(D_LINE));
-    dl_box(left-5,y-5,thumb-left+10,10,5,CORAL);
-    for(int i=1;i<=7;i++){
-        int x=left+(i-1)*step;
-        if(i!=level)dot(x,y,2,i<level?0x9a4e32:0xaaa093);
-        neo(x,284,18,i==level?CORAL:SAND,fmt("%d",i));
-    }
-    dot(thumb,y,17,nk_th()==6?0x191919:dl_c(D_FACE));
-    dot(thumb,y,14,CORAL);
-    dot(thumb,y,8,nk_th()==6?INK:dl_c(D_FACE));
-
-    for(int i=0;i<3;i++){
-        int x=147+i*6;
-        stroke(x,328,x+2,332,2,CORAL);
-        stroke(x+2,332,x,337,2,CORAL);
-        stroke(x,337,x+2,341,2,CORAL);
-    }
-    neo(208,334,18,SAND,"스팀 온도");
-    neo(298,333,22,INK,pl_steam_valid(s)?fmt("%s°C",pl_reading(s,2)):"—");
-    pl_solo();
 }

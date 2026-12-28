@@ -23,14 +23,15 @@ static void pl_home_update(const ctrl_status_t *s){
     snprintf(hv.l2,sizeof hv.l2,"%s",line?tr(line):g_profiles[g_prefs.profile].name);
     hv.can=home_can_start(s);hv.act=s->act;
     nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);
-    uint32_t mode=md_hs(fmt("%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d,%d",
+    uint32_t mode=md_hs(fmt("%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d",
         (unsigned)hv.act,(unsigned)hv.can,(unsigned)pi.end,(unsigned)pl_direction,
         (unsigned)h_flow(),(unsigned)g_prefs.heat_on,(unsigned)g_prefs.steam_on,
-        (int)(h_top()*10),hp.cell,(int)(hp.cell==0?hp.temp:g_prefs.brew_temp),
-        hp.cell==2?hp.steam:g_prefs.steam_power,(int)(mk_dose()*2),pl_sensors,g_prefs.scale_off));
+        (int)lroundf(o1_max()*10),(int)g_prefs.brew_temp,
+        g_prefs.steam_power,(int)(mk_dose()*2),pl_sensors,g_prefs.scale_off));
     mode^=md_hs(hv.l1)^md_hs(hv.l2);
     bool all=md_chg(&hd,0,mode,NULL);
     if(md_chg(&hd,4,pl_steam_arc(s),NULL)&&!all)dp_put(245,0,479,236);
+    if(md_chg(&hd,5,pl_boiler_arc(s),NULL)&&!all)dp_put(0,0,234,234);
     uint32_t temperatures=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i))temperatures=temperatures*211+md_hs(pl_reading(s,i));
     float w=0;
@@ -54,9 +55,55 @@ static void pl_toggle_pi(void){
     mk_prof_set_pi(id,&pi);
     home_msg(pi.end?"프리인퓨전 켜짐":"프리인퓨전 꺼짐");
 }
-enum {PL_STEAM_HOLD_MS=1000};
+enum {PL_STEAM_HOLD_MS=1000,PL_HOME_HOLD_MS=500};
+#include "rim.inc"
 enum {PL_TEMP,PL_STEAM,PL_NAME,PL_MODE,PL_TARGET,PL_BPRE,PL_BRIM};
 static struct {uint32_t start;int x,y,kind,delta,page;bool moved,held,alive;} pl_g;
+static int pl_cell(int kind){
+    return kind==PL_TEMP?EDGE_TEMP:kind==PL_STEAM?EDGE_STEAM:
+           kind==PL_MODE?EDGE_LIMIT:kind==PL_TARGET?EDGE_WEIGHT:-1;
+}
+static void pl_value_gesture(int kind,int dx,int dy,unsigned elapsed,bool released){
+    int cell=pl_cell(kind);
+    if(pl_g.held)return;
+    if(!pl_g.moved&&elapsed>=(kind==PL_STEAM?PL_STEAM_HOLD_MS:PL_HOME_HOLD_MS)){
+        pl_g.held=true;
+        if(kind==PL_TEMP)heat_toggle();
+        else if(kind==PL_STEAM)steam_toggle();
+        else if(kind==PL_MODE&&pl_home_ready())mode_toggle();
+        else if(kind==PL_TARGET&&pl_home_ready()&&!g_prefs.scale_off)tw_toggle();
+        return;
+    }
+    if(pl_g.moved&&abs(dy)>=abs(dx)&&pl_home_ready()&&
+       (kind!=PL_TARGET||!g_prefs.scale_off)){
+        int step=kind==PL_TEMP?12:kind==PL_STEAM?18:kind==PL_TARGET?4:h_flow()?5:12;
+        int delta=-dy/step;
+        if(delta!=pl_g.delta){
+            if(cell==EDGE_LIMIT){
+                int scale=h_flow()?10:1;
+                hp.mx=fminf(h_range(),fmaxf(1,(lroundf(o1_max()*scale)+delta)/(float)scale));
+                hp.rim=true;
+            }else{
+                hp.cell=cell;
+                if(cell==EDGE_WEIGHT)hp.tw=fminf(HOME_TW_TOP,fmaxf(0,mk_dose()+0.5f*delta));
+                else if(cell==EDGE_TEMP)hp.temp=fminf(98,fmaxf(70,g_prefs.brew_temp+delta));
+                else hp.steam=fminf(7,fmaxf(1,g_prefs.steam_power+delta));
+            }
+            pl_g.delta=delta;
+            pl_preview_dirty(cell);
+        }
+    }
+    if(!released)return;
+    if(hp.cell==cell||(cell==EDGE_LIMIT&&hp.rim)){
+        if(pl_home_ready()&&(cell!=EDGE_WEIGHT||!g_prefs.scale_off)){
+            if(cell==EDGE_LIMIT)pl_limit_save();else hw_end(cell);
+        }
+        hp.cell=-1;hp.rim=false;pl_preview_dirty(cell);
+    }else if(!pl_g.moved){
+        if(kind==PL_MODE)ev_h_mode(NULL);
+        else hw_tap(cell);
+    }
+}
 static void pl_gesture(lv_event_t *e){
     lv_event_code_t code=lv_event_get_code(e);
     if(code!=LV_EVENT_PRESSED&&code!=LV_EVENT_PRESSING&&code!=LV_EVENT_RELEASED&&code!=LV_EVENT_PRESS_LOST)return;
@@ -69,32 +116,26 @@ static void pl_gesture(lv_event_t *e){
     }
     if(!pl_g.alive||k!=pl_g.kind)return;
     if(c==LV_EVENT_PRESS_LOST||pl_g.page!=cur||ask_o||so_on||hal_touch_count()>1||
-       (k==PL_STEAM&&ctrl_status()->act!=ACT_NONE)||
+       (pl_cell(k)>=0&&ctrl_status()->act!=ACT_NONE)||
        (cur==M_BREWING&&bw_st!=0)){
-        pl_g.alive=false;hp.cell=-1;pl_direction=0;return;
+        pl_g.alive=false;hp.cell=-1;hp.rim=false;pl_direction=0;
+        if(pl_cell(k)>=0)pl_preview_dirty(pl_cell(k));
+        return;
     }
     int dx=p.x-pl_g.x,dy=p.y-pl_g.y;
     unsigned elapsed=hal_millis()-pl_g.start;
-    if(abs(dx)>10||abs(dy)>10)pl_g.moved=true;
-    if(k==PL_STEAM&&!pl_g.moved&&!pl_g.held&&elapsed>=PL_STEAM_HOLD_MS){
-        pl_g.held=true;
-        steam_toggle();
+    if(pl_cell(k)>=0){
+        if(abs(dx)>=6||abs(dy)>=6)pl_g.moved=true;
+        bool released=c==LV_EVENT_RELEASED;
+        if(released)pl_g.alive=false;
+        pl_value_gesture(k,dx,dy,elapsed,released);
+        return;
     }
+    if(abs(dx)>10||abs(dy)>10)pl_g.moved=true;
     if(c==LV_EVENT_PRESSING&&!pl_g.held){
         if(k==PL_NAME&&elapsed>=420){
             int d=abs(dx)<42&&abs(dy)<42?0:abs(dx)>abs(dy)?(dx<0?1:2):(dy<0?0:3);
             if(d!=pl_direction){pl_direction=d;pl_home_update(ctrl_status());}
-        }else if((k==PL_TEMP||k==PL_STEAM)&&pl_g.moved&&abs(dy)>=abs(dx)){
-            int delta=-dy/(k==PL_TEMP?15:22);
-            if(delta!=pl_g.delta){
-                hw_step(k==PL_TEMP?0:2,delta-pl_g.delta);pl_g.delta=delta;
-                pl_home_update(ctrl_status());
-            }
-        }else if(k!=PL_STEAM&&!pl_g.moved&&elapsed>=500&&ctrl_status()->act==ACT_NONE){
-            pl_g.held=true;
-            if(k==PL_TEMP)heat_toggle();
-            if(k==PL_MODE)ev_h_mode(NULL);
-            if(k==PL_TARGET&&!g_prefs.scale_off)ev_tw_edit(NULL);
         }
     }
     if(c!=LV_EVENT_RELEASED)return;
@@ -127,14 +168,6 @@ static void pl_gesture(lv_event_t *e){
         if(cur==M_HOME)pl_home_update(ctrl_status());
         return;
     }
-    if(k==PL_TEMP||k==PL_STEAM){
-        int i=k==PL_TEMP?0:2;
-        if(hp.cell==i){hw_end(i);pl_home_update(ctrl_status());}
-        else if(!pl_g.moved)hw_tap(i);
-    }else if(!pl_g.moved){
-        if(k==PL_MODE)mode_toggle();
-        if(k==PL_TARGET&&!g_prefs.scale_off)tw_toggle();
-    }
 }
 static lv_obj_t *pl_zone(lv_obj_t *f,int x,int y,int w,int h,int k){
     lv_obj_t *o=dk_area(f,x,y,w,h,NULL,NULL);
@@ -142,12 +175,16 @@ static lv_obj_t *pl_zone(lv_obj_t *f,int x,int y,int w,int h,int k){
     lv_obj_add_event_cb(o,pl_gesture,LV_EVENT_ALL,(void*)(intptr_t)k);
     return o;
 }
+static void pl_sensor_hit(lv_event_t *e){
+    lv_hit_test_info_t *h=lv_event_get_hit_test_info(e);
+    int n=pl_sensor_count(),dx=abs(h->point->x-240);
+    h->res=dx<50||(n>1&&h->point->y>=143&&dx<(n==3?140:108));
+}
 static int pl_sensor_parent=M_HOME;
 static void pl_sensor_open(lv_event_t *e){
     (void)e;pl_sensor_parent=cur==M_PLTHEME?M_PLTHEME:M_HOME;show(M_PLTEMP);
 }
 static void pl_sensor_back(lv_event_t *e){(void)e;show(pl_sensor_parent);}
-#include "rim.inc"
 static void pl_open_pi(lv_event_t *e){(void)e;pl_show_pi();}
 static void pl_build_home(void){
     lv_obj_t *f=dp_screen(M_HOME,milk_home,NULL);
@@ -157,7 +194,9 @@ static void pl_build_home(void){
     pl_key(f,240,76,32,ev_h_set);
     pl_zone(f,122,112,134,81,PL_TEMP);
     pl_zone(f,357,112,128,81,PL_STEAM);
-    dk_area(f,240,159,100,61,pl_sensor_open,NULL);
+    lv_obj_t *sensors=dk_area(f,240,159,280,62,pl_sensor_open,NULL);
+    lv_obj_add_flag(sensors,LV_OBJ_FLAG_ADV_HITTEST);
+    lv_obj_add_event_cb(sensors,pl_sensor_hit,LV_EVENT_HIT_TEST,NULL);
     pl_zone(f,240,216,338,49,PL_NAME);
     pl_zone(f,99,283,142,74,PL_MODE);
     lv_obj_t *o=dk_area(f,240,272,108,48,NULL,NULL);
@@ -171,17 +210,16 @@ static void pl_build_home(void){
 }
 static void pl_temp_page(void){
     dial_base();pl_heading("온도 상세");
-    const char *labels[]={"보일러","그룹헤드","스팀"};
     const unsigned tint[]={GOLD,PL_MINT,CORAL};
     for(int i=0;i<3;i++){
         int x=118+i*122,y=235+i*45;
         thermo(x,104);
-        dl_text(x,135,0,SAND,&nkt20,labels[i]);
+        dl_text(x,135,0,SAND,&nkt20,pl_sensor_names[i]);
         neo(x,169,29,tint[i],pl_reading(ctrl_status(),i));
         neo(x+41,174,15,tint[i],"°C");
         if(i<2)dl_box(x+60,111,1,68,0,0x554b42);
         dl_box(99,y-20,282,41,21,pl_surface(0x342f2c));
-        dl_text(137,y,1,INK,&nkt20,labels[i]);
+        dl_text(137,y,1,INK,&nkt20,pl_sensor_names[i]);
         pl_toggle_at(342,y,pl_sensors&(1<<i),tint[i]);
     }
     dl_box(70,188,340,1,0,0x544a41);

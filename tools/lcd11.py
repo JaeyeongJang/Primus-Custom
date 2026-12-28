@@ -1,7 +1,7 @@
 """Presentation-only overrides for the pinned Naoken + Local 0.10 UI."""
 def apply_design(root, fw):
     ui = fw / 'src/ui'
-    for name in ('design.inc','controls.inc','scroll.inc','rim.inc','themes.inc'):
+    for name in ('design.inc','controls.inc','scroll.inc','rim.inc','themes.inc','sliders.inc'):
         (ui/name).write_bytes((root/'firmware/lcd'/name).read_bytes())
     def patch(name, changes):
         path = ui / ('ui_naoken_'+name+'.inc' if name else 'ui_naoken.c')
@@ -273,6 +273,12 @@ static void pl_gp_sync(int id){
         patch(name,[('ctrl_heat_set(!g_prefs.heat_on);',
                      'g_prefs.steam_on = false; ctrl_heat_set(!g_prefs.heat_on);')])
     patch('',[
+        # Adjusting a target on the LCD must not enable a heater on touch-down.
+        ('g_prefs.brew_temp, set_temp_heat, NULL)', 'g_prefs.brew_temp, set_brew_temp, NULL)'),
+        ('num_open("패들 최대 유량", "mL/s", 1.0f, NK_PAD_FMAX, 0.5f, 1, g_prefs.max_flow, set_maxf, NULL); num_top(tr("최대"));',
+         'num_open("패들 유량", "mL/s", 1.0f, 9.0f, 0.1f, 1, g_prefs.max_flow, set_maxf, NULL);'),
+        ('hi = flow ? NK_PAD_FMAX : 12.0f,   /* 748: 9.5 = 최대 */ st = flow ? 0.5f : 1.0f',
+         'hi = flow ? 9.0f : 12.0f, st = flow ? 0.1f : 1.0f'),
         ('return g_prefs.steam_on ? "스팀 전용" : "머신 대기";','return "머신 대기";'),
         (('static void steam_toggle(void)', 'static void tw_toggle(void)'),r'''static void steam_toggle(void)
 {
@@ -297,7 +303,7 @@ static void pl_gp_sync(int id){
         ('    else steam_toggle();\n}', '}'),
         ('case M_BREW: update_brew(s); break;\n    case M_RUN: update_run(s); break;\n    case M_SCREG: update_screg(); break;',
          '''case M_BREW: update_brew(s); pl_steam_tick(s); break;
-    case M_NUM: if(N.set==set_steam)pl_steam_tick(s); break;
+    case M_NUM: pl_detail_tick(s); break;
     case M_RUN: update_run(s); break;
     case M_SCREG: update_screg(); break;''')
     ])

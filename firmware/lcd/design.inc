@@ -89,7 +89,7 @@ static void pl_build_index(void){
     pl_move_solo(dk_wing(f,DW_COM,false,ev_to_home));
 }
 
-static bool pl_heat_key(void){return N.set==set_temp_heat||N.set==set_steam;}
+#include "sliders.inc"
 static void pl_steam_tick(const ctrl_status_t *s){
     static md_dirty_t dirty;
     if(cur==M_NUM){
@@ -101,14 +101,36 @@ static void pl_steam_tick(const ctrl_status_t *s){
         dp_chg(&dirty,2,key,245,0,479,236);
     }
 }
+static void pl_detail_tick(const ctrl_status_t *s){
+    static md_dirty_t dirty;
+    if(N.set==set_steam)pl_steam_tick(s);
+    else if(N.set==set_brew_temp){
+        dp_chg(&dirty,0,g_prefs.heat_on,150,103,330,147);
+        if(pl_slider_active())dp_chg(&dirty,1,md_hs(pl_heat_text(s)),60,316,420,352);
+    }else if(N.set==set_tw){
+        int y=pl_slider_active()?334:125;
+        dp_chg(&dirty,2,md_hs(pl_weight_value()),90,y-17,390,y+17);
+    }
+}
 enum { PL_BAR_LEFT=73, PL_BAR_RIGHT=407, PL_BAR_WIDTH=PL_BAR_RIGHT-PL_BAR_LEFT };
 static void pl_num_page(void){
     dial_base();pl_heading(N.title);
-    if(pl_heat_key()){
+    if(pl_limit_key()){
+        bool flow=N.set==set_maxf;
+        dl_box(126,101,228,48,24,pl_surface(0x34312f));
+        dl_box(129+111*flow,104,111,42,21,GOLD);
+        neo(184,125,18,flow?INK:NIGHT,"압력");
+        neo(295,125,18,flow?NIGHT:INK,"유량");
+    }else if(pl_heat_key()){
         bool steam=N.set==set_steam;
         const char *t=steam?(g_prefs.steam_on?"스팀 끄기":"스팀 켜기"):(g_prefs.heat_on?"보일러 끄기":"보일러 켜기");
-        dl_box(150,103,180,44,22,pl_surface(0x4a4239));
-        dl_icon(&dm_power20,179,125,INK);dl_text(256,125,0,INK,&nkt20,t);
+        bool on=steam?g_prefs.steam_on:g_prefs.heat_on;
+        uint32_t label=on?0x24180f:INK;
+        dl_box(150,103,180,44,22,on?(steam?0xff9769:0xffcc78):pl_surface(0x4a4239));
+        if(on)dl_frame(150,103,180,44,22,0xffe0af,1);
+        dl_icon(&dm_power20,179,125,label);dl_text(256,125,0,label,&nkt20,t);
+    }else if(N.set==set_tw&&!pl_slider_active()){
+        pl_weight_text(125);
     }else{
         const char *sub=n_sub_dose>0?fmt("%.1f g · 1 : %.2f",(double)n_sub_dose,(double)N.v/n_sub_dose):n_sub_txt;
         if(sub)dl_tc(240,123,D_SUB,sub,332);
@@ -116,7 +138,7 @@ static void pl_num_page(void){
     if(pl_slider_active()){pl_slider_paint();return;}
     const char *v=num_txt(N.v);
     neo(240,199,strlen(v)>5?29:48,CORAL,v);
-    if(N.unit)neo(240,249,18,INK,N.unit);
+    if(N.unit&&!pl_special_value())neo(240,249,18,INK,N.unit);
     if(N.set==set_steam){
         const ctrl_status_t *s=ctrl_status();
         neo(240,276,15,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
@@ -127,7 +149,7 @@ static void pl_num_page(void){
         stroke(x-11,213,x+11,213,2,c);if(i)stroke(x,202,x,224,2,c);
     }
     int count=N.step>0?(int)lroundf((N.max-N.min)/N.step):0;
-    if(count<1||count>52)count=30;
+    if(count<1||(count>52&&N.set!=set_maxf))count=30;
     for(int i=0;i<=count;i++){
         int x=PL_BAR_LEFT+i*PL_BAR_WIDTH/count;
         stroke(x,305,x,305+(i%5?7:14),1,SAND);
@@ -135,7 +157,7 @@ static void pl_num_page(void){
     float frac=N.max>N.min?(N.v-N.min)/(N.max-N.min):0;
     int x=PL_BAR_LEFT+lroundf(PL_BAR_WIDTH*frac);
     stroke(x,298,x,322,3,CORAL);
-    int inset=N.set==set_steam?0:11;
+    int inset=pl_limit_key()||N.set==set_steam?0:11;
     neo(PL_BAR_LEFT+inset,341,15,SAND,fmt("%g",(double)N.min));
     neo(PL_BAR_RIGHT-inset,341,15,SAND,fmt("%g",(double)N.max));
     if(n_has_def)dl_t(240,337,0,D_SUB,fmt("기본값 %s",num_txt(n_def)));
@@ -144,23 +166,34 @@ static void pl_num_page(void){
 static void pl_num_bar(lv_event_t *e){
     (void)e;lv_indev_t *in=lv_indev_active();if(!in)return;
     lv_point_t p;lv_indev_get_point(in,&p);
-    if(pl_slider_active()){
-        if(ask_o||so_on||hal_touch_count()>1)return;
-        num_apply(1+(float)(p.x-PL_SLIDER_X)/PL_SLIDER_STEP);
-        return;
-    }
-    num_apply(N.min+(N.max-N.min)*fminf(1,fmaxf(0,(float)(p.x-PL_BAR_LEFT)/PL_BAR_WIDTH)));
+    if(ask_o||so_on||hal_touch_count()>1||ctrl_status()->act!=ACT_NONE)return;
+    bool slider=pl_slider_active();
+    float f=(float)(p.x-(slider?PL_SLIDER_X:PL_BAR_LEFT))/(slider?PL_SLIDER_W:PL_BAR_WIDTH);
+    float v=N.min+(N.max-N.min)*fminf(1,fmaxf(0,f));
+    num_apply(v);
 }
 static void pl_num_toggle(lv_event_t *e){
-    (void)e;if(!pl_heat_key()||ctrl_status()->act!=ACT_NONE)return;
+    if(cur!=M_NUM||ask_o||so_on||g_nk_safe||ctrl_status()->act!=ACT_NONE||hal_touch_count()>1)return;
+    if(pl_limit_key()){
+        bool flow=(intptr_t)lv_event_get_user_data(e)!=0;
+        if(flow==(N.set==set_maxf)||!ctrl_paddle_at_zero()||ctrl_steam_running())return;
+        int back=N.back;
+        if(flow!=h_flow())mode_toggle();
+        ev_h_mode(NULL);
+        N.back=back;
+        return;
+    }
+    if(!pl_heat_key())return;
     if(N.set==set_steam)steam_toggle();else heat_toggle();
     page_values(M_NUM);
 }
-static lv_obj_t *pl_num_classic[5],*pl_slider_area;
+static lv_obj_t *pl_num_classic[5],*pl_slider_area,*pl_heat_area,*pl_mode_areas[2];
 static void pl_num_sync(void){
     bool slider=pl_slider_active();
     for(int i=0;i<5;i++)vis(pl_num_classic[i],!slider);
     vis(pl_slider_area,slider);
+    vis(pl_heat_area,pl_heat_key());
+    for(int i=0;i<2;i++)vis(pl_mode_areas[i],pl_limit_key());
 }
 static lv_obj_t *pl_bar_area(lv_obj_t *f,int y,int width,int height){
     lv_obj_t *o=dk_area(f,240,y,width,height,NULL,NULL);
@@ -173,7 +206,9 @@ static void pl_num_controls(lv_obj_t *f){
     pl_num_classic[0]=dw_obj(f,&NW);
     pl_num_classic[1]=pl_key(f,105,213,34,ev_num_minus);
     pl_num_classic[2]=pl_key(f,375,213,34,ev_num_plus);
-    dk_area(f,240,124,180,43,pl_num_toggle,NULL);
+    pl_heat_area=dk_area(f,240,125,180,44,pl_num_toggle,NULL);
+    for(int i=0;i<2;i++)
+        pl_mode_areas[i]=dk_area(f,184+111*i,125,111,48,pl_num_toggle,(void*)(intptr_t)i);
     pl_num_classic[3]=pl_bar_area(f,304,360,36);
     pl_num_classic[4]=dk_area(f,240,337,148,28,ev_num_def,NULL);
     pl_slider_area=pl_bar_area(f,260,384,80);
