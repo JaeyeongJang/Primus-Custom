@@ -152,7 +152,7 @@ const face=(()=>{
    text(w(33,i)+'°',x+23,y,17,[accent,pressureColor,hot][i],44,'center',true)
   })
  }
- let pillWidth=260
+ const pillWidth=276
  const holdGuide=420
  const directions=[
   [240,91,4,'히스토리','time'],[240,365,1,'브루잉','cup'],
@@ -166,7 +166,7 @@ const face=(()=>{
   return Math.abs(dx)>Math.abs(dy)?dx<0?2:3:dy<0?0:1
  }
  function showGuide(p){
-  return p?.action==='guide'&&performance.now()-p.start>=holdGuide
+  return p?.action==='guide'&&(p.swiping||(!p.scale&&performance.now()-p.start>=holdGuide))
  }
  function guide(p){
   const active=direction(p)
@@ -220,7 +220,6 @@ const face=(()=>{
   let size=profile?22:18
   ctx.font=size+'px Neo'
   const width=ctx.measureText(name).width
-  pillWidth=Math.min(302,Math.max(196,width+pad))
   if(width>pillWidth-pad)size=Math.floor(size*(pillWidth-pad)/width)
   box(240,111,pillWidth,44,22,card,edge)
   text(name,profile?230:240,111,size,profile?ink:gold,300)
@@ -323,7 +322,7 @@ const face=(()=>{
     if(rim||temp)return {...action('pourTemp'),rim,initial:n(41)}
    }
    if(edit&&y>=282&&y<367)return {ignore:true}
-   if(!edit&&y>=(s[27]?172:202)&&y<353){
+   if(!edit&&y>=pourY-pourHeight/2&&y<353){
     const {left,step,count,start}=pourLayout(),j=Math.floor((x-left)/step)
     const i=j+start
     return {...action('pours'),i,grams:!s[27]&&j>=0&&j<count?n(46,i):null}
@@ -338,8 +337,10 @@ const face=(()=>{
   if(near(159,383,35))return at(159,383)
   if(near(321,383,35))return at(321,383)
   if(near(240,395,41))return at(240,395)
-  if(Math.abs(x-240)<=53&&Math.abs(y-278)<=22)return at(240,272,420)
-  if(near(240,209,43))return action('guide',holdGuide)
+  if(Math.abs(x-240)<=75&&y>=135&&y<305){
+   const scale=Math.abs(x-240)<=53&&Math.abs(y-278)<=22
+   return {...action('guide',holdGuide),scale,menu:near(240,209,43)}
+  }
   if(y>=305&&y<346&&Math.abs(x-240)<(n(1)===7?159:115))return at(240,159)
   // Keep both rounded ends of the enlarged name inside the profile target.
   if(Math.hypot(Math.max(0,Math.abs(x-240)-pillWidth/2+22),y-111)<=24)return at(240,216,420)
@@ -351,13 +352,13 @@ const face=(()=>{
   if(y>=222&&y<306&&(x<194||x>286))return x<240?at(99,283,500):at(377,280,500)
   return {ignore:true}
  }
- function track(x,end,y,t,c,labels){
+ function track(x,end,y,t,c,labels,positions){
   const thumb=x+(end-x)*clamp(t)
   line(x,y,end,y,dim,8);line(x,y,thumb,y,c,8)
   if(labels)labels.forEach((label,i)=>{
-   const a=x+(end-x)*i/(labels.length-1)
+   const a=x+(end-x)*(positions?positions[i]:i/(labels.length-1))
    dot(a,y,2.3,a<thumb?bg:sub)
-   text(label,a,y+31,15,Math.abs(a-thumb)<1?c:sub,Math.min(65,(end-x)/(labels.length-1)-1))
+   text(label,a,y+31,15,Math.abs(a-thumb)<1?c:sub,positions?58:Math.min(65,(end-x)/(labels.length-1)-1))
   })
   dot(thumb,y,17,bg);dot(thumb,y,14,c);dot(thumb,y,6,bg)
  }
@@ -370,28 +371,13 @@ const face=(()=>{
   const label=x=>x===lo&&zero?zero:x===hi&&top?top:time?clock(x):+x.toFixed(2)
   const fmtStep=time?[5,10,15,30,60,120]:[.1,.2,.5,1,2,3,4,5,10,15,20,25,30,50,100,200]
   const major=fmtStep.find(d=>d>=span/(time?5:6)-.0001&&Math.abs(d/step-Math.round(d/step))<.001)||step
-  const minor=step*Math.max(1,Math.ceil(span/(step*50)))
-  const pos=x=>72+336*fraction(x)
-  track(72,408,266,fraction(v),c)
-  if(span>0){
-   for(let i=Math.floor(lo/minor)+1;i*minor<hi;i++){
-    const x=+(i*minor).toFixed(3)
-    if(valid(x))line(pos(x),286,pos(x),290,dim,1.4)
-   }
-  }
-  function mark(x){
-   const active=Math.abs(x-v)<.001
-   line(pos(x),285,pos(x),293,active?c:sub,1.8)
-   text(label(x),pos(x),310,15,active?c:sub,time?49:58)
-  }
-  mark(lo)
-  if(span<=0)return
-  const inset=time?52:40
+  const marks=[lo],inset=time?52:40
   for(let i=Math.floor(lo/major)+1;i*major<hi;i++){
-   const x=+(i*major).toFixed(3)
-   if(valid(x)&&pos(x)>=72+inset&&pos(x)<=408-inset)mark(x)
+   const x=+(i*major).toFixed(3),offset=336*fraction(x)
+   if(valid(x)&&offset>=inset&&offset<=336-inset)marks.push(x)
   }
-  mark(hi)
+  if(span>0)marks.push(hi)
+  track(72,408,266,fraction(v),c,marks.map(label),marks.map(fraction))
  }
  function number(){
   const k=n(14),bit=n(98),v=n(10),lo=n(11),hi=n(12)
@@ -414,9 +400,10 @@ const face=(()=>{
   else if(/^-?[0-9.]+$/.test(str))value(240,202,str,w(5),c,49,184)
   else text(str,240,202,32,c,178)
   cap('minus',105,202,29);cap('plus',375,202,29)
-  if(!k&&!bit&&!n(104))rangeTrack(v,lo,hi,c,time)
+  const heatScale=lo===70&&hi===98&&w(5)==='°C'
+  if(!k&&!bit&&!n(104)&&!heatScale)rangeTrack(v,lo,hi,c,time)
   else{
-   const steps=bit===1?3:bit===2?7:[1,7,6,11,8,5][k]
+   const steps=bit===1?3:bit===2||heatScale?7:[1,7,6,11,8,5][k]
    const labels=Array.from({length:n(104)||steps+1},(_,j)=>n(104)?w(52,j):+(lo+(hi-lo)*j/steps).toFixed(2))
    track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
   }
@@ -721,6 +708,7 @@ const face=(()=>{
  const heatIndex=p=>70+Math.round(28*clamp((p.u-226)/163))
  function move(p){
   if(p.mode!==mode)return
+  if(p.action==='guide'&&Math.hypot(p.u-p.x,p.v-p.y)>=14)p.swiping=true
   if(p.action==='slider')m.c.adjust(0,Math.round(336*clamp((p.u-72)/336)))
   if(p.action==='pours'&&p.grams!=null&&p.moved&&!p.axis)
    p.axis=Math.abs(p.v-p.y)>Math.abs(p.u-p.x)?'grams':'scroll'
@@ -757,7 +745,8 @@ const face=(()=>{
   if(p.action==='guide'){
    const selected=direction(p)
    if(!showGuide(p)){
-    if(!p.moved)m.c.shortcut(3)
+    if(p.scale)m.c.homeScale(+(performance.now()-p.start>=holdGuide))
+    else if(p.menu&&!p.moved)m.c.shortcut(3)
     return
    }
    const cmd=directions[selected]?.[2]
@@ -904,7 +893,7 @@ const face=(()=>{
   const info=live&&mask>=0?goalSummary(mask):w(18)
   if(info)text(info,240,155,15,sub,271)
   graph(info?184:163,264,live)
-  if(live&&n(39))text((goal?'목표 ':'눈금 ')+(+weightMax.toFixed(1))+' g',358,346,14,gold,100)
+  if(live&&n(39)&&goal>0)text('목표 '+(+goal.toFixed(1))+' g',358,346,14,gold,100)
   const readings=[w(20),w(21)]
   if(n(39))readings.push(w(22))
   readings.forEach((reading,i)=>{
@@ -983,9 +972,10 @@ const face=(()=>{
   const pos=x-33+66*(t-70)/28
   line(x-33,y+20,pos,y+20,accent,2);dot(pos,y+20,3,accent)
  }
+ const pourY=265,pourHeight=128
  function pourLayout(){
   const total=n(43),count=Math.min(total,n(59)),start=n(44)
-  const edit=mode==='BrewStep',step=edit?77:83
+  const edit=mode==='BrewStep',step=edit?77:89
   return {total,count,start,step,edit,left:240-step*count/2}
  }
  function gramsDelta(p=press){
@@ -1019,7 +1009,7 @@ const face=(()=>{
  function pours(){
   const {edit,left,count,step,start,total}=pourLayout()
   const running=s[27]===1,selected=edit||running?n(45):-1
-  const y=edit?319:running||s[27]?236:265
+  const y=edit?319:pourY
   if(edit)line(96,286,384,286,edge)
   if(edit)line(left+step/2,y-15,480-left-step/2,y-15,dim,2)
   for(let j=0;j<count;j++){
@@ -1034,27 +1024,28 @@ const face=(()=>{
     text(w(38,i),x,y+5,14,current?accent:sub,step-6)
     text(time,x,y+24,16,current?ink:sub,step-8)
    }else{
-    box(x,y,step-7,118,18,current?accent+'1a':card,current?accent:edge)
+    box(x,y,step-7,pourHeight,18,current?accent+'1a':card,current?accent:edge)
     if(s[27]){
      const fill=clamp(n(60,j)/60)
-     if(fill)box(x,y+55-55*fill,step-15,110*fill,13,c+'36')
+     const h=(pourHeight-8)*fill
+     if(fill)box(x,y+(pourHeight-8-h)/2,step-15,h,13,c+'36')
     }
-    text(w(38,i),x,y-40,14,c,step-14)
-    value(x,y-10,Math.round(v),'g',c,23,step-14)
-    line(x-23,y+10,x+23,y+10,edge)
-    text(time,x,y+25,16,ink,step-15)
-    text(n(47,i)>9?'최대':+n(47,i).toFixed(1)+' mL/s',x,y+44,13,sub,step-13)
+    text(w(38,i),x,y-44,15,c,step-14)
+    value(x,y-12,Math.round(v),'g',c,25,step-14)
+    line(x-26,y+9,x+26,y+9,edge)
+    text(time,x,y+25,17,ink,step-15)
+    text(n(47,i)>9?'최대':+n(47,i).toFixed(1)+' mL/s',x,y+47,14,sub,step-13)
    }
   }
   // Show how many pours lie beyond each side, including while editing.
   for(const side of [-1,1]){
    const extra=side<0?start:total-start-count
    if(extra<=0)continue
-   const x=240+side*(edit?175:190)
+   const x=240+side*(edit?175:199)
    icon(side<0?'prev':'next',x,y-6,23,accent)
    text('+'+extra,x,y+15,13,accent,31)
   }
-  if(!edit&&total>count)text((start+1)+'–'+(start+count)+' / '+total+'회',240,s[27]?165:342,14,sub)
+  if(!edit&&total>count)text((start+1)+'–'+(start+count)+' / '+total+'회',240,345,14,sub)
  }
  function brewing(){
   if(preset>=0){
@@ -1072,11 +1063,11 @@ const face=(()=>{
    text('그룹',366,109,15,sub)
    text(w(33,1)+'°C',366,135,21,ink)
    scaleBadge(240,169)
-   if(n(95))text('시간 기준',240,196,12,hot)
+   if(n(95))text('시간 기준',354,171,14,hot)
   }else{
    text('브루잉',240,48,20,accent);text(w(23),240,82,19,ink,300)
    value(240,125,w(24),n(78)?'':'g',gold,41,250)
-   text(w(25),240,327,17,sub,326)
+   text(w(25),240,169,17,sub,326)
   }
   pours()
   if(st===1){cap('back',159,405);cap('stop',240,417,38,hot)}

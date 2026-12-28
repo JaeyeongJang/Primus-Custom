@@ -210,6 +210,13 @@ API(shortcut) int quick(int cmd){
 }
 #include "view.inc"
 
+// Defer the scale action until release so a swipe across the badge cannot
+// accidentally tare the cup or change the scale preference.
+API(homeScale) void home_scale(int held){
+ if(!sim_next||cur!=M_HOME||strcmp(view_name(),"Home")||g_nk_safe||in_service||ctrl_status()->act!=ACT_NONE)return;
+ if(held)ev_h_set_hold(NULL);else ev_h_tare(NULL);
+}
+
 // Desktop wheel input shares the list's drag bounds and invalidation path.
 API(wheel) void sim_wheel(int dy){
  if(strcmp(view_name(),"List")||gs.active)return;

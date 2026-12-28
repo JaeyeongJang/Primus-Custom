@@ -35,6 +35,21 @@ with sync_playwright() as pw:
         assert not errors,errors
     def shot(name):
         p.locator('.case').screenshot(path=out/f'next-{name}.png')
+    def get_draw_calls(method):
+        return run("""method=>{
+            const ctx=document.querySelector('#lcd').getContext('2d'),calls=[]
+            const original=ctx[method]
+            ctx[method]=function(...args){
+                calls.push(args)
+                return original.apply(this,args)
+            }
+            try{paint()}finally{ctx[method]=original}
+            return calls
+        }""",method)
+    def pill():
+        return next(r for r in get_draw_calls("roundRect") if r[1]==89 and r[3]==44)
+    def cards():
+        return [r for r in get_draw_calls("roundRect") if r[3]==128]
     def tab(name):
         p.locator(f'[data-design={name}]').click()
         assert run('next')==(name=='next')
@@ -49,6 +64,21 @@ with sync_playwright() as pw:
         assert run('next && document.documentElement.scrollWidth<=innerWidth')
         p.screenshot(path=out/f'next-{width}.png',full_page=True)
     shot('home')
+    profile_box=pill()
+    # A quick swipe works from every corner, even across the scale badge.
+    for x,y,dx,dy,expected in [(168,139,0,100,'Brewing'),(312,139,-110,0,'Home'),
+                               (168,301,0,-110,'Profiles'),(312,301,115,0,'Smart'),
+                               (240,278,90,0,'Smart')]:
+        restart()
+        before=run('m.c.number(97,0)')
+        tap(x,y,end=(x+dx,y+dy));screen(expected)
+        assert not run('s[20]')
+        if expected=='Home':assert before!=run('m.c.number(97,0)')
+    restart()
+    tap(240,278,550,(240,160));screen('Profiles')
+    assert not run('s[20]')
+    restart()
+    print('PASS central swipes and scale drag priority')
     # Check the preview while the pointer is down, then the persisted value.
     for start,end,field,state in [
         ((50,152),(93,104),2,28), ((403,115),(430,141),3,29),
@@ -65,6 +95,8 @@ with sync_playwright() as pw:
         p.wait_for_timeout(420)
     restart()
     tap(240,278,690);wait('s[20] && $("scale").disabled && $("tare").disabled')
+    assert pill()==profile_box
+    shot('scale-message')
     p.wait_for_timeout(1600);shot('scale-off')
     tap(240,278,690);wait('!s[20] && s[30]')
     p.locator('#scale').click();wait('!s[30] && !s[20] && $("tare").disabled')
@@ -107,7 +139,10 @@ with sync_playwright() as pw:
         tap(240,395);screen('Shot');wait(f's[2]===1 && m.c.smartMask()==={mask}')
         run('m.c.advance(12000);s=m.state();paint()')
         assert run('s[2]===1 && m.c.number(94,0)')==(36 if mask&2 else 0)
+        labels=[r[0] for r in get_draw_calls('fillText') if r[1]==358 and 346<=r[2]<348]
+        assert labels==(['목표 36 g'] if mask&2 else []),labels
         if mask==1:shot('meters')
+        if mask==2:shot('meters-goal')
         run('m.c.advance(30000);s=m.state();paint()')
         if mask==0:
             assert run('s[2]===1 && s[6]>36')
@@ -190,9 +225,15 @@ with sync_playwright() as pw:
     tap(348,67);screen('BrewStep');shot('step')
     tap(420,189);wait('m.c.number(45,0)===1')
     tap(240,417);screen('Brewing')
+    ready_cards=cards()
+    assert len(ready_cards)==4
+    shot('pour-ready')
     tap(240,417);wait('s[27]===1')
     p.wait_for_timeout(1100)
+    assert cards()==ready_cards
+    shot('pour-live')
     tap(240,417,650);wait('s[27]===3')
+    assert cards()==ready_cards
     print('PASS profiles, editor, brew steps, start and hold to stop',flush=True)
     restart()
     tap(159,383);wait('s[2]===3')
@@ -301,6 +342,9 @@ with sync_playwright() as pw:
     run('m.c.advance(32000);s=m.state();paint()');wait('!s[2]')
     tap(159,383);screen('Home')
     wait('m.str(m.c.word(1,0)).includes("원위치")');shot('paddle-warning')
+    assert pill()==profile_box
+    run("setPaddle(0)");wait('!m.str(m.c.word(1,0)).includes("원위치") && s[6]>0')
+    tap(240,278);wait('s[6]===0')
     for y,kind,initial in [(178,0,0),(223,1,20),(268,2,10),(313,3,30)]:
         settings()
         run('m.c.wheel(400);paint()')
@@ -328,17 +372,10 @@ with sync_playwright() as pw:
         tap(x,y);screen('Number')
         assert run('m.str(m.c.word(3,0))')==title,title
         assert abs(run('m.c.number(13,0)')-step)<0.001
-        labels=run('''()=>{
-            const ctx=document.querySelector("#lcd").getContext("2d"),labels=[]
-            const original=ctx.fillText
-            ctx.fillText=function(t,x,y,...rest){
-                if(y>300 && y<325)labels.push(t)
-                original.call(this,t,x,y,...rest)
-            }
-            try{paint()}finally{ctx.fillText=original}
-            return labels
-        }''')
-        assert len(labels)>2,(title,labels)
+        labels=[r[0] for r in get_draw_calls('fillText') if 296<=r[2]<300]
+        dots=[r[0] for r in get_draw_calls('arc') if r[1]==266 and abs(r[2]-2.3)<.01]
+        assert len(labels)>2 and len(labels)==len(dots),(title,labels,dots)
+        if title=='브루잉 목표 온도':assert labels==[str(v) for v in range(70,99,4)],labels
         tap(90,266,end=(240,266))
         middle=run('m.c.number(10,0)')
         assert run('m.c.number(11,0)<m.c.number(10,0) && m.c.number(10,0)<m.c.number(12,0)')

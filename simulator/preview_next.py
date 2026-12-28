@@ -8,13 +8,13 @@ def inline(file):
     return base64.b64encode(Path(file).read_bytes()).decode()
 
 screens = [
-    ('home','에스프레소 홈'), ('paddle-warning','패들 복귀 안내'), ('heat','목표 온도 상세'),
-    ('settings','설정'), ('pi','프리인퓨전'), ('profile-menu','프로필 관리'),
-    ('themes','테마 색상'), ('layout','화면 구성 · 크림 테마'), ('brightness','디스플레이 밝기'),
-    ('flush-time','물흘리기'), ('hot-water','온수 정량'), ('soak','적심 세기'),
-    ('soak-end','적심 종료'), ('soak-pause','정지 대기'), ('brew-heat','브루잉 목표 온도'),
+    ('home','홈 · 프리셋'), ('scale-message','저울 사용 안내'), ('paddle-warning','패들 복귀 안내'),
+    ('guide-down','중앙 드래그'), ('live','추출 · 목표 없음'), ('meters-goal','추출 · 목표 36 g'),
+    ('pour-ready','브루잉 · 준비'), ('pour-live','브루잉 · 진행'), ('brew7','브루잉 · 7회 주입'),
+    ('brightness','디스플레이 밝기'), ('flush-time','물흘리기'), ('hot-water','온수 정량'),
+    ('soak','적심 세기'), ('soak-end','적심 종료'), ('soak-pause','정지 대기'),
     ('pour-start','주입 시작 시각'), ('pour-weight','주입량'), ('pour-flow','주입 유량'),
-    ('clean-ready','커피 회로 세척'), ('clean-run','스팀 회로 세척 · 크림 테마'), ('backflush-run','백플러싱'),
+    ('brew-heat','브루잉 목표 온도'), ('heat','목표 온도'), ('steam','스팀'),
 ]
 html = """<!doctype html><meta charset="UTF-8"><style>
 @font-face{font-family:Neo;src:url(data:font/woff2;base64,"""+inline('fonts/cBd.woff2')+""")}
