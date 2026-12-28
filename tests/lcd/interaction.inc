@@ -52,6 +52,23 @@ static void interactions(ctrl_status_t *st){
  capture_live("steam-on");
  finger(456,181,0,0,50);assert(cur==M_NUM&&g_prefs.steam_on);
  capture_live("steam-settings");
+ // The settings page has no upper-right rings, even with steam enabled.
+ for(int x=265;x<340;x++)for(int y=8;y<38;y++)
+  assert(rgb[y*480+x]==rgb[240]);
+ // Check the visible glyphs, allowing half a pixel for even-width digits.
+ for(int tick=73;tick<=407;tick+=334){
+  int left=480,right=-1;
+  assert(rgb[310*480+tick]!=rgb[240]);
+  for(int x=tick-14;x<=tick+14;x++)for(int y=333;y<350;y++){
+   if((rgb[y*480+x]>>11)<8)continue; // Ignore faint antialiasing in RGB565.
+   if(x<left)left=x;
+   if(x>right)right=x;
+  }
+  assert(right>=left&&abs(left+right-2*tick)<=1);
+ }
+ finger(73,305,0,0,50);assert(g_prefs.steam_power==1);
+ finger(407,305,0,0,50);assert(g_prefs.steam_power==7);
+ finger(296,305,0,0,50);assert(g_prefs.steam_power==5);
  finger(240,400,0,0,50);assert(cur==M_HOME);
  st->t_st=175;pl_home_update(st);assert(pl_steam_arc(st)==75);
  st->link_ok=0;assert(pl_steam_arc(st)==0);st->link_ok=1;

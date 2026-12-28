@@ -85,12 +85,15 @@ static void pl_build_index(void){
 static bool pl_heat_key(void){return N.set==set_temp_heat||N.set==set_steam;}
 static void pl_steam_tick(const ctrl_status_t *s){
     static md_dirty_t dirty;
-    unsigned key=g_prefs.steam_on?256*g_prefs.steam_power+pl_steam_arc(s):0;
     if(cur==M_NUM){
         dp_chg(&dirty,0,pl_steam_valid(s)?1+lroundf(s->t_st):0,140,262,340,291);
-        dp_chg(&dirty,1,key,140,0,479,236);
-    }else dp_chg(&dirty,2,key,245,0,479,236);
+        dp_chg(&dirty,1,g_prefs.steam_on,150,103,330,147);
+    }else{
+        unsigned key=g_prefs.steam_on?256*g_prefs.steam_power+pl_steam_arc(s):0;
+        dp_chg(&dirty,2,key,245,0,479,236);
+    }
 }
+enum { PL_BAR_LEFT=73, PL_BAR_RIGHT=407, PL_BAR_WIDTH=PL_BAR_RIGHT-PL_BAR_LEFT };
 static void pl_num_page(void){
     dial_base();pl_heading(N.title);
     if(pl_heat_key()){
@@ -107,7 +110,6 @@ static void pl_num_page(void){
     if(N.unit)neo(240,249,18,INK,N.unit);
     if(N.set==set_steam){
         const ctrl_status_t *s=ctrl_status();
-        pl_steam_gauge(s,g_prefs.steam_power,false);
         neo(240,276,15,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
     }
     for(int i=0;i<2;i++){
@@ -118,21 +120,22 @@ static void pl_num_page(void){
     int count=N.step>0?(int)lroundf((N.max-N.min)/N.step):0;
     if(count<1||count>52)count=30;
     for(int i=0;i<=count;i++){
-        int x=73+i*334/count;
+        int x=PL_BAR_LEFT+i*PL_BAR_WIDTH/count;
         stroke(x,305,x,305+(i%5?7:14),1,SAND);
     }
     float frac=N.max>N.min?(N.v-N.min)/(N.max-N.min):0;
-    int x=73+lroundf(334*frac);
+    int x=PL_BAR_LEFT+lroundf(PL_BAR_WIDTH*frac);
     stroke(x,298,x,322,3,CORAL);
-    neo(84,341,15,SAND,fmt("%g",(double)N.min));
-    neo(396,341,15,SAND,fmt("%g",(double)N.max));
+    int inset=N.set==set_steam?0:11;
+    neo(PL_BAR_LEFT+inset,341,15,SAND,fmt("%g",(double)N.min));
+    neo(PL_BAR_RIGHT-inset,341,15,SAND,fmt("%g",(double)N.max));
     if(n_has_def)dl_t(240,337,0,D_SUB,fmt("기본값 %s",num_txt(n_def)));
     pl_solo();
 }
 static void pl_num_bar(lv_event_t *e){
     (void)e;lv_indev_t *in=lv_indev_active();if(!in)return;
     lv_point_t p;lv_indev_get_point(in,&p);
-    num_apply(N.min+(N.max-N.min)*fminf(1,fmaxf(0,(p.x-73)/334.f)));
+    num_apply(N.min+(N.max-N.min)*fminf(1,fmaxf(0,(float)(p.x-PL_BAR_LEFT)/PL_BAR_WIDTH)));
 }
 static void pl_num_toggle(lv_event_t *e){
     (void)e;if(!pl_heat_key()||ctrl_status()->act!=ACT_NONE)return;
