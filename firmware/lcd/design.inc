@@ -12,8 +12,7 @@ static void pl_next(int x,int y,int dir){
     stroke(x+3*dir,y,x-3*dir,y+6,2,GOLD);
 }
 
-/* Two groups of four. Plain taps never issue any machine command. */
-static int pl_group;
+/* Settings use the same viewport and gesture tracking as the native lists. */
 static const int pl_ids[]={M_PREINF,M_WATER,M_SCALE,M_EXTRACT,M_SCHED,M_CLEAN,M_SYSTEM,M_MIRROR};
 static const char *const pl_titles[]={"프리인퓨전","출수/스팀","저울연동","추출","예약","세척/관리","시스템","웹 연결"};
 static const char *pl_summary(int i){
@@ -55,42 +54,32 @@ static void pl_index(void){
 #else
     neo(240,94,15,SAND,fmt("펌웨어 %s",NK_FW_VERSION));
 #endif
-    for(int j=0;j<4;j++){
-        int y=138+j*53,i=j+4*pl_group;
-        pl_index_icon(i,y);
-        dl_text(115,y,1,INK,&nkt20,pl_titles[i]);
-        dl_text(371,y,2,GOLD,&nkt20,pl_summary(i));
-        pl_next(391,y,1);dl_box(65,y+26,343,1,0,0x514a41);
+    gl_rows();
+    lv_area_t clip;
+    if(gl_clip(&clip)){
+        for(int i=0;i<8;i++){
+            int y=138+i*53-gl[cur].offset;
+            if(y<86||y>=350)continue;
+            pl_index_icon(i,y);
+            dl_text(115,y,1,INK,&nkt20,pl_titles[i]);
+            dl_text(371,y,2,GOLD,&nkt20,pl_summary(i));
+            pl_next(391,y,1);dl_box(65,y+26,343,1,0,0x514a41);
+        }
+        gl_track();
+        md_l->_clip_area=clip;
     }
-    dl_box(416,112,3,212,2,0x50463b);dl_box(416,112+pl_group*106,3,106,2,GOLD);
-    dl_wing(DW_COM,false,&dm_back,false);
-    dl_t(PL_MID,PL_ROW,0,D_SUB,fmt("%d / 2",pl_group+1));
-    dl_wing(DW_COM,true,&dm_right,false);
+    pl_solo();
 }
-static void pl_turn(lv_event_t *e){
-    (void)e;pl_group^=1;dp_all();
-}
-static void pl_index_touch(lv_event_t *e){
-    static lv_point_t start;
-    lv_point_t p;lv_indev_t *in=lv_indev_active();if(!in)return;
-    lv_indev_get_point(in,&p);
-    if(lv_event_get_code(e)==LV_EVENT_PRESSED){start=p;return;}
-    if(ask_o||cur!=M_PLSET)return;
-    int dx=p.x-start.x,dy=p.y-start.y;
-    if(abs(dy)>38||abs(dx)>38){pl_group=(abs(dx)>abs(dy)?dx:dy)<0;dp_all();return;}
-    if(abs(dx)>12||abs(dy)>12||start.y<112||start.y>=324)return;
-    int id=pl_ids[pl_group*4+(start.y-112)/53];
+static void pl_index_open(int index){
+    if(index<0||index>=8)return;
+    int id=pl_ids[index];
     if(id==M_PREINF)pl_show_pi();
-    else{gl[id].page=0;show(id);}
+    else{gl[id].offset=0;show(id);}
 }
 static void pl_build_index(void){
     lv_obj_t *f=dp_screen(M_PLSET,pl_index,NULL);
-    lv_obj_t *o=dk_area(f,240,218,360,212,NULL,NULL);
-    lv_obj_add_flag(o,LV_OBJ_FLAG_PRESS_LOCK|LV_OBJ_FLAG_USER_1);
-    lv_obj_add_event_cb(o,pl_index_touch,LV_EVENT_PRESSED,NULL);
-    lv_obj_add_event_cb(o,pl_index_touch,LV_EVENT_RELEASED,NULL);
-    dk_wing(f,DW_COM,false,ev_to_home);
-    dk_wing(f,DW_COM,true,pl_turn);
+    gl_touch(f,M_PLSET);
+    pl_move_solo(dk_wing(f,DW_COM,false,ev_to_home));
 }
 
 static bool pl_heat_key(void){return N.set==set_temp_heat||N.set==set_steam;}

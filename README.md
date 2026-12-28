@@ -1,5 +1,11 @@
 # Primus Local
 
+## 0.14 · KD360X 연속 스크롤과 홈 게이지 조절
+
+[0.14 설치와 조작 안내](firmware/v0.14/README.md) · [수동 설치용 BIN](firmware/v0.14/Primus-Local-v0.14-KD360X-test.bin) · [SHA-256](firmware/v0.14/Primus-Local-v0.14-KD360X-test.bin.sha256)
+
+0.13에서는 시스템의 펌웨어 업데이트 메뉴에서 확인하고 LCD로 승인하세요. 목록을 위아래로 스크롤하고 홈 테두리에서 온도, 스팀 세기, 패들 상한, 목표 무게를 조절할 수 있습니다. 스팀 전용 온도 표시를 추가하고 버튼의 테두리를 수정했습니다. 실물 검증 전 시험판입니다.
+
 ## 0.13 · KD360X Wi-Fi 업데이트
 
 [최초 설치용 BIN](firmware/v0.13/Primus-Local-v0.13-KD360X-test.bin) · [설치와 업데이트 안내](firmware/v0.13/README.md) · [서명된 배포 절차](ota/README.md)

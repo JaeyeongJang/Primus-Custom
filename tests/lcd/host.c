@@ -62,7 +62,7 @@ static void snap(const char *name,int id){
    check_key(159,405);check_key(240,417);
    if(id==M_BREWING&&!bw_st)check_key(321,405);
    break;
-  case M_PLSET:check_key(159,383);check_key(321,383);break;
+  case M_PLSET:check_key(240,400);break;
   case M_NUM: case M_PLTEMP: case M_PREINF:check_key(240,400);break;
  }
  FILE *f=fopen(name,"wb");fwrite(rgb,2,480*480,f);fclose(f);
@@ -115,6 +115,7 @@ static void finger(int x,int y,int dx,int dy,int hold){
  contacts=0;ts+=10;lv_indev_read(in);
  fprintf(stderr,"Touch %d,%d %+d,%+d -> page %d\n",x,y,dx,dy,cur);
 }
+#include "interaction.inc"
 #include "catalog.inc"
 #include "ota.inc"
 static void local_actions(ctrl_status_t *st){
@@ -175,6 +176,7 @@ int main(){
   printf("Covered %d registered LCD pages\n",count);return 0;
  }
  local_actions(st);
+ interactions(st);
  snap("home",M_HOME);assert(nk_th()==6);
  pl_show_receipt(327);snap("test",M_HOME);ts+=3000;
  snap("home",M_HOME);
@@ -182,17 +184,22 @@ int main(){
  finger(240,191,0,0,40);assert(cur==M_WATER);
  finger(159,383,0,0,40);assert(cur==M_WATER); /* old back position is inert */
  finger(240,400,0,0,40);assert(cur==M_PLSET);
- finger(240,300,0,-94,40);assert(pl_group==1&&cur==M_PLSET);
+ finger(240,300,0,-94,40);assert(gl[M_PLSET].offset==94&&cur==M_PLSET);
+ snap("settings-drag",M_PLSET);
+ finger(240,300,0,-160,40);assert(gl[M_PLSET].offset==212);
  finger(240,244,0,0,40);assert(cur==M_SYSTEM);
- finger(240,383,0,0,40);assert(cur==M_SYSTEM && gl[M_SYSTEM].page==0);
- finger(321,383,0,0,40);assert(gl[M_SYSTEM].page==1);
- finger(321,383,0,0,40);assert(gl[M_SYSTEM].page==0);
- finger(240,278,0,-82,40);assert(gl[M_SYSTEM].page==1);
- finger(159,383,0,0,40);assert(cur==M_PLSET);
- finger(321,383,0,0,40);assert(!pl_group);
+ finger(321,383,0,0,40);assert(cur==M_SYSTEM && gl[M_SYSTEM].offset==0);
+ finger(240,278,0,-82,40);assert(gl[M_SYSTEM].offset==82);
+ snap("system-drag",M_SYSTEM);
+ assert(cur==M_SYSTEM);
+ finger(240,300,0,-150,40);assert(gl[M_SYSTEM].offset==156);
+ finger(240,244,0,0,40);assert(cur==M_UPD);
+ finger(159,383,0,0,40);assert(cur==M_SYSTEM);
+ finger(240,400,0,0,40);assert(cur==M_PLSET);
+ finger(240,140,0,180,40);finger(240,140,0,70,40);assert(!gl[M_PLSET].offset);
  finger(240,148,0,0,40);assert(cur==M_PREINF);
  finger(240,400,0,0,40);assert(cur==M_PLSET);
- finger(159,383,0,0,40);assert(cur==M_HOME);
+ finger(240,400,0,0,40);assert(cur==M_HOME);
  finger(122,112,0,0,40);assert(cur==M_NUM);
  finger(375,213,0,0,40);assert(N.v==93);
  finger(105,213,0,0,40);assert(N.v==92);

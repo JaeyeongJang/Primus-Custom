@@ -11,7 +11,13 @@ static void pl_place_back(lv_obj_t *o,int x,int y){
 static void pl_move_solo(lv_obj_t *o){pl_place_back(o,PL_MID,PL_SOLO);}
 static void pl_move_pour(lv_obj_t *o){pl_place_back(o,PL_LEFT,PL_POUR_ROW);}
 
-/* A list may gain a second page or an action while it is already visible.
+/* Paint the border first. The pressed color never reaches the outer pixels. */
+static void pl_disc(int x,int y,int r,uint32_t fill,uint32_t border,int width){
+    md_disc(x,y,2*r,border,false);
+    md_disc(x,y,2*(r-width),fill,false);
+}
+
+/* A list may gain an action while it is already visible.
  * A hidden center action must never intercept the newly centered back key. */
 typedef struct {lv_obj_t *back,*mid,*right;} pl_controls_t;
 static void pl_sync_keys(pl_controls_t keys,bool back,bool mid,bool right){

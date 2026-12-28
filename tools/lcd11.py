@@ -1,7 +1,7 @@
 """Presentation-only overrides for the pinned Naoken + Local 0.10 UI."""
 def apply_design(root, fw):
     ui = fw / 'src/ui'
-    for name in ('design.inc','controls.inc'):
+    for name in ('design.inc','controls.inc','scroll.inc','rim.inc'):
         (ui/name).write_bytes((root/'firmware/lcd'/name).read_bytes())
     def patch(name, changes):
         path = ui / ('ui_naoken_'+name+'.inc' if name else 'ui_naoken.c')
@@ -55,8 +55,7 @@ static void pl_side(int k,bool right,const dl_mask_t *ic,bool on,int x,int y){
     if(!md_vis(x-34,y-34,x+34,y+34))return;
     bool down=dk_down==dk_id(k,right);
     uint32_t bg=dl_c(on||down?D_AM:D_KTOP);
-    md_disc(x,y,65,bg,false);
-    dl_frame(x-32,y-32,64,64,32,dl_c(on?D_AM:D_LINE),1);
+    pl_disc(x,y,32,bg,dl_c(on?D_AM:D_LINE),1);
     dl_icon(ic,x,y,dl_c(on||down?D_OKF:D_KIC));
 }
 static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
@@ -83,29 +82,46 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
         ('dl_rim(); gk_draw', 'dl_box(97,100,286,1,0,dl_c(D_LINE)); gk_draw'),
     ])
     patch('list',[
-        ('#define GL_N 5','#define GL_N 4'),('#define GL_H 38','#define GL_H 52'),
-        ('return mn_of(cur) >= 0 ? 118 : 88;', 'return 65;'),
-        (('static int gl_y0(void)', 'static uint32_t gl_col'),'''static int gl_y0(void){ return 218-GL_H/2*(gl_pg>1?GL_N:gl_cnt()); }
-'''),
+        (('/* ui_naoken_list.inc', 'static const struct { int id;'), """#define GL_N (cur==M_DIAG?5:4)
+#define GL_H (cur==M_DIAG?38:52)
+"""),
+        ('int page; bool own;', 'int offset;'),
+        ('gl_n, gl_pg;', 'gl_n;'),
+        ('gl_r[GL_N]','gl_r[6]'),
+        ('return mn_of(cur) >= 0 ? 118 : 88;', 'return cur==M_DIAG?88:65;'),
+        (('static void gl_rows(void)', 'static uint32_t gl_col'), '#include "scroll.inc"\n'),
         ('int cy = y + 18','int cy = y + GL_H/2'),
-        ('    if (vt[0]) dl_put_max','''    if(!gl_dim(n)&&(!strcmp(vt,tr("켬"))||!strcmp(vt,tr("끔"))))
+        ('    if (vt[0]) dl_put_max',"""    if(!gl_dim(n)&&(!strcmp(vt,tr("켬"))||!strcmp(vt,tr("끔"))))
         pl_switch(xr-27,cy,!strcmp(vt,tr("켬")));
-    else if (vt[0]) dl_put_max'''),
-        (('    int m = mn_of(cur);\n    if (m >= 0)', '    int y = gl_y0();'),'''    pl_heading(gl[cur].title);
+    else if (vt[0]) dl_put_max"""),
+        (('static void gl_page(void)', 'static void gl_upd(void)'),"""static void gl_page(void){
+    gl_rows();
+    pl_heading(gl[cur].title);
     if(gl[cur].sub[0])dl_tc(240,91,D_SUB,gl[cur].sub,324);
-    if(gl_pg>1){
-        dl_box(425,115,3,206,1,dl_c(D_LINE));
-        dl_box(425,115+206*gl[cur].page/gl_pg,3,206/gl_pg,1,dl_c(D_AM));
+    lv_area_t clip;
+    if(gl_clip(&clip)){
+        int y=gl_y0();
+        for(int i=0;i<=GL_N;i++)if(gl_r[i])gl_row(gl_r[i],y+GL_H*i);
+        gl_track();
+        md_l->_clip_area=clip;
     }
-'''),
-        ('if (cur == M_SCHED && gl_foot[0])','if (cur == M_SCHED && gl_pg==1 && gl_foot[0])'),
-        ('if (gl_pg > 1) dl_t(240, 331','if (gl_pg > 1) dl_t(PL_MID, gp[cur].c ? 335 : PL_ROW'),
-        ('gl_pg > 1 || m >= 0 ?', 'gl_pg > 1 ?'),
+    if(cur==M_SCHED&&gl_foot[0])dl_t(240,336,0,D_SUB,gl_foot);
+}
+"""),
+        (('    const gpage_t *g = &gp[cur];','    bool all = md_chg'), ''),
+        ('gl_cnt(), gl_pg, gl[cur].page','gl_cnt(), gl_n, gl[cur].offset'),
+        ('i < GL_N; i++) if (gl_r[i])','i <= GL_N; i++) if (gl_r[i])'),
         ('if (all) dp_put(80, 60, 400, 344);','if (all) dp_all();'),
-        (('    else if (m >= 0) { int id = MN[', '    else if (gl_pg > 1)'), ''),
-        (('    if (m) {\n        dp_rim[id]', '    lv_obj_add_event_cb(t, ev_gl,'), '''    lv_obj_t *t = dk_area(f,240,218,356,210,NULL,NULL);
-'''),
-        ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,back,NULL,false,NULL,NULL,ev_gl_next);'),
+        (('static void gl_turn(int d)', 'static lv_obj_t *list_box_k'), ''),
+        (('    gl[id].own = ', '    if (!gl[id].title)'), ''),
+        (('    if (m) {\n        dp_rim[id]', '    lv_obj_t *box = plain(f);'),'    gl_touch(f,id);\n'),
+        ('gl[id].page = 0','gl[id].offset = 0'),
+        ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,back,NULL,false,NULL,NULL,NULL);'),
+    ])
+    patch('',[
+        ('gl[M_PORD].page = nk / GL_N;', 'gl_reveal(M_PORD,nk);'),
+        ('gl[M_PORD].page = po_sel > 0 ? po_sel / GL_N : 0;', 'gl[M_PORD].offset=0; if(po_sel>0)gl_reveal(M_PORD,po_sel);'),
+        ('위 여섯 줄은 누르는 동안 동작','진단은 0.5초간 길게 누르세요'),
     ])
     patch('num',[
         (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM)dp_all(); }
@@ -126,15 +142,6 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
         ('100, 305, 194, 328','66, 294, 187, 345'),('194, 305, 286, 328','187, 294, 293, 345'),
         ('286, 305, 380, 328','293, 294, 479, 479'),('140, 305, 230, 328','80, 294, 240, 345'),
         ('250, 305, 350, 328','240, 294, 400, 345'),
-    ])
-    # The service diagnostics can energise components on press. Keep their hit grid.
-    patch('list',[
-        ('#define GL_N 4','#define GL_N (cur==M_DIAG?5:4)'),
-        ('#define GL_H 52','#define GL_H (cur==M_DIAG?38:52)'),
-        ('gl_r[GL_N]','gl_r[5]'),
-        ('return 218-GL_H','return (cur==M_DIAG?226:218)-GL_H'),
-        ('return 65;', 'return cur==M_DIAG?88:65;'),
-        ('dk_area(f,240,218,356,210,NULL,NULL)','dk_area(f,240,id==M_DIAG?226:218,id==M_DIAG?304:356,id==M_DIAG?226:210,NULL,NULL)'),
     ])
     patch('',[
         ('static void pl_num_page(void)', '''static void pl_edit_cells(void), pl_edit_fields(lv_obj_t *), pl_bs_page(void), pl_bs_fields(lv_obj_t *);

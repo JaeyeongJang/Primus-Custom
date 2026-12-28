@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release13').glob('*.bin')).read_bytes()
+image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release14').glob('*.bin')).read_bytes()
 version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
 pages = {}
 for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -143,7 +143,7 @@ def run(browser, origin, server):
     errors = []
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html?v=13')
+    page.goto(origin+'/a/check.html?v=14')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -166,7 +166,7 @@ def run(browser, origin, server):
     expect(page.locator('#app')).to_be_visible()
     page.click('#app')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.13')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.14')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
@@ -272,7 +272,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS v0.13 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS v0.14 BIN, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 with ThreadingHTTPServer(('127.0.0.1',0),MockLCD) as server:
     server.selected=8;server.preset=1;server.tared=False
     server.edit=False;server.goal=36;server.temp=92

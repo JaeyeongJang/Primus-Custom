@@ -3,10 +3,10 @@ static void catalog(ctrl_status_t *st) {
     snap("home",M_HOME);
     pl_show_receipt(327);snap("receipt",M_HOME);ts+=3000;
     g_prefs.ctrl_mode=CTRL_FLOW;g_prefs.max_flow=6;snap("flow",M_HOME);g_prefs.ctrl_mode=CTRL_PRESSURE;
-    pl_group=0;snap("settings",M_PLSET);pl_group=1;snap("settings2",M_PLSET);pl_group=0;
+    gl[M_PLSET].offset=0;snap("settings",M_PLSET);gl[M_PLSET].offset=212;snap("settings2",M_PLSET);gl[M_PLSET].offset=0;
     snap("water",M_WATER);snap("scale",M_SCALE);snap("scan",M_SCREG);
-    snap("extract",M_EXTRACT);snap("clean",M_CLEAN);gl[M_CLEAN].page=1;snap("clean2",M_CLEAN);
-    snap("system",M_SYSTEM);gl[M_SYSTEM].page=1;snap("system2",M_SYSTEM);
+    snap("extract",M_EXTRACT);snap("clean",M_CLEAN);gl[M_CLEAN].offset=9999;snap("clean2",M_CLEAN);
+    snap("system",M_SYSTEM);gl[M_SYSTEM].offset=9999;snap("system2",M_SYSTEM);
     snap("wifi",M_WIFI);snap("web",M_MIRROR);nk_mirror_set(true);snap("web-on",M_MIRROR);snap("pair",M_APP);nk_mirror_set(false);snap("phones",M_MPAIR);
     snap("updates",M_UPD);snap("info",M_INFO);
     snap("off",M_AOFF);
@@ -22,15 +22,15 @@ static void catalog(ctrl_status_t *st) {
     snap("clock",M_CLOCK);
     show(M_HOME);ev_h_prof(NULL);snap("profile",M_PROF);p_tab=TAB_FAV;snap("favorites",M_PROF);p_tab=TAB_PROF;prof_values();
     pl_manage(NULL);snap("choices",M_PROF);ask_close();
-    po_open();snap("order",M_PORD);gl[M_PORD].page=1;snap("order2",M_PORD);
-    edit_open(0);snap("kind",M_PKIND);gl[M_PKIND].page=1;snap("kind2",M_PKIND);
+    po_open();snap("order",M_PORD);gl[M_PORD].offset=9999;snap("order2",M_PORD);
+    edit_open(0);snap("kind",M_PKIND);gl[M_PKIND].offset=9999;snap("kind2",M_PKIND);
     E.n=3;E.dur[0]=10;E.dur[1]=1;E.dur[2]=15;E.tgt[0]=8.5;E.tgt[1]=9;E.tgt[2]=7;
     E.ramp[0]=5;E.ramp[1]=1;E.ramp[2]=6;e_sel=1;snap("steps",M_EDIT);
     pname_open();snap("keyboard",M_PNAME);
     show(M_HOME);ask("설정 확인","변경 사항을 저장할까요?",LV_SYMBOL_OK,NULL);snap("confirm",M_HOME);ask_close();
     run_kind=3;run_st=30;show(M_RUN);update_run(st);snap("cycle",M_RUN);run_st=0;
     show(M_PAD);update_pad(st);snap("paddle",M_PAD);
-    in_service=true;snap("service",M_SET);gl[M_SET].page=1;snap("service2",M_SET);show(M_DIAG);update_diag(st);snap("diag",M_DIAG);for(int i=1;i<gl_pg;i++){char id[18];snprintf(id,sizeof id,"diag%d",i+1);gl[M_DIAG].page=i;snap(id,M_DIAG);}
+    in_service=true;snap("service",M_SET);gl[M_SET].offset=9999;snap("service2",M_SET);show(M_DIAG);update_diag(st);snap("diag",M_DIAG);for(int i=1;i<(gl_n+4)/5;i++){char id[18];snprintf(id,sizeof id,"diag%d",i+1);gl[M_DIAG].offset=190*i;snap(id,M_DIAG);}
     ((upd_status_t*)update_status())->st=DFU_WAIT;show(M_DFU);update_dfu();snap("recovery",M_DFU);((upd_status_t*)update_status())->st=UPD_IDLE;ev_set_prev(NULL);snap("previous",M_PREV);in_service=false;
     snap("boot",M_BOOT);snap("verify",M_CONFIRM);show(M_PREP);update_prep(st);snap("prepare",M_PREP);
     st->act=ACT_BREW;st->hist_n=150;st->brew_s=15;st->pressure=6;st->weight=6;

@@ -29,6 +29,7 @@ static void pl_home_update(const ctrl_status_t *s){
         (int)(h_top()*10),hp.cell,(int)(hp.cell==0?hp.temp:g_prefs.brew_temp),
         hp.cell==2?hp.steam:g_prefs.steam_power,(int)(mk_dose()*2),pl_sensors,g_prefs.scale_off));
     mode^=md_hs(hv.l1)^md_hs(hv.l2);
+    if(g_prefs.steam_on&&!g_prefs.heat_on)mode^=md_hs(pl_reading(s,2));
     bool all=md_chg(&hd,0,mode,NULL);
     uint32_t temperatures=0;
     for(int i=0;i<3;i++)if(pl_sensors&(1<<i))temperatures=temperatures*211+md_hs(pl_reading(s,i));
@@ -137,12 +138,7 @@ static lv_obj_t *pl_zone(lv_obj_t *f,int x,int y,int w,int h,int k){
     return o;
 }
 static void pl_sensor_open(lv_event_t *e){(void)e;show(M_PLTEMP);}
-static void pl_goal_hit(lv_event_t *e){
-    lv_hit_test_info_t *h=lv_event_get_hit_test_info(e);
-    int x=h->point->x-240,y=h->point->y-240;
-    h->res=x>=10&&y>=10&&x*x+y*y>=207*207;
-}
-static void pl_goal_open(lv_event_t *e){if(!g_prefs.scale_off)ev_tw_edit(e);}
+#include "rim.inc"
 static void pl_open_pi(lv_event_t *e){(void)e;pl_show_pi();}
 static void pl_build_home(void){
     lv_obj_t *f=dp_screen(M_HOME,milk_home,NULL);
@@ -159,9 +155,7 @@ static void pl_build_home(void){
     lv_obj_add_event_cb(o,ev_h_tare,LV_EVENT_SHORT_CLICKED,NULL);
     lv_obj_add_event_cb(o,ev_h_set_hold,LV_EVENT_LONG_PRESSED,NULL);
     pl_zone(f,377,280,122,78,PL_TARGET);
-    o=dk_area(f,360,360,240,240,pl_goal_open,NULL);
-    lv_obj_add_flag(o,LV_OBJ_FLAG_ADV_HITTEST);
-    lv_obj_add_event_cb(o,pl_goal_hit,LV_EVENT_HIT_TEST,NULL);
+    edge_build(f);
     dk_flush_ev(pl_key(f,PL_LEFT,PL_ROW,33,NULL),ACT_HOTWATER);
     pl_key(f,PL_MID,PL_ACTION,PL_RADIUS,ev_h_play);
     dk_flush_ev(pl_key(f,PL_RIGHT,PL_ROW,33,NULL),ACT_FLUSH);

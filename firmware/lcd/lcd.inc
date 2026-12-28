@@ -90,10 +90,10 @@ static bool pl_ready(void){
 static void keycap(int x,int y,int r,int kind,bool active){
     unsigned c=kind==1?0xffbb8d:GOLD;
     bool play=kind==0;
-    dot(x,y,r,play?(active?GOLD:0x706253):kind==1?0x55382a:COCOA);
-    if(!play)dl_frame(x-r,y-r,2*r,2*r,r,0x936a43,1);
+    if(play)dot(x,y,r,active?GOLD:0x706253);
+    else pl_disc(x,y,r,kind==1?0x55382a:COCOA,0x936a43,1);
     if((kind==1&&ctrl_status()->act==ACT_HOTWATER)||(kind==2&&ctrl_status()->act==ACT_FLUSH)){
-        dl_frame(x-r,y-r,r*2,r*2,r,CORAL,4);
+        pl_disc(x,y,r,kind==1?0x55382a:COCOA,CORAL,4);
         dl_box(x-9,y-9,18,18,3,INK);return;
     }
     if(play){dl_icon(&dm_play,x+1,y,0x211d1a);return;}
@@ -135,25 +135,29 @@ static void milk_home(void){
     float temp=hp.cell==0?hp.temp:g_prefs.brew_temp;
     int steam=hp.cell==2?hp.steam:g_prefs.steam_power;
     float target=hp.cell==1?hp.tw:mk_dose();
-    int t=181+(int)lroundf(85*(temp-70)/28+4);
+    int t=184+(int)lroundf(82*(temp-70)/28);
     if(t>266)t=266;
     sweep(240,240,236,184,266,4,0x574f44);
-    if(g_prefs.heat_on){
+    if(g_prefs.heat_on||hp.cell==0){
         sweep(240,240,236,184,t,4,GOLD);sweep(240,240,223,184,t,3,GOLD);
         dl_ray(90+t,223,237,GOLD,2);dot(dl_px(223,90+t),dl_py(223,90+t),4,GOLD);
     }
-    for(int j=0;j<7;j++)sweep(240,240,236,274+12*j,283+12*j,6,g_prefs.steam_on&&j>=7-steam?0x795e47:0x554e45);
+    for(int j=0;j<7;j++)sweep(240,240,236,274+12*j,283+12*j,6,(g_prefs.steam_on||hp.cell==2)&&j>=7-steam?(hp.cell==2?GOLD:0x997346):0x554e45);
     sweep(240,240,236,4,86,4,0x554e45);
     if(target>0&&!g_prefs.scale_off){
-        int a=86-lroundf(82*target/100);sweep(240,240,236,a,86,4,CORAL);dl_ray(90+a,224,238,CORAL,2);dot(255,461,4,CORAL);
+        int a=86-lroundf(82*target/100);sweep(240,240,236,a,86,4,CORAL);dl_ray(90+a,224,238,CORAL,2);dot(dl_px(223,90+a),dl_py(223,90+a),4,CORAL);
     }
+    float limit=fminf(1,h_max()/h_range());
     int angle;
-    sweep(240,240,236,90,180,2,0x534e45);angle=180+lroundf(90*h_top()/(h_flow()?9:12));sweep(240,240,236,90,angle-90,3,INK);
-    for(int i=0;i<=24;i++)dl_ray(180+i*3.75,i%4?233:225,239,i<=24*h_top()/h_range()?INK:0x605649,i%4?1:2);
-    dl_ray(180+90*o1_paddle()/h_range(),213,226,INK,3);
+    sweep(240,240,236,90,180,2,0x534e45);angle=180+lroundf(90*limit);sweep(240,240,236,90,angle-90,3,INK);
+    for(int i=0;i<=24;i++)dl_ray(180+i*3.75,i%4?233:225,239,i<=24*limit?INK:0x605649,i%4?1:2);
+    dl_ray(180+90*fminf(1,o1_paddle()/h_range()),213,226,INK,3);
+    if(hp.rim)dl_ray(angle,209,239,GOLD,4);
     keycap(240,76,31,4,true);
     thermo(87,95);neo(135,95,15,SAND,"목표 온도");
-    neo(364,95,15,SAND,g_prefs.steam_on?"스팀 켜짐":"스팀 꺼짐");
+    if(g_prefs.steam_on&&!g_prefs.heat_on)
+        neo(366,95,15,CORAL,fmt("스팀 %s°C",pl_reading(s,2)));
+    else neo(364,95,15,SAND,g_prefs.steam_on?"스팀 켜짐":"스팀 꺼짐");
     for(int j=0;j<3;j++){int x=311+5*j;stroke(x,90,x+2,94,1,SAND);stroke(x+2,94,x,100,1,SAND);}
     if(g_prefs.heat_on||hp.cell==0){neo(118,126,29,INK,fmt("%.0f",(double)temp));neo(155,132,15,GOLD,"°C");}
     else neo(130,126,18,SAND,"꺼짐");
@@ -180,7 +184,7 @@ static void milk_home(void){
     weight_chip(272);
     sweep(60,266,8,155,385,1,GOLD);stroke(60,266,65,261,2,GOLD);
     neo(105,265,15,SAND,h_flow()?"유량모드":"압력모드");
-    neo(53,300,15,INK,"최대");neo(95,295,29,INK,fmt("%g",(double)h_top()));neo(145,301,15,INK,h_flow()?"mL/s":"bar");
+    neo(53,300,15,INK,"최대");neo(95,295,29,INK,fmt("%g",(double)h_max()));neo(145,301,15,INK,h_flow()?"mL/s":"bar");
     stroke(350,260,350,270,2,CORAL);stroke(344,261,356,261,1,CORAL);
     for(int j=-1;j<=1;j+=2){int x=350+5*j;stroke(x,261,x-3,267,1,CORAL);stroke(x,261,x+3,267,1,CORAL);sweep(x,266,3,0,180,1,CORAL);}
     neo(398,265,15,SAND,"목표 무게");
