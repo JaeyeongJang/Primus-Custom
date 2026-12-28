@@ -77,7 +77,7 @@ function track(){
  const active=brew||pour
  if(active&&!wasActive){
   points=[];weightTop=40;started=s[0];ending=0;message=''
-  shot=s[25]||pour?'브루잉':s[12]?'패들 수동 추출':m.profile()
+  shot=s[25]||pour?'브루잉':m.c.smartMask()>=0?'스마트 추출':s[12]?'패들 수동 추출':m.profile()
  }
  if(active){
   if(s[12])shot='패들 수동 추출'
@@ -105,9 +105,12 @@ function show(){
  $('summary').textContent=manual?'패들 제어 중  ·  목표 '+f(s[10])+(s[11]?' mL/s':' bar'):wasActive?'가상 추출을 기록하고 있어요.':message||'패들을 오른쪽으로 밀면 수동 추출이 시작돼요.'
  $('csv').disabled=points.length<2
  $('steam').setAttribute('aria-pressed',!!s[14])
- $('scale').setAttribute('aria-pressed',connected)
- $('scale').querySelector('span').textContent=connected?'저울 연결됨':'저울 연결'
- $('tare').disabled=!connected
+ const off=next&&!!s[20]
+ $('scale').setAttribute('aria-pressed',!off&&connected)
+ $('scale').disabled=off
+ $('scaleSlash').style.display=off?'':'none'
+ $('scale').querySelector('span').textContent=off?'저울 꺼짐':connected?'저울 연결됨':'저울 연결'
+ $('tare').disabled=off||!connected
  $('hint').textContent=paused?'재생을 눌러 시뮬레이션을 이어가세요.':active===1?manual?'패들을 닫으면 수동 추출이 멈춰요.':'추출 중 패들을 열면 수동 제어로 전환돼요.':+$('paddle').value>0?'다시 추출하려면 먼저 패들을 닫아 주세요.':scene==='Home'?'LCD 하단의 ▶를 누르면 선택한 프로필로 추출해요.':'LCD의 뒤로가기 버튼으로 이전 화면에 돌아가세요.'
  if(next&&!paused){
   const tip=face.hint()
@@ -156,6 +159,7 @@ async function boot(clear){
  if(ready&&!clear)m.c.control(5,0)
  ready=false
  if(clear)store.clear()
+ face.restore()
  face.reset();pointer=press=null;hold=duration=ending=0;points=[];message='';wasActive=false;dirtyPlot=true;weightTop=40
  connected=true;setPaddle(0);setSpeed(1);pause(false)
  $('resistance').value=100;$('dragValue').textContent='보통'
@@ -176,8 +180,15 @@ function touch(e,down){
  if(press.action){
   press.u=x;press.v=y
   if(!down)face.release(press)
+ }else if(press.rim){
+  // Keep the initial quadrant and track the same angle even a little inside
+  // the dial. LVGL handles previews, snapping, cancellation and committing.
+  const a=Math.atan2(y-240,x-240)
+  const radius=Math.hypot(x-240,y-240)<135?100:225
+  m.c.tap(Math.round(240+radius*Math.cos(a)),Math.round(240+radius*Math.sin(a)),down)
+  if(down)paint()
  }else if(!press.ignore)m.c.tap(pos(x+press.dx,480),pos(y+press.dy,480),down)
- if(!down){press=null;if(next)paint()}
+ if(!down){press=null;if(next){s=m.state();paint()}}
 }
 lcd.onpointerdown=e=>{
  if(!ready||pointer!==null||e.button!==0)return
@@ -194,7 +205,7 @@ function cancelTouch(){
 }
 lcd.onlostpointercapture=lcd.onpointercancel=cancelTouch
 lcd.addEventListener('wheel',e=>{
- if(!ready||paused||pointer!==null||m.str(m.c.view())!=='List'||!m.c.number(25,0))return
+ if(!ready||paused||pointer!==null||face.customizing()||m.str(m.c.view())!=='List'||!m.c.number(25,0))return
  e.preventDefault()
  m.c.wheel(Math.round(e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?208:480/lcd.clientHeight)))
  paint()
@@ -221,7 +232,7 @@ $('steam').onclick=()=>{
  m.c.control(1,0)
 }
 $('tare').onclick=()=>{if(ready){m.c.control(2,0);say('가상 저울을 0 g으로 맞췄어요.')}}
-$('scale').onclick=()=>{if(ready){connected=!connected;m.c.control(3,+connected);show()}}
+$('scale').onclick=()=>{if(ready){connected=!connected;m.c.control(3,+connected);show();paint()}}
 for(const [btn,id] of [['guide','help'],['reset','restart']]){
  const modal=$(id)
  $(btn).onclick=()=>{modal.dataset.paused=+paused;pause(true);modal.showModal()}

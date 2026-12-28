@@ -1,6 +1,7 @@
 /* Browser-only virtual hardware. Nothing here is linked into the device. */
 #include "fw_dll_api.h"
 #include "ports.h"
+int sim_goals=-1; // smart shot mask (time=1, weight=2), -1 for native runs
 #include "ui/ui_naoken.c"
 #define API(f) __attribute__((export_name(#f)))
 #define JS(f) __attribute__((import_module("sim"),import_name(#f)))
@@ -150,7 +151,8 @@ API(start) int start(uint32_t unix_s){
  return (int)pixels;
 }
 API(advance) int advance(int ms){
- while(ms>0){int d=ms>10?10:ms;ms-=d;now+=d;plant(d*.001f);fw_dll_loop();}
+ while(ms>0){int d=ms>10?10:ms;ms-=d;now+=d;plant(d*.001f);fw_dll_loop();
+  if(sim_goals>=0&&ctrl_status()->act!=ACT_BREW&&cur!=M_BREW)sim_goals=-1;}
  int f=dirty;dirty=0;return f;
 }
 API(tap) void tap_sim(int x,int y,int down){
@@ -213,5 +215,29 @@ API(selectCard) void select_card(int index){
   else if(index>=0&&index<card_count())p_step(index-card_index());
  }else if(cur==M_BREWING&&!bw_st&&index>=0&&index<3){
   bw_pre_go(g_prefs.br_preset>2?index+1:index-g_prefs.br_preset);
+ }
+}
+
+API(smartRun) void smart_run(int mask){
+ if(cur!=M_SMART||mask<0||mask>3||ov_o||so_on||ctrl_status()->act!=ACT_NONE)return;
+ sim_goals=mask;
+ pl_smart_go(NULL);
+ if(ctrl_status()->act!=ACT_BREW)sim_goals=-1;
+}
+API(smartMask) int smart_mask(void){return sim_goals;}
+
+// Reuse the native handlers for the press, drag and timeline controls.
+API(pourAction) void pour_action(int action,int value){
+ if(ov_o||so_on||rb_note||confirm_wait||(cur!=M_BREWING&&cur!=M_BRSTEP))return;
+ if(action==1&&bw_st==0){
+  if(value<0){bw_rim_tap();return;}
+  if(value<70||value>98)return;
+  if(cur==M_BRSTEP)bs_tm_set(value);else bw_tmp(value);
+  page_values(cur);
+ }else if(action==2&&value>=0&&value<bp()->n){
+  if(cur==M_BRSTEP)bs_sel(value);
+  else if(bw_st==0&&value>=bw_view()&&value<bw_view()+ww_n())ww_tap(value-bw_view());
+ }else if(action==3&&(value==1||value==-1)){
+  if(cur==M_BREWING)bw_shift(value);else bs_sel(bw_edit+value);
  }
 }
