@@ -1,23 +1,23 @@
 # KD360X 배포 채널
 
-[0.18 설치 안내](../firmware/v0.18/README.md) · [공개키](../firmware/ota/trusted.pub) · [서명된 버전 정보](kd360x.plm)
+[0.19 설치 안내](../firmware/v0.19/README.md) · [공개키](../firmware/ota/trusted.pub) · [서명된 버전 정보](kd360x.plm)
 
 머신은 공개된 GitHub 저장소의 main 브랜치에서 HTTPS GET으로 파일을 읽습니다. GitHub 토큰, 로그인 정보, 프로필, 일지와 진단 로그를 전송하지 않습니다. 저장소를 비공개로 바꾸거나 경로를 변경하면 자동 조회가 중단됩니다.
 
 ## 다음 버전 발행
 
-1. [0.18 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/ce6312c6bfb5152a8ec2d9168fb9a1458a78f29f/)를 기준으로 `firmware/ota/channel.h`의 PL_MINOR와 PL_LABEL, 빌드 스크립트의 파일명과 빌드 번호 카운터, 웹 버전과 테스트를 함께 갱신하세요. 기존에 배포한 버전별 BIN 경로를 덮어쓰지 마세요. 머신은 현재 버전보다 릴리스 번호와 Naoken 누적 빌드 번호가 모두 큰 경우에만 알립니다.
+1. [0.19 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/5c3424924e949684f0bac2ab25d75163365cdac9/)를 기준으로 `firmware/ota/channel.h`의 PL_MINOR와 PL_LABEL, 빌드 스크립트의 파일명과 빌드 번호 카운터, 웹 버전과 테스트를 함께 갱신하세요. 기존에 배포한 버전별 BIN 경로를 덮어쓰지 마세요. 머신은 현재 버전보다 릴리스 번호와 Naoken 누적 빌드 번호가 모두 큰 경우에만 알립니다.
 2. `python tools/firmware.py`로 빌드하고 검토할 BIN과 SHA-256을 `firmware/v0.N/`에 넣으세요. `python tests/firmware.py`, `python tests/commands.py`, `python tests/snapshots.py`, `bash tests/lcd/run.sh`로 확인하세요. [빌드 환경](../firmware/v0.10/README.md)과 requirements-dev.txt를 참고하세요.
-3. 최종 검토한 이미지에만 로컬에서 서명하세요. 아래는 0.19를 가정한 예입니다. 서명 키는 저장소 밖의 비공개 경로로 지정하세요. 키 파일을 커밋하거나 배포용 ZIP에 넣지 마세요.
+3. 최종 검토한 이미지에만 로컬에서 서명하세요. 아래는 0.20을 가정한 예입니다. 서명 키는 저장소 밖의 비공개 경로로 지정하세요. 키 파일을 커밋하거나 배포용 ZIP에 넣지 마세요.
 
 ```sh
-python tools/ota_release.py --sign 19 --key /private/path/kd360x.key
+python tools/ota_release.py --sign 20 --key /private/path/kd360x.key
 python tools/ota_release.py
 python tests/ota.py
 ```
 
 4. 버전별 BIN과 `ota/kd360x.plm`을 같은 커밋으로 main에 올리세요. 업로드 후 `python tests/ota.py --online`으로 로그인 없이 받는 두 파일이 로컬 원본과 일치하는지 확인하세요. CDN에 반영되기까지 시간이 걸릴 수 있습니다. BIN만 올리면 업데이트 알림은 바뀌지 않습니다.
-5. main에서 0.16 → 0.18 LCD 회귀 검사는 `bash tests/lcd/run.sh` 실행 후 `bash tests/lcd/ota.sh`를 사용합니다. 시뮬레이터는 서명 검증 이후의 응답을 모의로 제공하며 이후 버전에서는 테스트 이미지와 가상 버전도 함께 갱신하세요.
+5. main에서 0.16 → 0.19 LCD 회귀 검사는 `bash tests/lcd/run.sh` 실행 후 `bash tests/lcd/ota.sh`를 사용합니다. 시뮬레이터는 서명 검증 이후의 응답을 모의로 제공하며 이후 버전에서는 테스트 이미지와 가상 버전도 함께 갱신하세요.
 
 ## 신뢰와 복구
 

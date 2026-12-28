@@ -1,10 +1,14 @@
 # Primus Local
 
-## 0.18 · KD360X 자동 업데이트
+## 0.19 · KD360X 자동 업데이트
+
+[머신 설치 안내](firmware/v0.19/README.md) · [LCD 화면](firmware/v0.19/LCD.png) · [0.19 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/5c3424924e949684f0bac2ab25d75163365cdac9/) · [PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/5c3424924e949684f0bac2ab25d75163365cdac9/pwa/README.md)
+
+카라멜 11 단색 테마, 프로필 전환 최적화, 세척/관리와 자동 꺼짐 화면을 적용했습니다. 설정 → 시스템 → 펌웨어 업데이트에서 0.19를 선택하고 LCD에서 승인하세요. 자동 조회만으로 설치되지 않습니다. 실기 확인 전 시험판입니다.
+
+## 0.18 · 이전 배포
 
 [머신 설치 안내](firmware/v0.18/README.md) · [LCD 화면](firmware/v0.18/LCD.png) · [0.18 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/ce6312c6bfb5152a8ec2d9168fb9a1458a78f29f/) · [PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/ce6312c6bfb5152a8ec2d9168fb9a1458a78f29f/pwa/README.md)
-
-Primus Local 0.13~0.17에서 0.18로 바로 업데이트할 수 있습니다. 설정 → 시스템 → 펌웨어 업데이트에서 목록을 불러오고 LCD에서 승인하세요. 자동 조회만으로 설치되지는 않습니다. 실기 확인 전 시험판입니다.
 
 ## 0.16 · KD360X 테마와 화면 구성
 

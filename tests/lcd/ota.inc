@@ -9,7 +9,7 @@ static bool get_ota(const char *method,const char *url,const char *headers,const
  assert(!strcmp(method,"GET") && !headers && !body && !n);
  if(!strcmp(url,PL_LIST)){source=manifest;available=sizeof manifest;}
  else {
-  assert(pl_approved && up_freed && !strcmp(url,PL_ROOT "firmware/v0.18/Primus-Local-v0.18-KD360X-test.bin"));
+  assert(pl_approved && up_freed && !strcmp(url,PL_ROOT "firmware/v0.19/Primus-Local-v0.19-KD360X-test.bin"));
   source=image;available=length;
   if(!strcmp(scenario,"cut"))available-=600;
  }
@@ -39,13 +39,13 @@ static void update_test(ctrl_status_t *st){
  extern void nk_sim_set_build(const char *);
  nk_sim_set_build("20261228_9_9_T");
  // First simulate the installed version, then restore the verified release header.
- assert(pl_be32(manifest+16)==18 && PL_MINOR<18);
+ assert(pl_be32(manifest+16)==19 && PL_MINOR<19);
  manifest[19]=PL_MINOR;
  show(M_HOME);g_prefs.wifi_on=true;
  ts=21000;st->act=ACT_BREW;update_upd_bg();assert(!gets);st->act=ACT_NONE;
  hal_wifi_power(true);update_upd_bg();update_upd_bg();
  assert(gets==1 && up_st==2 && !up_n && !ask_o);
- manifest[19]=18;
+ manifest[19]=19;
  ts+=21600001;update_upd_bg();update_upd_bg();update_upd_bg();
  assert(gets==2 && up_n==1 && ask_o && ask_cb==pl_details && !pl_approved);
  snap("offer",M_HOME);finger(159,383,0,0,100);assert(!ask_o && !up_freed);
