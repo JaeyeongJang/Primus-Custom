@@ -114,11 +114,12 @@ static void keycap(int x,int y,int r,int kind,bool active){
         }
     }else dl_icon(&dm_edit20,x,y,c);
 }
-static void keys(bool home,bool enabled){
+static void keys(bool home,bool enabled,bool pour){
     if(home)keycap(PL_LEFT,PL_ROW,33,1,true);
+    else if(pour)pl_pour_back();
     else dl_wing(DW_COM,false,&dm_back,false);
-    keycap(PL_MID,PL_ROW,34,0,enabled);
-    keycap(PL_RIGHT,PL_ROW,33,2,true);
+    keycap(PL_MID,pour?PL_POUR_ACTION:PL_ACTION,PL_RADIUS,0,enabled);
+    keycap(PL_RIGHT,pour?PL_POUR_ROW:PL_ROW,33,2,true);
 }
 static void weight_chip(int y){
     float w;bool has=!g_prefs.scale_off&&mk_scale_weight(&w)&&isfinite(w);
@@ -186,8 +187,8 @@ static void milk_home(void){
     if(target>0&&!g_prefs.scale_off){
         int w=neo(383,295,29,INK,fmt("%.1f",(double)target));neo(393+w/2,300,15,CORAL,"g");
     }else neo(388,295,18,SAND,"꺼짐");
-    keys(true,hv.can);
-    if(s->act==ACT_BREW)dl_icon(&dm_stop,PL_MID,PL_ROW,CORAL);
+    keys(true,hv.can,false);
+    if(s->act==ACT_BREW)dl_icon(&dm_stop,PL_MID,PL_ACTION,CORAL);
 }
 static void milk_profile(void){
     dial_base();
@@ -224,7 +225,7 @@ static void milk_profile(void){
         int x=240+i*210;unsigned c=(i<0?pv.prev:pv.next||pv.plus)?INK:0x675744;
         stroke(x,225,x-i*8,217,2,c);stroke(x,225,x-i*8,233,2,c);
     }
-    keys(false,!pv.empty);
+    keys(false,!pv.empty,false);
     if(pv.plus)dl_icon(&dm_plus24,446,190,GOLD);
 }
 static void milk_brewing(void){
@@ -266,7 +267,7 @@ static void milk_brewing(void){
     if(w0>0)dl_icon(&dm_left,47,241,GOLD);
     if(w0+n<p->n)dl_icon(&dm_right,433,241,GOLD);
     if(mk_scale_time_only())dl_text(240,196,0,CORAL,&nkt20,"시간 기준");
-    keys(false,wv.can);
+    keys(false,wv.can,true);
 }
 static void milk_smart(void){
     dial_base();
@@ -287,7 +288,7 @@ static void milk_smart(void){
     float grams;bool linked=mk_scale_weight(&grams);
     if(linked)weight_chip(322);
     else dl_text(240,322,0,CORAL,&nkt20,"저울 연결 필요");
-    keys(false,pl_ready()&&linked);
+    keys(false,pl_ready()&&linked,false);
 }
 static void milk_clock(void){
     dial_base();int64_t now=0;hal_clock(&now);int sec=now%60;

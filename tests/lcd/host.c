@@ -25,34 +25,45 @@ extern void fw_dll_redraw(void);
 static bool captured[M_N];
 /* Resolve live LVGL targets without invoking an action. */
 static unsigned aligned;
-static void check_key(int x) {
- lv_point_t point={x,383};
- lv_obj_t *key=lv_indev_search_obj(lv_screen_active(),&point);
+static void check_key(int x,int y) {
+ lv_point_t point={x,y};
+ lv_obj_t *key=lv_indev_search_obj(ask_o?ask_o:lv_screen_active(),&point);
  assert(key);
  lv_area_t a;
  lv_obj_get_coords(key,&a);
- assert((a.x1+a.x2+1)/2==x && (a.y1+a.y2+1)/2==383);
+ if((a.x1+a.x2+1)/2!=x || (a.y1+a.y2+1)/2!=y){
+   fprintf(stderr,"page %d expected (%d,%d), found %d,%d - %d,%d\n",cur,x,y,(int)a.x1,(int)a.y1,(int)a.x2,(int)a.y2);
+   abort();
+ }
  aligned++;
 }
 static void snap(const char *name,int id){
  captured[id]=true;
  ts+=100;show(id);assert(cur==id);
  for(int k=0;k<3;k++){ts+=20; page_values(id);dp_all();lv_obj_invalidate(lv_screen_active());fw_dll_redraw();}
- if(!ask_o){
-  switch(id){
-   case M_HOME: case M_PROF: case M_SMART:
-    check_key(159);check_key(240);check_key(321);break;
-   case M_BREW: case M_BREWING:
-    check_key(159);check_key(240);
-    if(id==M_BREW?!bv.run:!bw_st)check_key(321);
-    break;
-   case M_BRSTEP: case M_EDIT: case M_SCHEDE:
-    check_key(159);check_key(240);break;
-   case M_PLSET:check_key(159);check_key(321);break;
-   case M_NUM: case M_PLTEMP: case M_PREINF: case M_SCALE: case M_WATER:
-   case M_EXTRACT: case M_CLEAN: case M_SYSTEM: case M_WIFI: case M_SCHED:
-    check_key(159);break;
+ if(ask_o){
+  if(!strcmp(name,"choices"))check_key(240,400);
+  if(!strcmp(name,"confirm")){check_key(159,383);check_key(240,395);}
+ }else if(pl_gp[id].back){
+  if(!gp[id].nb && !gp[id].c && !gp[id].r)check_key(240,400);
+  else{
+   if(!gp[id].nb)check_key(159,383);
+   if(gp[id].c)check_key(240,395);
+   if(gp[id].r)check_key(321,383);
   }
+ }else switch(id){
+  case M_HOME: case M_PROF: case M_SMART: case M_EDIT: case M_SCHEDE: case M_PNAME:
+   check_key(159,383);check_key(240,395);check_key(321,383);break;
+  case M_BREW: case M_RUN:
+   check_key(159,383);check_key(240,395);
+   if(id==M_BREW && !bv.run)check_key(321,383);
+   break;
+  case M_BREWING: case M_BRSTEP:
+   check_key(159,405);check_key(240,417);
+   if(id==M_BREWING&&!bw_st)check_key(321,405);
+   break;
+  case M_PLSET:check_key(159,383);check_key(321,383);break;
+  case M_NUM: case M_PLTEMP: case M_PREINF:check_key(240,400);break;
  }
  FILE *f=fopen(name,"wb");fwrite(rgb,2,480*480,f);fclose(f);
 }
@@ -113,7 +124,7 @@ int main(){
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
  assert(!scr[M_BEANS] && !scr[M_BEANE]);
- assert(PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
+ assert(PL_RADIUS==39 && PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
  if(getenv("CATALOG")){
   catalog(st);int count=0;
   for(int i=0;i<M_N;i++)if(scr[i]){assert(captured[i]);count++;}
@@ -125,22 +136,27 @@ int main(){
  snap("home",M_HOME);
  finger(240,76,0,0,45);assert(cur==M_PLSET);
  finger(240,191,0,0,40);assert(cur==M_WATER);
- finger(159,383,0,0,40);assert(cur==M_PLSET);
+ finger(159,383,0,0,40);assert(cur==M_WATER); /* old back position is inert */
+ finger(240,400,0,0,40);assert(cur==M_PLSET);
  finger(240,300,0,-94,40);assert(pl_group==1&&cur==M_PLSET);
  finger(240,244,0,0,40);assert(cur==M_SYSTEM);
+ finger(240,383,0,0,40);assert(cur==M_SYSTEM && gl[M_SYSTEM].page==0);
+ finger(321,383,0,0,40);assert(gl[M_SYSTEM].page==1);
+ finger(321,383,0,0,40);assert(gl[M_SYSTEM].page==0);
  finger(240,278,0,-82,40);assert(gl[M_SYSTEM].page==1);
  finger(159,383,0,0,40);assert(cur==M_PLSET);
  finger(321,383,0,0,40);assert(!pl_group);
  finger(240,148,0,0,40);assert(cur==M_PREINF);
- finger(159,383,0,0,40);assert(cur==M_PLSET);
+ finger(240,400,0,0,40);assert(cur==M_PLSET);
  finger(159,383,0,0,40);assert(cur==M_HOME);
  finger(122,112,0,0,40);assert(cur==M_NUM);
  finger(375,213,0,0,40);assert(N.v==93);
  finger(105,213,0,0,40);assert(N.v==92);
- finger(159,383,0,0,40);assert(cur==M_HOME);
+ finger(240,400,0,0,40);assert(cur==M_HOME);
  finger(240,215,0,0,40);assert(cur==M_PROF);
  snap("profile",M_PROF);
- finger(240,123,0,0,50);assert(ask_o&&menu_n==5);ask_close();
+ finger(240,123,0,0,50);assert(ask_o&&menu_n==5);
+ finger(240,400,0,0,50);assert(!ask_o && cur==M_PROF);
  finger(300,229,-71,0,40);assert(p_k==1);
  finger(178,229,71,0,40);assert(p_k==0);
  finger(331,70,0,0,50);assert(p_tab==TAB_HIST);
@@ -163,7 +179,7 @@ int main(){
  finger(122,112,0,0,540);assert(g_prefs.heat_on);
  finger(240,159,0,0,50);assert(cur==M_PLTEMP);
  finger(240,280,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);
- finger(159,383,0,0,50);assert(cur==M_HOME);
+ finger(240,400,0,0,50);assert(cur==M_HOME);
  finger(240,215,0,-70,550);assert(cur==M_HOME && !pl_direction && st->act==ACT_NONE);
  g_prefs.sm_s=30;g_prefs.sm_g=36;
  finger(240,215,70,0,550);assert(cur==M_SMART);snap("smart",M_SMART);
@@ -173,10 +189,10 @@ int main(){
  finger(420,189,0,0,40);assert(bw_edit==1);
  finger(60,189,0,0,40);assert(bw_edit==0);
  finger(240,194,0,0,40);assert(cur==M_NUM);
- finger(159,383,0,0,40);assert(cur==M_BRSTEP);
- finger(159,383,0,0,40);assert(cur==M_BREWING);
+ finger(240,400,0,0,40);assert(cur==M_BRSTEP);
+ finger(159,405,0,0,40);assert(cur==M_BREWING);
  finger(366,124,0,0,50);assert(g_prefs.br_preset==1);
- finger(159,383,0,0,50);assert(cur==M_HOME);
+ finger(159,405,0,0,50);assert(cur==M_HOME);
  nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);int end=pi.end;
  finger(240,215,-75,0,550);mk_prof_get_pi(g_prefs.profile,&pi);assert(!end!=!pi.end);
  ts+=3000;
@@ -185,11 +201,11 @@ int main(){
  finger(119,348,0,0,50);assert(ui_naoken_water_presses==hits);
  finger(159,383,0,0,50);assert(ui_naoken_water_presses==hits+1);
  finger(321,383,0,0,50);assert(ui_naoken_water_presses==hits+2);
- finger(240,383,0,0,50);assert(st->act==ACT_NONE&&cur==M_HOME);
+ finger(240,395,0,0,50);assert(st->act==ACT_NONE&&cur==M_HOME);
  bw_st=1;bw_t0=ts-2000;bw_i=0;bw_ns=true;
  snap("pouring",M_BREWING);
- finger(240,383,0,0,30);assert(bw_st==1);
- finger(240,383,0,0,90);assert(bw_st==3);
+ finger(240,417,0,0,30);assert(bw_st==1);
+ finger(240,417,0,0,90);assert(bw_st==3);
  SC.n=1;SC.e[0]=(sched_t){.days=127,.flags=4,.h=7,.m=0,.temp=92};st->t_gp=68;
  SE=SC;sc_sel=0;show(M_SCHEDE);
  finger(99,160,0,0,40);assert(se()->days==126);

@@ -39,7 +39,7 @@ with sync_playwright() as pw:
       const titles = {
         home:'홈', profile:'에스프레소 프로필', shot:'추출 중', history:'히스토리',
         brew:'브루잉', 'pour-edit':'주입 단계 편집', pouring:'브루잉 진행', sensors:'온도 상세',
-        settings:'설정', scale:'저울 연동', timer:'예약 편집', clock:'대기 시계'
+        settings:'설정', scale:'저울 연동', system:'시스템', timer:'예약 편집'
       };
       document.querySelector('main').innerHTML =
         '<header><b>PRIMUS LOCAL</b><small>KD360X　 /　LCD 디자인 시안　 ·　 0.11</small></header><section>'+

@@ -1,7 +1,8 @@
 """Presentation-only overrides for the pinned Naoken + Local 0.10 UI."""
 def apply_design(root, fw):
     ui = fw / 'src/ui'
-    (ui/'design.inc').write_bytes((root/'firmware/lcd/design.inc').read_bytes())
+    for name in ('design.inc','controls.inc'):
+        (ui/name).write_bytes((root/'firmware/lcd'/name).read_bytes())
     def patch(name, changes):
         path = ui / ('ui_naoken_'+name+'.inc' if name else 'ui_naoken.c')
         text = path.read_text()
@@ -16,7 +17,7 @@ def apply_design(root, fw):
         path.write_text(text)
 
     patch('',[
-        ('#include "ui_naoken_dial.inc"', '''enum { PL_LEFT=159, PL_MID=240, PL_RIGHT=321, PL_ROW=383 };
+        ('#include "ui_naoken_dial.inc"', '''#include "controls.inc"
 #include "ui_naoken_dial.inc"'''),
         ('M_PLTEMP, M_N','M_PLTEMP, M_PLSET, M_N'),
         ('"Temperature" };','"Temperature", "SettingsIndex" };'),
@@ -43,15 +44,14 @@ static void build_mirror(void)
     ])
     patch('dial',[
         (('static void dl_rim(void)','static void dl_tick'), 'static void dl_rim(void) {}\n'),
-        (('    md_disc(240, cy, 2 * r + 3','\n}'),'''    md_disc(240, cy, 2*r-8, face, false);'''),
+        (('    md_disc(240, cy, 2 * r + 3','\n}'),'''    md_disc(240, cy, 2*r, face, false);'''),
         (('static void dk_put(int id)', 'static void ev_dk_look'),'''static void dk_put(int id){
-    int x=(id-1)%2?PL_RIGHT:PL_LEFT,y=PL_ROW;
-    if(ov_o)md_inv(ov_o,x-35,y-35,x+35,y+35);
-    else dp_put(x-35,y-35,x+35,y+35);
+    (void)id;
+    if(ov_o)md_inv(ov_o,122,346,358,458);
+    else dp_put(122,346,358,458);
 }
-static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
+static void pl_side(int k,bool right,const dl_mask_t *ic,bool on,int x,int y){
     if(!ic)return;
-    int x=right?PL_RIGHT:PL_LEFT,y=PL_ROW;
     if(!md_vis(x-34,y-34,x+34,y+34))return;
     bool down=dk_down==dk_id(k,right);
     uint32_t bg=dl_c(on||down?D_AM:D_KTOP);
@@ -59,6 +59,11 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     dl_frame(x-32,y-32,64,64,32,dl_c(on?D_AM:D_LINE),1);
     dl_icon(ic,x,y,dl_c(on||down?D_OKF:D_KIC));
 }
+static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
+    pl_side(k,right,ic,on,right?PL_RIGHT:PL_LEFT,PL_ROW);
+}
+static void pl_solo(void){pl_side(DW_COM,false,&dm_back,false,PL_MID,PL_SOLO);}
+static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_POUR_ROW);}
 '''),
         (('    lv_hit_test_info_t *h = lv_event_get_hit_test_info(e); int k', '\n}'),'''    lv_hit_test_info_t *h=lv_event_get_hit_test_info(e);
     lv_area_t a;lv_obj_get_coords(lv_event_get_target(e),&a);
@@ -94,7 +99,7 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     }
 '''),
         ('if (cur == M_SCHED && gl_foot[0])','if (cur == M_SCHED && gl_pg==1 && gl_foot[0])'),
-        ('if (gl_pg > 1) dl_t(240, 331','if (gl_pg > 1) dl_t(240, 335'),
+        ('if (gl_pg > 1) dl_t(240, 331','if (gl_pg > 1) dl_t(PL_MID, gp[cur].c ? 335 : PL_ROW'),
         ('gl_pg > 1 || m >= 0 ?', 'gl_pg > 1 ?'),
         ('if (all) dp_put(80, 60, 400, 344);','if (all) dp_all();'),
         (('    else if (m >= 0) { int id = MN[', '    else if (gl_pg > 1)'), ''),
@@ -112,7 +117,7 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     patch('preinf',[(('static void pi_page(void)', 'static void build_preinf(void)'),'''static void pi_values(void){if(cur==M_PREINF)dp_all();}
 '''),(('    lv_obj_t *f = dp_screen(M_PREINF,','\n}'),'    pl_pi_controls();')])
     patch('shot',[
-        ('hot_at(f, 240, 374,', 'hot_at(f, PL_MID, PL_ROW,'),
+        ('hot_at(f, 240, 374,', 'hot_at(f, PL_MID, PL_ACTION,'),
         (('static void b_page(void)', 'static bool b_top_line'), ''),
         ('dp_screen(M_BREW, b_page, b_over)', 'dp_screen(M_BREW, pl_shot_page, NULL)'),
         ('240 - hw, 16, 240 + hw, 39','45, 10, 435, 84'),
@@ -195,4 +200,57 @@ static void pl_num_page(void)'''),
         ('dp_screen(M_BREW, pl_shot_page, NULL)','dp_screen(M_BREW, pl_shot_page, pl_shot_over)'),
         ('static bool b_run(void)', 'static void pl_shot_over(void);\nstatic bool b_run(void)'),
         ('dn_set(&bn.ned, b_deg(fm ? ctrl_flow_disp() : s->pressure))','dn_set(&bn.ned,184+84*fminf(1,fmaxf(0,(fm?ctrl_flow_disp():s->pressure)/lim)))'),
+    ])
+
+    # Place native dialogs, editors and the running state on the same action arc.
+    for name in ('page','run','edit','text'):
+        patch(name,[
+            ('dl_round(383, 38,', 'dl_round(PL_ACTION, PL_RADIUS,'),
+            (', 240, 383, dl_c(', ', PL_MID, PL_ACTION, dl_c('),
+        ])
+    for name in ('','page','run','more'):
+        patch(name,[('240, 383, 84, 84,','PL_MID, PL_ACTION, 84, 84,')])
+    for name in ('run','text'):
+        patch(name,[('200, 343, 280, 423','198, PL_ACTION-42, 282, PL_ACTION+42')])
+    patch('page',[
+        ('static gpage_t gp[M_N];','''static gpage_t gp[M_N];
+static pl_controls_t pl_gp[M_N];
+static void pl_gp_sync(int id){
+    const gpage_t *g=&gp[id];
+    pl_sync_keys(pl_gp[id],!g->nb,g->c!=NULL,g->r!=NULL);
+    if(cur==id)dp_put(122,343,358,444);
+}'''),
+        ('    dl_wing(DW_COM, false, back ?', '''    if(back && !g->c && !g->r){pl_solo();return;}
+    dl_wing(DW_COM, false, back ?'''),
+        (('    dk_wing(f, DW_COM, false, back);','    return f;'),'''    pl_gp[id].back=dk_wing(f,DW_COM,false,back);
+    pl_gp[id].right=dk_wing(f,DW_COM,true,rc);
+    pl_gp[id].mid=dk_area(f,PL_MID,PL_ACTION,84,84,cc,NULL);
+    pl_gp_sync(id);
+'''),
+        (('    if (g->c != c || g->acc', '\n}'),'''    if(g->c==c && g->acc==acc && g->dim==dim && g->r==r)return;
+    g->c=c;g->acc=acc;g->dim=dim;g->r=r;
+    pl_gp_sync(id);'''),
+        ('gp[id].nb = nb; if (cur == id) dk_put(dk_id(DW_COM, false));','gp[id].nb = nb; pl_gp_sync(id);'),
+        ('lv_obj_add_event_cb(b, back, LV_EVENT_CLICKED, bu);','if(!c)pl_move_solo(b); lv_obj_add_event_cb(b, back, LV_EVENT_CLICKED, bu);')
+    ])
+    patch('run',[
+        ('static md_dirty_t ru_d;', 'static pl_controls_t pl_run_keys;\nstatic md_dirty_t ru_d;'),
+        ('    dl_wing(DW_COM, false, &dm_back, false);','    if(!ru.c && !ru.r){pl_solo();return;}\n    dl_wing(DW_COM, false, &dm_back, false);'),
+        (('    dk_back(f, DW_COM, &RUN_BACK);','\n}'),'''    pl_run_keys.back=dk_back(f,DW_COM,&RUN_BACK);
+    pl_run_keys.right=dk_wing(f,DW_COM,true,ev_run_next);
+    pl_run_keys.mid=dk_area(f,PL_MID,PL_ACTION,84,84,ev_run_mid,NULL);'''),
+        ('{ ru_d.set = 1; dp_all(); }','{ pl_sync_keys(pl_run_keys,true,ru.c!=NULL,ru.r!=NULL); ru_d.set = 1; dp_all(); }'),
+    ])
+    # The timeline and its incremental redraw bounds move with the pour controls.
+    patch('brewing',[
+        ('#define TL_Y 320','#define TL_Y 332'),
+        ('md_vis(40, 270, 440, 350)','md_vis(40, TL_Y-50, 440, TL_Y+30)'),
+        ('dl_box(50, 293, 380,','dl_box(50, TL_Y-27, 380,'),
+        ('dl_t(x, 336,','dl_t(x, TL_Y+16,'),
+        ('+ 3, 324))','+ 3, TL_Y+4))'),
+        ('+ 2, 324))','+ 2, TL_Y+4))'),
+        ('290, b + 4, 325','TL_Y-30, b + 4, TL_Y+5'),
+        ('240, 316, 370, 60, ev_bs_tl','240, TL_Y-4, 370, 60, ev_bs_tl'),
+        ('dk_back(f, DW_COM, &BS_BACK);','pl_move_pour(dk_back(f, DW_COM, &BS_BACK));'),
+        ('240, 383, 84, 84, ev_bs_ok','PL_MID, PL_POUR_ACTION, 84, 84, ev_bs_ok')
     ])
