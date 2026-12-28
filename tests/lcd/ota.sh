@@ -2,7 +2,7 @@
 # Run after tests/lcd/run.sh from the root. Never contacts a machine.
 set -eu
 python tests/ota.py
-export PL_IMAGE="$PWD/firmware/v0.16/Primus-Local-v0.16-KD360X-test.bin"
+export PL_IMAGE="$PWD/firmware/v0.18/Primus-Local-v0.18-KD360X-test.bin"
 export PL_HEADER_PATH="$PWD/ota/kd360x.plm"
 TEST_APP="${LCD_OBJECTS:-$PWD/build/host11}/test11"
 mkdir -p build/ota13

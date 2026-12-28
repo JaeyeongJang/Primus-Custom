@@ -5,6 +5,7 @@ PYTHONPATH=tools python -c 'import firmware; firmware.prepare()'
 export D=${LCD_OBJECTS:-$P/build/host11}
 mkdir -p "$D/obj"
 cd build/diagnostic/naoken_fw
+python tools/embed_web.py
 L=.pio/libdeps/naoken/lvgl
 if [[ ! -d $L/src ]]; then
     echo "LVGL 9.6.0 required in $PWD/$L" >&2

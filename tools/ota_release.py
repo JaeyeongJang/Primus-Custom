@@ -22,6 +22,8 @@ def artifact(release):
 
 
 def header(release, data):
+    if b'PRIVATE KEY-----\nM' in data:
+        raise ValueError('Device-specific firmware cannot be published')
     build = data[48:80].rstrip(b'\0')
     if not (13 <= release <= 9999 and 1024 <= len(data) < 0x640000 and
             data[0] == 0xe9 and data[12:14] == b'\x09\x00' and data[3] >> 4 == 4 and
