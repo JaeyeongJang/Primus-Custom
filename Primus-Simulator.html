@@ -398,7 +398,8 @@ const face=(()=>{
  }
  function navigation(){
   if(mode==='List'){
-   if(n(20)||!['WaterSteam','Scale','Extraction','Schedule','Cleaning','System','WiFi','Update','ScaleReg'].includes(m.screen()))return null
+   if(n(20))return {}
+   if(!['WaterSteam','Scale','Extraction','Schedule','Cleaning','System','WiFi','Update','ScaleReg'].includes(m.screen()))return null
    return {key:w(40),extra:w(41),dim:n(81)}
   }
   if(mode==='ScheduleEdit')return {key:'check',extra:n(86)<4?'plus':''}
