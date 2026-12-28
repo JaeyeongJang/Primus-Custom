@@ -16,6 +16,8 @@ def apply_design(root, fw):
         path.write_text(text)
 
     patch('',[
+        ('#include "ui_naoken_dial.inc"', '''enum { PL_LEFT=159, PL_MID=240, PL_RIGHT=321, PL_ROW=383 };
+#include "ui_naoken_dial.inc"'''),
         ('M_PLTEMP, M_N','M_PLTEMP, M_PLSET, M_N'),
         ('"Temperature" };','"Temperature", "SettingsIndex" };'),
         ('#include "ui_naoken_page.inc"','''static void pl_num_page(void), pl_num_controls(lv_obj_t *), pl_shot_page(void), pl_pi_controls(void);
@@ -42,15 +44,14 @@ static void build_mirror(void)
     patch('dial',[
         (('static void dl_rim(void)','static void dl_tick'), 'static void dl_rim(void) {}\n'),
         (('    md_disc(240, cy, 2 * r + 3','\n}'),'''    md_disc(240, cy, 2*r-8, face, false);'''),
-        (('static void dk_put(int id)', 'static void ev_dk_look'),'''static int pl_cy(int k){return k==DW_SHOT?374:383;}
-static void dk_put(int id){
-    int x=(id-1)%2?321:159,y=pl_cy((id-1)/2);
+        (('static void dk_put(int id)', 'static void ev_dk_look'),'''static void dk_put(int id){
+    int x=(id-1)%2?PL_RIGHT:PL_LEFT,y=PL_ROW;
     if(ov_o)md_inv(ov_o,x-35,y-35,x+35,y+35);
     else dp_put(x-35,y-35,x+35,y+35);
 }
 static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     if(!ic)return;
-    int x=right?321:159,y=pl_cy(k);
+    int x=right?PL_RIGHT:PL_LEFT,y=PL_ROW;
     if(!md_vis(x-34,y-34,x+34,y+34))return;
     bool down=dk_down==dk_id(k,right);
     uint32_t bg=dl_c(on||down?D_AM:D_KTOP);
@@ -64,7 +65,7 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     int x=h->point->x-a.x1-34,y=h->point->y-a.y1-34;
     h->res=x*x+y*y<=34*34;'''),
         (('    const dl_mask_t *w = DW[k].w;', '    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);'),'''    lv_obj_t *o=plain(f);
-    lv_obj_set_size(o,68,68);lv_obj_align(o,LV_ALIGN_TOP_LEFT,(r?321:159)-34,pl_cy(k)-34);
+    lv_obj_set_size(o,68,68);lv_obj_align(o,LV_ALIGN_TOP_LEFT,(r?PL_RIGHT:PL_LEFT)-34,PL_ROW-34);
 '''),
         ('major ? 212 : 221, 231, dl_c(major ? D_TXT : D_SUB), major ? 3 : 2','major ? 216 : 224, 232, dl_c(major ? D_AMT : D_SUB), major ? 2 : 1'),
         ('dl_ray(deg, 209, 235, dl_c(D_NED), 6);','dl_ray(deg, 214, 235, dl_c(D_NED), 3);'),
@@ -99,7 +100,7 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
         (('    else if (m >= 0) { int id = MN[', '    else if (gl_pg > 1)'), ''),
         (('    if (m) {\n        dp_rim[id]', '    lv_obj_add_event_cb(t, ev_gl,'), '''    lv_obj_t *t = dk_area(f,240,218,356,210,NULL,NULL);
 '''),
-        ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,NULL,&dm_back,false,back,NULL,ev_gl_next);'),
+        ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,back,NULL,false,NULL,NULL,ev_gl_next);'),
     ])
     patch('num',[
         (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM)dp_all(); }
@@ -111,6 +112,7 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
     patch('preinf',[(('static void pi_page(void)', 'static void build_preinf(void)'),'''static void pi_values(void){if(cur==M_PREINF)dp_all();}
 '''),(('    lv_obj_t *f = dp_screen(M_PREINF,','\n}'),'    pl_pi_controls();')])
     patch('shot',[
+        ('hot_at(f, 240, 374,', 'hot_at(f, PL_MID, PL_ROW,'),
         (('static void b_page(void)', 'static bool b_top_line'), ''),
         ('dp_screen(M_BREW, b_page, b_over)', 'dp_screen(M_BREW, pl_shot_page, NULL)'),
         ('240 - hw, 16, 240 + hw, 39','45, 10, 435, 84'),
@@ -128,10 +130,6 @@ static void dl_wing(int k,bool right,const dl_mask_t *ic,bool on){
         ('return 218-GL_H','return (cur==M_DIAG?226:218)-GL_H'),
         ('return 65;', 'return cur==M_DIAG?88:65;'),
         ('dk_area(f,240,218,356,210,NULL,NULL)','dk_area(f,240,id==M_DIAG?226:218,id==M_DIAG?304:356,id==M_DIAG?226:210,NULL,NULL)'),
-    ])
-    patch('page',[
-        ('dl_wing(DW_COM, false, back ?', 'dl_wing(DW_COM, false, back && g->c!=&dm_back ?'),
-        ('if(g->c) dl_round', 'if(g->c==&dm_back){md_disc(240,383,65,dl_c(D_KTOP),false);dl_icon(&dm_back,240,383,dl_c(D_KIC));return;}\n    if(g->c) dl_round'),
     ])
     patch('',[
         ('static void pl_num_page(void)', '''static void pl_edit_cells(void), pl_edit_fields(lv_obj_t *), pl_bs_page(void), pl_bs_fields(lv_obj_t *);

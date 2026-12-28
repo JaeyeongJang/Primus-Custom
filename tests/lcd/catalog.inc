@@ -13,9 +13,6 @@ static void catalog(ctrl_status_t *st) {
     show(M_HOME);hw_tap(0);snap("number",M_NUM);show(M_HOME);hw_tap(2);snap("steam",M_NUM);
     pl_show_pi();snap("infusion",M_PREINF);
     pl_sensors=7;snap("sensors",M_PLTEMP);snap("triple",M_HOME);pl_sensors=1;
-    pl_card_open();snap("beans",M_BEANS);bean_edit(-1);
-    strcpy(be_d.name,"Guji Natural");strcpy(be_d.grind,"4.5");be_d.pref=0;
-    snap("bean-edit",M_BEANE);pl_details=true;vis(pl_note,true);snap("notes",M_BEANE);pl_details=false;vis(pl_note,false);PLBC.b[0]=be_d;snap("card",M_BEANS);
     snap("smart",M_SMART);snap("brew",M_BREWING);
     bw_edit=0;bs_undo=*bp();snap("pour-edit",M_BRSTEP);
     bw_st=1;bw_t0=ts-12000;bw_i=0;bw_ns=true;snap("pouring",M_BREWING);

@@ -12,6 +12,7 @@ static lv_obj_t *pl_key(lv_obj_t *f,int x,int y,int r,lv_event_cb_t cb){
     lv_obj_add_event_cb(o,pl_hit,LV_EVENT_HIT_TEST,NULL);
     return o;
 }
+static void pl_return(lv_event_t *e){(void)e;show(M_HOME);}
 static void pl_home_update(const ctrl_status_t *s){
     if(cur!=M_HOME)return;
     if(h_msg_until&&(int32_t)(hal_millis()-h_msg_until)>0){h_msg_until=0;h_msg_txt[0]=0;}
@@ -74,7 +75,7 @@ static void pl_gesture(lv_event_t *e){
     if(abs(dx)>10||abs(dy)>10)pl_g.moved=true;
     if(c==LV_EVENT_PRESSING&&!pl_g.held){
         if(k==PL_NAME&&elapsed>=420){
-            int d=abs(dx)<42&&abs(dy)<42?0:abs(dx)>abs(dy)?(dx<0?1:3):(dy<0?2:4);
+            int d=abs(dx)<42&&abs(dy)<42?0:abs(dx)>abs(dy)?(dx<0?1:2):(dy<0?0:3);
             if(d!=pl_direction){pl_direction=d;pl_home_update(ctrl_status());}
         }else if((k==PL_TEMP||k==PL_STEAM)&&pl_g.moved&&abs(dy)>=abs(dx)){
             int delta=-dy/(k==PL_TEMP?15:22);
@@ -115,9 +116,8 @@ static void pl_gesture(lv_event_t *e){
         if(!pl_g.moved&&elapsed<420&&hv.pf){ev_h_prof(NULL);return;}
         if(!hv.pf||ctrl_status()->act!=ACT_NONE||ctrl_steam_running())return;
         if(d==1)pl_toggle_pi();
-        if(d==2)pl_card_open();
-        if(d==3)show(M_SMART);
-        if(d==4)home_edge_open();
+        if(d==2)show(M_SMART);
+        if(d==3)home_edge_open();
         if(cur==M_HOME)pl_home_update(ctrl_status());
         return;
     }
@@ -162,16 +162,16 @@ static void pl_build_home(void){
     o=dk_area(f,360,360,240,240,pl_goal_open,NULL);
     lv_obj_add_flag(o,LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_add_event_cb(o,pl_goal_hit,LV_EVENT_HIT_TEST,NULL);
-    dk_flush_ev(pl_key(f,148,376,33,NULL),ACT_HOTWATER);
-    pl_key(f,240,376,40,ev_h_play);
-    dk_flush_ev(pl_key(f,332,376,33,NULL),ACT_FLUSH);
+    dk_flush_ev(pl_key(f,PL_LEFT,PL_ROW,33,NULL),ACT_HOTWATER);
+    pl_key(f,PL_MID,PL_ROW,34,ev_h_play);
+    dk_flush_ev(pl_key(f,PL_RIGHT,PL_ROW,33,NULL),ACT_FLUSH);
 }
 static void pl_temp_page(void){
     dial_base();pl_heading("온도 상세");
     const char *labels[]={"보일러","그룹헤드","스팀"};
     const unsigned tint[]={GOLD,0xa6d4c7,CORAL};
     for(int i=0;i<3;i++){
-        int x=118+i*122,y=265+i*49;
+        int x=118+i*122,y=235+i*45;
         thermo(x,104);
         dl_text(x,135,0,SAND,&nkt20,labels[i]);
         neo(x,169,29,tint[i],pl_reading(ctrl_status(),i));
@@ -181,9 +181,9 @@ static void pl_temp_page(void){
         dl_text(137,y,1,INK,&nkt20,labels[i]);
         pl_toggle_at(342,y,pl_sensors&(1<<i),tint[i]);
     }
-    dl_box(70,205,340,1,0,0x544a41);
-    dl_text(240,224,0,SAND,&nkt20,"메인 화면 표시");
-    keycap(240,424,29,3,true);
+    dl_box(70,188,340,1,0,0x544a41);
+    dl_text(240,202,0,SAND,&nkt20,"메인 화면 표시");
+    dl_wing(DW_COM,false,&dm_back,false);
 }
 static void pl_sensor(lv_event_t *e){
     int bit=1<<(intptr_t)lv_event_get_user_data(e);
@@ -199,13 +199,13 @@ static void pl_smart_go(lv_event_t *e){
 static void pl_build_aux(void){
     if(!hal_store_load("pl-temp",&pl_sensors,1)||pl_sensors<1||pl_sensors>7)pl_sensors=1;
     lv_obj_t *f=dp_screen(M_PLTEMP,pl_temp_page,NULL);
-    for(int i=0;i<3;i++)dk_area(f,240,265+49*i,282,42,pl_sensor,(void*)(intptr_t)i);
-    pl_key(f,240,424,30,pl_return);
+    for(int i=0;i<3;i++)dk_area(f,240,235+45*i,282,42,pl_sensor,(void*)(intptr_t)i);
+    dk_wing(f,DW_COM,false,pl_return);
     f=dp_screen(M_SMART,milk_smart,NULL);
     for(int i=0;i<2;i++)dk_area(f,155+170*i,130,153,98,ev_sm,(void*)(intptr_t)i);
-    dk_area(f,240,338,105,39,ev_h_tare,NULL);
-    pl_key(f,159,412,33,pl_return);pl_key(f,240,412,34,pl_smart_go);
-    dk_flush_ev(pl_key(f,321,412,33,NULL),ACT_FLUSH);
+    dk_area(f,240,322,105,39,ev_h_tare,NULL);
+    dk_wing(f,DW_COM,false,pl_return);pl_key(f,PL_MID,PL_ROW,34,pl_smart_go);
+    dk_flush_ev(pl_key(f,PL_RIGHT,PL_ROW,33,NULL),ACT_FLUSH);
 }
 static void pl_aux_update(void){
     static uint32_t last;
@@ -247,9 +247,9 @@ static void pl_build_prof(void){
     lv_obj_add_event_cb(z,ev_p_swipe,LV_EVENT_PRESSING,NULL);
     dk_area(f,29,225,52,86,ev_p_step,(void*)(intptr_t)-1);
     dk_area(f,451,225,52,86,ev_pv_next,NULL);
-    pl_key(f,159,383,33,ev_p_back);
-    pl_key(f,240,383,34,ev_p_play);
-    dk_flush_ev(pl_key(f,321,383,33,NULL),ACT_FLUSH);
+    dk_wing(f,DW_COM,false,ev_p_back);
+    pl_key(f,PL_MID,PL_ROW,34,ev_p_play);
+    dk_flush_ev(pl_key(f,PL_RIGHT,PL_ROW,33,NULL),ACT_FLUSH);
 }
 static void pl_bw_back(lv_event_t *e){(void)e;if(!bw_st)bw_leave();}
 static void pl_glass(lv_event_t *e){
@@ -278,17 +278,17 @@ static void pl_build_brew(void){
     o=bw_rd[bw_rdn++]=dk_area(f,240,171,126,46,NULL,NULL);
     lv_obj_add_event_cb(o,ev_bw_scale,LV_EVENT_LONG_PRESSED,NULL);
     lv_obj_add_event_cb(o,ev_bw_tare,LV_EVENT_SHORT_CLICKED,NULL);
-    bw_rd[bw_rdn++]=dk_area(f,240,262,320,82,pl_glass,NULL);
-    for(int i=-1;i<=1;i+=2)bw_rd[bw_rdn++]=dk_area(f,240+i*193,260,60,75,ev_bw_shift,(void*)(intptr_t)i);
-    o=bw_rd[bw_rdn++]=dk_area(f,240,350,380,53,NULL,NULL);
+    bw_rd[bw_rdn++]=dk_area(f,240,241,320,78,pl_glass,NULL);
+    for(int i=-1;i<=1;i+=2)bw_rd[bw_rdn++]=dk_area(f,240+i*193,241,60,75,ev_bw_shift,(void*)(intptr_t)i);
+    o=bw_rd[bw_rdn++]=dk_area(f,240,316,380,56,NULL,NULL);
     lv_obj_add_event_cb(o,ev_bw_tlsw,LV_EVENT_PRESSED,NULL);
     lv_obj_add_event_cb(o,ev_bw_tlsw,LV_EVENT_PRESSING,NULL);
-    bw_rd[bw_rdn++]=pl_key(f,159,412,33,pl_bw_back);
-    bw_rd[bw_rdn++]=pl_key(f,240,412,34,ev_bw_mid);
-    dk_flush_ev(bw_rd[bw_rdn++]=pl_key(f,321,412,33,NULL),ACT_FLUSH);
-    /* Native running and completion controls retain the native drawing and stop hold. */
+    bw_rd[bw_rdn++]=dk_wing(f,DW_COM,false,pl_bw_back);
+    bw_rd[bw_rdn++]=pl_key(f,PL_MID,PL_ROW,34,ev_bw_mid);
+    dk_flush_ev(bw_rd[bw_rdn++]=pl_key(f,PL_RIGHT,PL_ROW,33,NULL),ACT_FLUSH);
+    /* Preserve the native stop hold on the same center as the start key. */
     bw_o_cells=dk_area(f,240,216,320,88,ev_bw_cells,NULL);
     pl_back=dk_back(f,DW_COM,&BW_BACK);
-    pl_mid=dk_area(f,240,383,84,84,ev_bw_mid,NULL);
+    pl_mid=dk_area(f,PL_MID,PL_ROW,84,84,ev_bw_mid,NULL);
     lv_obj_add_event_cb(pl_mid,ev_bw_hold,LV_EVENT_ALL,NULL);
 }

@@ -23,10 +23,37 @@ static void did(char *out,size_t n){snprintf(out,n,"LCDPREVIEW");}
 extern int fw_dll_start(const fw_host_t*);
 extern void fw_dll_redraw(void);
 static bool captured[M_N];
+/* Resolve live LVGL targets without invoking an action. */
+static unsigned aligned;
+static void check_key(int x) {
+ lv_point_t point={x,383};
+ lv_obj_t *key=lv_indev_search_obj(lv_screen_active(),&point);
+ assert(key);
+ lv_area_t a;
+ lv_obj_get_coords(key,&a);
+ assert((a.x1+a.x2+1)/2==x && (a.y1+a.y2+1)/2==383);
+ aligned++;
+}
 static void snap(const char *name,int id){
  captured[id]=true;
  ts+=100;show(id);assert(cur==id);
  for(int k=0;k<3;k++){ts+=20; page_values(id);dp_all();lv_obj_invalidate(lv_screen_active());fw_dll_redraw();}
+ if(!ask_o){
+  switch(id){
+   case M_HOME: case M_PROF: case M_SMART:
+    check_key(159);check_key(240);check_key(321);break;
+   case M_BREW: case M_BREWING:
+    check_key(159);check_key(240);
+    if(id==M_BREW?!bv.run:!bw_st)check_key(321);
+    break;
+   case M_BRSTEP: case M_EDIT: case M_SCHEDE:
+    check_key(159);check_key(240);break;
+   case M_PLSET:check_key(159);check_key(321);break;
+   case M_NUM: case M_PLTEMP: case M_PREINF: case M_SCALE: case M_WATER:
+   case M_EXTRACT: case M_CLEAN: case M_SYSTEM: case M_WIFI: case M_SCHED:
+    check_key(159);break;
+  }
+ }
  FILE *f=fopen(name,"wb");fwrite(rgb,2,480*480,f);fclose(f);
 }
 bool __wrap_ctrl_paddle_at_zero(void){return true;}
@@ -85,29 +112,32 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+ assert(!scr[M_BEANS] && !scr[M_BEANE]);
+ assert(PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
  if(getenv("CATALOG")){
   catalog(st);int count=0;
   for(int i=0;i<M_N;i++)if(scr[i]){assert(captured[i]);count++;}
+  printf("PASS %u button centers\n",aligned);
   printf("Covered %d registered LCD pages\n",count);return 0;
  }
  snap("home",M_HOME);assert(nk_th()==6);
  pl_show_receipt(327);snap("test",M_HOME);ts+=3000;
  snap("home",M_HOME);
  finger(240,76,0,0,45);assert(cur==M_PLSET);
- finger(240,208,0,0,40);assert(cur==M_WATER);
- finger(240,383,0,0,40);assert(cur==M_PLSET);
+ finger(240,191,0,0,40);assert(cur==M_WATER);
+ finger(159,383,0,0,40);assert(cur==M_PLSET);
  finger(240,300,0,-94,40);assert(pl_group==1&&cur==M_PLSET);
- finger(240,268,0,0,40);assert(cur==M_SYSTEM);
+ finger(240,244,0,0,40);assert(cur==M_SYSTEM);
  finger(240,278,0,-82,40);assert(gl[M_SYSTEM].page==1);
- finger(240,383,0,0,40);assert(cur==M_PLSET);
- finger(155,410,0,0,40);assert(!pl_group);
+ finger(159,383,0,0,40);assert(cur==M_PLSET);
+ finger(321,383,0,0,40);assert(!pl_group);
  finger(240,148,0,0,40);assert(cur==M_PREINF);
- finger(240,415,0,0,40);assert(cur==M_PLSET);
- finger(240,414,0,0,40);assert(cur==M_HOME);
+ finger(159,383,0,0,40);assert(cur==M_PLSET);
+ finger(159,383,0,0,40);assert(cur==M_HOME);
  finger(122,112,0,0,40);assert(cur==M_NUM);
  finger(375,213,0,0,40);assert(N.v==93);
  finger(105,213,0,0,40);assert(N.v==92);
- finger(240,417,0,0,40);assert(cur==M_HOME);
+ finger(159,383,0,0,40);assert(cur==M_HOME);
  finger(240,215,0,0,40);assert(cur==M_PROF);
  snap("profile",M_PROF);
  finger(240,123,0,0,50);assert(ask_o&&menu_n==5);ask_close();
@@ -132,36 +162,30 @@ int main(){
  finger(122,112,0,0,540);assert(!g_prefs.heat_on);
  finger(122,112,0,0,540);assert(g_prefs.heat_on);
  finger(240,159,0,0,50);assert(cur==M_PLTEMP);
- finger(240,314,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);
- finger(240,424,0,0,50);assert(cur==M_HOME);
- finger(240,215,0,-70,550);assert(cur==M_BEANS);snap("cards",M_BEANS);
- finger(363,88,0,0,50);assert(cur==M_BEANE);snap("editor",M_BEANE);
- finger(123,245,0,-29,50);assert(be_d.dose==19);
- finger(303,113,0,0,40);assert(pl_details);
- finger(173,113,0,0,40);assert(!pl_details);
- finger(158,408,0,0,50);assert(cur==M_BEANS);
- finger(158,408,0,0,50);assert(cur==M_HOME);
+ finger(240,280,0,0,50);assert(pl_sensors==3);snap("sensors",M_PLTEMP);
+ finger(159,383,0,0,50);assert(cur==M_HOME);
+ finger(240,215,0,-70,550);assert(cur==M_HOME && !pl_direction && st->act==ACT_NONE);
  g_prefs.sm_s=30;g_prefs.sm_g=36;
  finger(240,215,70,0,550);assert(cur==M_SMART);snap("smart",M_SMART);
- finger(159,412,0,0,50);assert(cur==M_HOME);
+ finger(159,383,0,0,50);assert(cur==M_HOME);
  finger(240,215,0,75,550);assert(cur==M_BREWING);snap("brew",M_BREWING);
- finger(120,260,0,0,50);assert(cur==M_BRSTEP&&bw_edit==0);
+ finger(120,241,0,0,50);assert(cur==M_BRSTEP&&bw_edit==0);
  finger(420,189,0,0,40);assert(bw_edit==1);
  finger(60,189,0,0,40);assert(bw_edit==0);
  finger(240,194,0,0,40);assert(cur==M_NUM);
- finger(240,417,0,0,40);assert(cur==M_BRSTEP);
+ finger(159,383,0,0,40);assert(cur==M_BRSTEP);
  finger(159,383,0,0,40);assert(cur==M_BREWING);
  finger(366,124,0,0,50);assert(g_prefs.br_preset==1);
- finger(159,412,0,0,50);assert(cur==M_HOME);
+ finger(159,383,0,0,50);assert(cur==M_HOME);
  nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);int end=pi.end;
  finger(240,215,-75,0,550);mk_prof_get_pi(g_prefs.profile,&pi);assert(!end!=!pi.end);
  ts+=3000;
  st->state=MS_PREHEAT;
  unsigned hits=ui_naoken_water_presses;
  finger(119,348,0,0,50);assert(ui_naoken_water_presses==hits);
- finger(148,376,0,0,50);assert(ui_naoken_water_presses==hits+1);
- finger(332,376,0,0,50);assert(ui_naoken_water_presses==hits+2);
- finger(240,376,0,0,50);assert(st->act==ACT_NONE&&cur==M_HOME);
+ finger(159,383,0,0,50);assert(ui_naoken_water_presses==hits+1);
+ finger(321,383,0,0,50);assert(ui_naoken_water_presses==hits+2);
+ finger(240,383,0,0,50);assert(st->act==ACT_NONE&&cur==M_HOME);
  bw_st=1;bw_t0=ts-2000;bw_i=0;bw_ns=true;
  snap("pouring",M_BREWING);
  finger(240,383,0,0,30);assert(bw_st==1);

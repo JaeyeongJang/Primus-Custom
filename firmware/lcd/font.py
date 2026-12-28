@@ -5,7 +5,7 @@ import sys
 P=Path(__file__).parent
 digits='0123456789.:'
 latin='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
-labels='°C gbar/mLs·단목표온도스팀꺼짐압력유량모드무게최대저울없음현재브루잉편집즐겨찾기프로필히스토리초스마트추출시간목표경로기록수중예열보일러그룹헤원두카드프인퓨전연결필요사용안함월화수목금토일요일내꺼짐수위확인예정비완료설뚜'
+labels='°C gbar/mLs·단목표온도스팀꺼짐압력유량모드무게최대저울없음현재브루잉편집즐겨찾기프로필히스토리초스마트추출시간목표경로기록수중예열보일러그룹헤프인퓨전연결필요사용안함월화수목금토일요일내꺼짐수위확인예정비완료설뚜'
 titles="설정 프리인퓨전 출수/스팀 저울연동 추출 예약 세척/관리 시스템 웹 연결 프로필 순서 자동 꺼짐 와이파이 Wi-Fi 사용 환경 안전 모드 압력 유량 목표 온도 무게 보일러 온수 정량 물흘리기 단계 시간 램프 이름 편집 제어 방식 업데이트 정보 펌웨어 진단 등록된 휴대폰·계정 확인 수동 패들 최대 밝기 예열 추출량 적심 세기 대기 종료 누적량 온도 상세 보정 원두 카드 추가 스마트 브루잉 새 예약 캘린더 정보 전원 모드 커피 회로 씻기 청소 백플러싱 배수 연결 코드 보기"
 with open(P/'glyphs.h','w') as out:
  print('typedef struct {unsigned code; int adv; dl_mask_t mask;} neo_glyph;',file=out)

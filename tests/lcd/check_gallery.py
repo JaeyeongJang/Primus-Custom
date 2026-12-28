@@ -11,18 +11,18 @@ with sync_playwright() as pw:
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_content((root/'firmware/design/Primus-LCD.html').read_text())
-        page.locator('nav button').nth(4).click()
+        page.locator('nav').get_by_role('button',name='설정', exact=True).click()
         page.screenshot(path=root/f'build/LCD-{width}.png')
         assert page.locator('h1').inner_text()=='설정'
         page.locator('nav button').first.click()
         names=set()
-        for i in range(64):
+        for i in range(60):
             page.locator('#screen').evaluate('(img)=>img.decode()')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert page.locator('#screen').evaluate('(img)=>img.naturalWidth===480&&img.naturalHeight===480')
             names.add(page.locator('#thumbs .on').get_attribute('data-id'))
             page.keyboard.press('ArrowRight')
-        assert len(names)==64 and not errors and page.locator('h1').inner_text()=='홈·압력'
+        assert len(names)==60 and not errors and page.locator('h1').inner_text()=='홈·압력'
         print(f'PASS offline LCD viewer at {width}px: all {len(names)} screens')
         page.close()
     page=browser.new_page(viewport={'width':1440,'height':1300},offline=True)
@@ -38,7 +38,7 @@ with sync_playwright() as pw:
       }
       const titles = {
         home:'홈', profile:'에스프레소 프로필', shot:'추출 중', history:'히스토리',
-        brew:'브루잉', 'pour-edit':'주입 단계 편집', card:'원두 카드', sensors:'온도 상세',
+        brew:'브루잉', 'pour-edit':'주입 단계 편집', pouring:'브루잉 진행', sensors:'온도 상세',
         settings:'설정', scale:'저울 연동', timer:'예약 편집', clock:'대기 시계'
       };
       document.querySelector('main').innerHTML =

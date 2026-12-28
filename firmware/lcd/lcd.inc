@@ -2,7 +2,7 @@
 #include "glyphs.h"
 static uint8_t pl_sensors=1;
 static int pl_direction;
-static const char *const pl_dirs[]={"","프리인퓨전","원두 카드","스마트 추출","브루잉"};
+static const char *const pl_dirs[]={"","프리인퓨전","스마트 추출","브루잉"};
 #define INK 0xfff4dc
 #define SAND 0xd9cbb6
 #define GOLD 0xf0d193
@@ -108,19 +108,17 @@ static void keycap(int x,int y,int r,int kind,bool active){
             int u=x+2+4*i+4*j,v=y+2-4*i+4*j;
             stroke(u,v,u+1,v+1,2,c);
         }
-    }else if(kind==3){
-        stroke(x-9,y,x+10,y,2,c);stroke(x-9,y,x,y-9,2,c);stroke(x-9,y,x,y+9,2,c);
     }else if(kind==4){
         for(int i=-1;i<=1;i+=2){
             stroke(x-9,y+i*5,x+9,y+i*5,2,c);dot(x+i*3,y+i*5,4,c);dot(x+i*3,y+i*5,2,COCOA);
         }
     }else dl_icon(&dm_edit20,x,y,c);
 }
-static void keys(int y,bool home,bool enabled){
-    int dx=home?92:81;
-    keycap(240-dx,y,33,home?1:3,true);
-    keycap(240,y,home?40:34,0,enabled);
-    keycap(240+dx,y,33,2,true);
+static void keys(bool home,bool enabled){
+    if(home)keycap(PL_LEFT,PL_ROW,33,1,true);
+    else dl_wing(DW_COM,false,&dm_back,false);
+    keycap(PL_MID,PL_ROW,34,0,enabled);
+    keycap(PL_RIGHT,PL_ROW,33,2,true);
 }
 static void weight_chip(int y){
     float w;bool has=!g_prefs.scale_off&&mk_scale_weight(&w)&&isfinite(w);
@@ -188,8 +186,8 @@ static void milk_home(void){
     if(target>0&&!g_prefs.scale_off){
         int w=neo(383,295,29,INK,fmt("%.1f",(double)target));neo(393+w/2,300,15,CORAL,"g");
     }else neo(388,295,18,SAND,"꺼짐");
-    keys(376,true,hv.can);
-    if(s->act==ACT_BREW)dl_icon(&dm_stop,240,376,CORAL);
+    keys(true,hv.can);
+    if(s->act==ACT_BREW)dl_icon(&dm_stop,PL_MID,PL_ROW,CORAL);
 }
 static void milk_profile(void){
     dial_base();
@@ -226,7 +224,7 @@ static void milk_profile(void){
         int x=240+i*210;unsigned c=(i<0?pv.prev:pv.next||pv.plus)?INK:0x675744;
         stroke(x,225,x-i*8,217,2,c);stroke(x,225,x-i*8,233,2,c);
     }
-    keys(383,false,!pv.empty);
+    keys(false,!pv.empty);
     if(pv.plus)dl_icon(&dm_plus24,446,190,GOLD);
 }
 static void milk_brewing(void){
@@ -253,28 +251,22 @@ static void milk_brewing(void){
     weight_chip(171);
     int n=ww_n(),w0=wv.w0;float max=100;
     for(int i=0;i<n;i++)max=fmaxf(max,p->g[w0+i]);
-    int last=69;
+
     for(int i=0;i<n;i++){
         int j=w0+i,x=240+80*i-(n-1)*40;int h=lroundf(32*p->g[j]/max)+9;
-        dl_frame(x-31,232,62,60,14,SAND,2);dl_box(x-30,227,60,15,0,NIGHT);
-        dl_box(x-28,289-h,56,h,10,0x544332);
+        dl_frame(x-31,211,62,60,14,SAND,2);dl_box(x-30,206,60,15,0,NIGHT);
+        dl_box(x-28,268-h,56,h,10,0x544332);
         for(int k=0;k<h-9;k++){
             int v=135-k*60/h;
-            dl_box(x-28,289-h+k,56,1,0,(v<<16)|((v-19)<<8)|(v-40));
+            dl_box(x-28,268-h+k,56,1,0,(v<<16)|((v-19)<<8)|(v-40));
         }
-        neo(x,262,22,INK,fmt("%.0f",(double)p->g[j]));
-        int at=(int)p->start_s[j];
-        int xx=95+(n==1?0:i*288/(n-1));
-        neo(xx,369,15,SAND,fmt("%02d:%02d",at/60,at%60));
-        int y=354-(int)(p->flow[j]*3.5f);
-        stroke(last,354,xx,354,1,0xb89878);
-        stroke(xx,354,xx+9,y,2,0xbea080);stroke(xx+9,y,xx+23,y,2,0xbea080);stroke(xx+23,y,xx+34,354,2,0xbea080);
-        last=xx+34;
+        neo(x,241,22,INK,fmt("%.0f",(double)p->g[j]));
     }
-    if(w0>0)dl_icon(&dm_left,47,260,GOLD);
-    if(w0+n<p->n)dl_icon(&dm_right,433,260,GOLD);
-    if(mk_scale_time_only())dl_text(240,208,0,CORAL,&nkt20,"시간 기준");
-    keys(412,false,wv.can);
+    bw_line_page(p,w0,-1,0,-1);
+    if(w0>0)dl_icon(&dm_left,47,241,GOLD);
+    if(w0+n<p->n)dl_icon(&dm_right,433,241,GOLD);
+    if(mk_scale_time_only())dl_text(240,196,0,CORAL,&nkt20,"시간 기준");
+    keys(false,wv.can);
 }
 static void milk_smart(void){
     dial_base();
@@ -291,10 +283,11 @@ static void milk_smart(void){
     for(int y=216;y<290;y+=6)stroke(400,y,400,y+2,1,SAND);
     dot(400,216,4,INK);neo(435,215,15,SAND,fmt("%.1f",(double)g_prefs.sm_g));
     neo(435,238,15,SAND,"g");neo(80,309,15,SAND,"0초");
-    neo(399,309,15,INK,fmt("%.0f초",(double)g_prefs.sm_s));weight_chip(338);
+    neo(399,309,15,INK,fmt("%.0f초",(double)g_prefs.sm_s));
     float grams;bool linked=mk_scale_weight(&grams);
-    if(!linked)dl_text(240,371,0,CORAL,&nkt20,"저울 연결 필요");
-    keys(412,false,pl_ready()&&linked);
+    if(linked)weight_chip(322);
+    else dl_text(240,322,0,CORAL,&nkt20,"저울 연결 필요");
+    keys(false,pl_ready()&&linked);
 }
 static void milk_clock(void){
     dial_base();int64_t now=0;hal_clock(&now);int sec=now%60;

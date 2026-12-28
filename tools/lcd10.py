@@ -2,7 +2,7 @@
 
 def apply_lcd(root, fw):
     ui = fw/'src/ui'
-    for name in ('lcd.inc','glyphs.h','touch.inc','cards.inc'):
+    for name in ('lcd.inc','glyphs.h','touch.inc'):
         (ui/name).write_bytes((root/'firmware/lcd'/name).read_bytes())
 
     def splice(s, start, end, replacement):
@@ -15,12 +15,9 @@ def apply_lcd(root, fw):
     def block(a,b):
         i=s.index(a)
         return s[i:s.index(b,i)]
-    # Native card storage and smart-start preconditions, separated from obsolete widgets.
-    legacy=block('typedef struct { uint8_t used; char name[100]', 'static const char *bn_date')
-    legacy+=block('static void bean_edit(int i)', 'static void ev_bn_add')
-    legacy+=block('static void be_dose(float v)', 'static void bean_apply(')
-    legacy+=block('static void sm_set_g(float v)', '/* the page as on the reference web simulator: targets')
-    (ui/'pl_native.inc').write_text(legacy.replace('BC','PLBC'))
+    # Retain only the native smart-start preconditions.
+    legacy=block('static void sm_set_g(float v)', '/* the page as on the reference web simulator: targets')
+    (ui/'pl_native.inc').write_text(legacy)
     s=splice(s,'    static md_dirty_t d;   /* only what changed: the hand','\n}', '''    static uint32_t last;
     int64_t ct = 0;
     hal_clock(&ct);
@@ -59,13 +56,12 @@ def apply_lcd(root, fw):
     main=ui/'ui_naoken.c'
     s=main.read_text().replace('{ "크림", th1 }','{ "크림", th6 }').replace('{ "앰버", th6 }','{ "앰버", th1 }')
     s=s.replace('M_PORD, M_N };','M_PORD, M_PLTEMP, M_N };').replace('"ProfileOrder" };','"ProfileOrder", "Temperature" };')
-    s=s.replace('#include "ui_naoken_ring.inc"', '#include "pl_native.inc"\n#include "lcd.inc"\n#include "cards.inc"\n#include "touch.inc"\n#include "ui_naoken_ring.inc"')
+    s=s.replace('#include "ui_naoken_ring.inc"', '#include "pl_native.inc"\n#include "lcd.inc"\n#include "touch.inc"\n#include "ui_naoken_ring.inc"')
     s=s.replace('case M_HOME: update_home(s); break;', '''case M_HOME: pl_home_update(s); break;
     case M_SMART: case M_PLTEMP: pl_aux_update(); break;''')
-    s=s.replace('case M_PROF: prof_values(); break;', 'case M_PROF: prof_values(); break;\n    case M_BEANS: case M_BEANE: dp_all(); break;')
     a=s.index('static void (*const BUILD_ALL[]')
     b=s.index('};',a)
-    builds=s[a:b].replace('build_home,','pl_build_home, pl_build_aux, pl_build_cards,').replace('build_prof,','pl_build_prof,').replace('build_clock,','pl_build_clock,').replace('build_brewing,','pl_build_brew,')
+    builds=s[a:b].replace('build_home,','pl_build_home, pl_build_aux,').replace('build_prof,','pl_build_prof,').replace('build_clock,','pl_build_clock,').replace('build_brewing,','pl_build_brew,')
     s=s[:a]+builds+s[b:]
     s=s.replace('case M_PROF: {\n        /* work log 122',"""case M_PROF: {
         static bool flushing;
