@@ -153,7 +153,7 @@ def prepare(device_https=True):
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '11 20261229 3\n')
+    write(FW/'tools/build_number.txt', '12 20261229 3\n')
     from pwa import assets, MIME
     for name, raw in assets().items():
         write(FW / 'web' / name, raw)
