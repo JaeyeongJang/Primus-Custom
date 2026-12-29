@@ -1,12 +1,20 @@
 # Primus Local
 
-## 0.21 · KD360X 자동 업데이트
+## 0.22 · KD360X 자동 업데이트
+
+[머신 설치 안내](firmware/v0.22/README.md) · [BIN](firmware/v0.22/Primus-Local-v0.22-KD360X-test.bin) · [SHA-256](firmware/v0.22/Primus-Local-v0.22-KD360X-test.bin.sha256) · [0.22 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/1c34711c3219722a0326bc66be9f2655a22e82b7/) · [웹 및 PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/1c34711c3219722a0326bc66be9f2655a22e82b7/pwa/README.md)
+
+스마트 추출의 목표 시간과 무게를 각각 켜거나 끌 수 있습니다. 새 웹 대시보드에 프로필 보관함, 온도 그래프, 이전 추출 비교와 [제어 진단 기록](https://github.com/JaeyeongJang/Primus-Custom/blob/1c34711c3219722a0326bc66be9f2655a22e82b7/firmware/response.md)을 추가했습니다.
+
+**실물 KD360X 검증 전 시험판입니다.** 압력과 유량 제어가 바뀌었습니다. 가열과 스팀을 끄고 패들을 0에 놓은 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.22를 선택하고 LCD에서 승인하세요. 설치와 첫 추출 동안 기기 곁에 머무르세요.
+
+## 0.21 · 이전 배포
 
 [머신 설치 안내](firmware/v0.21/README.md) · [BIN](firmware/v0.21/Primus-Local-v0.21-KD360X-test.bin) · [SHA-256](firmware/v0.21/Primus-Local-v0.21-KD360X-test.bin.sha256) · [0.21 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/303869ff6c56f7b1cceca055817f8efafcb3d4d2/) · [웹 및 PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/303869ff6c56f7b1cceca055817f8efafcb3d4d2/pwa/README.md)
 
 이제 머신 기본 주소를 열면 연결 확인 화면이나 Primus Local 대시보드로 이동합니다. 기존 웹 화면과 중복 LCD 코드를 정리해 BIN이 158,224바이트 줄었습니다.
 
-가열과 스팀을 끄고 패들을 0에 놓은 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.21을 선택하세요. 설치하려면 LCD 승인이 필요합니다. 실물 KD360X 검증 전 시험판입니다.
+이전 버전은 해당 버전의 수동 설치 안내를 확인하세요.
 
 ## 0.20 · 이전 배포
 
