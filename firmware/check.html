@@ -19,7 +19,7 @@ button,a{cursor:pointer;background:#264f3c;color:white;font-weight:650;text-deco
 small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-variant-numeric:tabular-nums}
 #login[hidden]+#rememberLabel{display:none!important}#exit{background:#e4e8df;color:#274630}footer{margin-top:16px}a{display:block;margin-top:14px}
 </style>
-<header>PRIMUS / 0.18 <span>로컬 · 프로필과 저울</span></header>
+<header>PRIMUS / 0.20 <span>로컬 · 프로필과 저울</span></header>
 <h1>머신 연결 확인</h1>
 <p id="addr"></p>
 <section>
@@ -29,6 +29,8 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <div class="row">펌웨어 <b id="fw">—</b></div>
 <div class="row">최근 응답 <b id="last">—</b></div>
 <div class="row">수신 횟수 · 응답 시간 <b id="count">—</b></div>
+<div class="row">최근 20회 중앙값 / 최대 <b id="range">—</b></div>
+<div class="row">최대 지연 시 LCD 대기 / 처리 <b id="peak">—</b></div>
 <div class="row">메인보드 통신 <b id="link">—</b></div>
 <div class="row">LCD 화면 <b id="scr">—</b></div>
 <div class="row">머신 오류 코드 <b id="err">—</b></div>
@@ -46,21 +48,23 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <p>오류가 표시되거나 메인보드가 끊기면 머신 사용을 중단하고 LCD를 확인하세요.</p></footer>
 <script>
 'use strict'
+/*latency.js*/
 const el=id=>document.getElementById(id)
 const put=(id,text)=>el(id).textContent=text
 const fields=['pressure','flow','t_hw','t_gp']
-let epoch=0, count=0, timer
+let epoch=0, count=0, timer, watching=false, pending=false
 put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
 function report(msg,ok=false){put('msg',msg);el('msg').className=ok?'good':''}
 function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=el('next').hidden=true}
 async function get(url){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),2800)
  try{
-  const r=await fetch(url,{cache:'no-store',signal:ctl.signal,redirect:'error'})
+  const sample=url==='/live'?await liveTiming.request(url,ctl.signal):null
+  const r=sample?sample.response:await fetch(url,{cache:'no-store',signal:ctl.signal,redirect:'error'})
   if(r.status===429)throw Error(url.startsWith('/pin')?'PIN 입력 잠금 · 5분 후 다시 시도하세요.':'다른 기기의 접속을 종료하고 다시 시도하세요.')
   if(r.status===403)throw Error(url.startsWith('/pin')?'PIN을 확인하세요. 5회 오류 시 5분간 잠깁니다.':'인증이 만료됐습니다. PIN을 다시 입력하세요.')
   if(!r.ok)throw Error('응답 오류 HTTP '+r.status)
-  return await r.text()
+  return sample||await r.text()
  }catch(e){
   if(e instanceof TypeError||e.name==='AbortError')throw Error('수신 중단 · Wi-Fi와 LCD의 웹 연결을 확인하세요.')
   throw e
@@ -68,19 +72,22 @@ async function get(url){
 }
 function failed(id,e){
  if(id!==epoch)return
- clearValues();el('login').hidden=false;el('submit').disabled=false
+ watching=false;clearValues();el('login').hidden=false;el('submit').disabled=false
  report(e.message)
 }
 async function poll(id){
- if(id!==epoch)return
+ if(id!==epoch||pending||!watching||document.hidden)return
+ pending=true
  try{
-  const t=performance.now(),body=await get('/live')
+  const {body,sample}=await get('/live')
   if(id!==epoch)return
   let x
   try{x=JSON.parse(body)}catch{}
   if(!x||!fields.every(k=>Number.isFinite(x[k]))||![0,1].includes(x.link_ok)||!Number.isInteger(x.err)||!Number.isInteger(x.scr))throw Error('상태 응답 형식을 확인할 수 없습니다.')
   put('last',new Date().toLocaleTimeString('ko-KR'))
-  put('count',++count+'회 · '+Math.round(performance.now()-t)+' ms')
+  put('count',++count+'회 · '+liveTiming.record(sample)+' ms')
+  const stats=liveTiming.stats()
+  put('range',stats.range);put('peak',stats.peak)
   put('link',x.link_ok?'정상':'끊김')
   put('scr',['기타','홈','추출 / 결과','브루잉'][x.scr]||'기타')
   put('err',x.err||'없음')
@@ -91,7 +98,12 @@ async function poll(id){
   el('next').hidden=!good||!location.hostname.endsWith('.local')||!!navigator.standalone
   timer=setTimeout(()=>poll(id),750)
  }catch(e){failed(id,e)}
+ finally{if(id===epoch)pending=false}
 }
+document.addEventListener('visibilitychange',()=>{
+ clearTimeout(timer)
+ if(!document.hidden)poll(epoch)
+})
 el('login').onsubmit=async ev=>{
  ev.preventDefault()
  clearTimeout(timer)
@@ -105,16 +117,16 @@ el('login').onsubmit=async ev=>{
   if(id!==epoch)return
   const fw=/fw:"([^"]{1,32})"/.exec(home)?.[1]
   if(!fw||!home.includes('window.NK='))throw Error('세션을 열 수 없습니다. 쿠키 설정을 확인하세요.')
-  put('fw',fw);count=0;el('login').hidden=true
+  put('fw',fw);count=0;liveTiming.reset();el('login').hidden=true;watching=true;pending=false
   poll(id)
  }catch(e){failed(id,e)}
 }
 el('exit').onclick=async()=>{
- epoch++;clearTimeout(timer);clearValues();el('submit').disabled=true
+ epoch++;watching=pending=false;clearTimeout(timer);clearValues();el('submit').disabled=true
  try{
   await get('/logout');el('exit').hidden=true;report('로그아웃했습니다.')
  }catch{report('로그아웃을 확인할 수 없습니다. LCD에서 웹 연결을 꺼 주세요.')}
- for(const k of ['fw','last','count'])put(k,'—')
+ for(const k of ['fw','last','count','range','peak'])put(k,'—')
  el('login').hidden=false;el('submit').disabled=false
 }
 window.onpageshow=e=>{if(e.persisted)location.reload()}

@@ -37,7 +37,8 @@ else:
 assert len(pages) == 2
 for page in pages.values():
     assert not re.search(rb'/a/(?:check|primus)\.html\?', gzip.decompress(page))
-assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes()
+assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes().replace(
+    b'/*latency.js*/',(ROOT/'firmware/dashboard/latency.js').read_bytes())
 
 
 class MockLCD(BaseHTTPRequestHandler):

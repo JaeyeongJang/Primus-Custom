@@ -33,6 +33,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert '#include "identity.inc"' in device and '#include "server.inc"' in device
     assert 'httpd_start(&srv, &c)' in device and 'httpd_stop(srv)' in device
     assert 'PRIVATE KEY' not in device
+    assert (PORT/'live.inc').read_bytes()==(root/'firmware/pwa/live.inc').read_bytes()
+    assert 'if (strcmp(mrq.path,"/live")) return ESP_FAIL;' in device
+    assert 'r->method==HTTP_GET && mout && rs.status==200 && !rs.set_cookie[0]' in device
+    assert 'httpd_resp_set_hdr(r,"X-Primus-Busy","lcd")' in device
     server=(PORT/'server.inc').read_text()
     assert 'httpd_ssl_start(&msrv,&tls)' in server and 'httpd_ssl_stop(msrv)' in server
     assert '"/primus.cer",HTTP_GET,sendRoot' in server

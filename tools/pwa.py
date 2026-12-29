@@ -13,7 +13,12 @@ def assets():
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
-    items={'primus.html':page.encode(),'check.html':(ROOT/'firmware/check.html').read_bytes()}
+    check=(ROOT/'firmware/check.html').read_text(encoding='utf8')
+    token='/*latency.js*/'
+    assert page.count(token)==check.count(token)==1
+    timing=(D/'latency.js').read_text(encoding='utf8')
+    items={name:html.replace(token,timing).encode()
+           for name,html in [('primus.html',page),('check.html',check)]}
     items.update({name:(D/name).read_bytes() for name in MIME if name not in items})
     rev=sha256(b''.join(items.values())).hexdigest()[:16]
     items['sw.js']=items['sw.js'].replace(b'__REVISION__',rev.encode())

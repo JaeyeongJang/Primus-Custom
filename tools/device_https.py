@@ -11,7 +11,7 @@ def splice(s, start, end, replacement):
 
 
 def configure(fw, port, replace, write):
-    for name in ('identity.inc', 'server.inc'):
+    for name in ('identity.inc', 'server.inc', 'live.inc'):
         write(port / name, (SRC / name).read_bytes())
     web = fw / 'src/web'
     ui = fw / 'src/ui'
@@ -23,9 +23,35 @@ def configure(fw, port, replace, write):
     s = splice(s, 'extern "C" int hal_mirror_serve(bool on)', '\n#else',
                '#include "identity.inc"\n#include "server.inc"\n')
     # Stop must not wait indefinitely for a handler blocked on the LCD mutex.
-    for call in ('fw_mirror_take_post(&mrq, &mpb)', 'fw_mirror_take(&mrq)'):
-        s = replace(s, 'nkp_lock(); ' + call,
-                    'if (!mx || xSemaphoreTakeRecursive(mx,pdMS_TO_TICKS(250))!=pdTRUE) return ESP_FAIL; ' + call)
+    s = replace(s, 'static esp_err_t mirror_any(httpd_req_t *r)',
+                '#include <lwip/sockets.h>\n#include "live.inc"\nstatic esp_err_t mirror_any(httpd_req_t *r)')
+    s = replace(s, '    fw_mresp_t rs; memset(&rs, 0, sizeof rs);',
+                '    uint32_t waiting=0, acquired=0;\n    fw_mresp_t rs; memset(&rs, 0, sizeof rs);')
+    s = replace(s, 'nkp_lock(); fw_mirror_take_post(&mrq, &mpb)',
+                'if (!mx || xSemaphoreTakeRecursive(mx,pdMS_TO_TICKS(250))!=pdTRUE) return ESP_FAIL; fw_mirror_take_post(&mrq, &mpb)')
+    s = replace(s, 'nkp_lock(); fw_mirror_take(&mrq); nkp_unlock();', """
+        uint32_t started=millis();
+        if (!mx || xSemaphoreTakeRecursive(mx,pdMS_TO_TICKS(250))!=pdTRUE) {
+            if (strcmp(mrq.path,"/live")) return ESP_FAIL;
+            // A complete response keeps the TLS connection reusable. Never
+            // replay a control, login or other state-changing request.
+            httpd_resp_set_status(r,"503 Service Unavailable");
+            httpd_resp_set_hdr(r,"Cache-Control","no-store");
+            httpd_resp_set_hdr(r,"X-Primus-Busy","lcd");
+            return httpd_resp_send(r,"",0);
+        }
+        acquired=millis();
+        waiting=acquired-started;
+        fw_mirror_take(&mrq); nkp_unlock();
+    """)
+    s = replace(s, '    return httpd_resp_send(r, mout ? mout : "", (ssize_t)n);', """
+    if (r->method==HTTP_GET && mout && rs.status==200 && !rs.set_cookie[0] &&
+        !rs.location[0] && !strcmp(rs.ctype,"application/json") &&
+        (!strcmp(mrq.path,"/live") || !strcmp(mrq.path,"/shot") ||
+         !strcmp(mrq.path,"/info") || !strcmp(mrq.path,"/brew") ||
+         !strcmp(mrq.path,"/prof") || !strcmp(mrq.path,"/history")))
+        return pl_json_reply(r,mout,n,waiting,millis()-acquired);
+    return httpd_resp_send(r, mout ? mout : "", (ssize_t)n);""")
     s = replace(s, '            if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;',
                 '            if (k == HTTPD_SOCK_ERR_TIMEOUT) return ESP_FAIL;')
     write(path, s)

@@ -1,4 +1,5 @@
 'use strict'
+/*latency.js*/
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const html=(id,v)=>{if($(id)._view!==v){$(id).innerHTML=v;$(id)._view=v}}
@@ -25,7 +26,7 @@ const faultNames=['메인보드 연결','AC 전원','보일러 센서','그룹 �
 const keys=['home','espresso','brew','history','device']
 let tab='home',live=null,br=null,info=null,profiles=null,selected=null,preset=null,detail=null
 let source='local',recIndex=0,cloud=[],archive=null,scan=0,invalid=0,stamp=0,rt=0,fw='',lastUptime=0
-let run=null,result=null,history=[],notice='',failed='',busy=false,missed=0
+let run=null,result=null,history=[],notice='',failed='',busy=false,missed=0,deferredReads=0
 let due={brew:0,prof:0,info:0,detail:0,slot:0}
 const storage='primus08.shots'
 try{const saved=JSON.parse(localStorage.getItem(storage)||'[]');if(Array.isArray(saved))history=saved.filter(x=>x&&Array.isArray(x.points)).slice(0,20)}catch{}
@@ -224,7 +225,7 @@ function historyTab(){
   '<button class="soft" style="margin-top:18px" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>')
 }
 function device(){
- const x=info||{},l=live
+ const x=info||{},l=live,latency=liveTiming.stats()
  const card=(k,a)=>'<article><h2>'+k+'</h2>'+rows(a)+'</article>'
  const schedule=(l.sc||'0').split(';')
  const timings=schedule.slice(1).map((s,i)=>{
@@ -233,7 +234,7 @@ function device(){
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })
  html('deviceCards',[
-  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한','프로필 편집'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
+  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['최근 20회 중앙값 / 최대',latency.range],['최대 지연 시 LCD 대기 / 처리',latency.peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한','프로필 편집'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
   card('블루투스 저울',[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],['배터리',battery()],['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]]),
   card('추출 상태',[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']]),
   card('가열과 급수',[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]]),
@@ -288,18 +289,19 @@ document.addEventListener('click',e=>{
  }
  render()
 })
-async function get(path){
+async function get(path,measure=false){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3200)
  try{
-  const r=await fetch(path,{signal:ctl.signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
+  const result=measure?await liveTiming.request(path,ctl.signal):null
+  const r=result?result.response:await fetch(path,{signal:ctl.signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
   if(r.status===403)throw Error('auth')
   if(!r.ok)throw Error('HTTP '+r.status)
-  return await r.json()
+  return result?{data:JSON.parse(result.body),sample:result.sample}:await r.json()
  }finally{clearTimeout(timer)}
 }
 async function side(key){
  const time=Date.now()
- if(key==='info'){due.info=time+1600;info=await get('/info')}
+ if(key==='info'){info=await get('/info');due.info=Date.now()+(rt>=500?3500:1600)}
  if(key==='brew'){
   due.brew=time+5000
   const b=await get('/brew')
@@ -330,29 +332,31 @@ async function side(key){
 }
 function nextRead(){
  const t=Date.now()
+ if(document.hidden||sending)return
+ if(run)return due.info<=t&&rt<500?'info':undefined
  if(tab==='espresso'&&selected!=null&&due.detail<=t)return 'detail'
  if(tab==='espresso'&&due.prof<=t)return 'prof'
  if(tab==='brew'&&due.brew<=t)return 'brew'
  if(due.info<=t)return 'info'
- if(!run&&due.brew<=t)return 'brew'
- if(!run&&due.prof<=t)return 'prof'
- if(run||live.scr!==1||live.act||live.mo||live.err||!live.link_ok)return
- if(!document.hidden&&!locked()&&!sending&&!$('editor').open&&t>=cooldown&&t>=retryAt&&nextJob())return 'upload'
+ if(due.brew<=t)return 'brew'
+ if(due.prof<=t)return 'prof'
+ if(live.scr!==1||live.act||live.mo||live.err||!live.link_ok)return
+ if(!locked()&&!$('editor').open&&t>=cooldown&&t>=retryAt&&nextJob())return 'upload'
  if(missingProfile()!=null&&t>=prefetchAt)return 'background'
  if(t>=rescanAt){resetArchive();rescanAt=t+120000;checked.clear()}
  if(due.slot<=t&&(scan<20||cloud.some(x=>!x.points)))return 'slot'
 }
 async function poll(){
- if(busy)return
+ if(busy||(document.hidden&&!run))return
  busy=true;clearTimeout(timer)
  const start=performance.now()
  try{
   if(!connected)await session()
   const from=run?.mode==='espresso'?run.points.length:live?.hist_n||0
-  const l=await get('/live?from='+from)
+  const {data:l,sample}=await get('/live?from='+from,true)
   delete l.sreg
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
-  rt=Math.round(performance.now()-start)
+  rt=liveTiming.record(sample)
   if(l.uptime_ms<lastUptime){
    finish('머신 재시작',true);result=null;connected=false
    await session()
@@ -360,12 +364,20 @@ async function poll(){
   lastUptime=l.uptime_ms
   if(!live||live.prof!==l.prof)due.prof=0
   live=l
+  const received=Date.now()
   if(l.scr===3||run?.mode==='brew')await side('brew')
   await consume(l,l.scr===3||run?.mode==='brew'?br:null)
-  stamp=Date.now();missed=0;connected=true;problem=''
+  stamp=received;missed=0;connected=true;problem=''
   render()
+  // Leave room for the next sample after a slow response. Keep explicit
+  // reads and pending writes available even on a consistently slow link.
   const key=nextRead()
   if(key){
+   if(rt>=500&&(key==='slot'||key==='background')&&deferredReads<3){
+    deferredReads++
+    return
+   }
+   deferredReads=0
    try{await side(key);failed='';render()}
    catch(e){if(['auth','different'].includes(e.message))throw e;prefetchAt=retryAt=Date.now()+5000;failed='일부 정보를 읽지 못했습니다. 다시 조회합니다.';render()}
   }
