@@ -361,8 +361,8 @@ static void pl_pour_page(void){
 }
 static void pl_bs_page(void){
     const br_preset_t *p=bp();
-    int k=bw_edit,w0=bw_w0(p,k),n=p->n<BW_WIN?p->n:BW_WIN;
-    neo(240,49,22,dl_c(D_TXT),g_prefs.br_preset<3?fmt("프리셋 %d",g_prefs.br_preset+1):"임시");
+    int k=bw_edit,w0=bw_w0(p,k);
+    neo(240,49,22,dl_c(D_TXT),fmt("프리셋 %d",g_prefs.br_preset+1));
     neo(240,108,bp_total(p)>=1000?29:48,dl_c(D_TXT),fmt("%.0f",(double)bp_total(p)));
     neo(302,120,18,GOLD,"g");
     neo(119,108,22,CORAL,fmt("%d°C",p->temp));

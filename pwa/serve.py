@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from pwa import MIME, assets
 
-READ = re.compile(r'/(?:|pin\?v=[0-9]{6}&r=[01]|logout|info|live(?:\?from=\d+)?|shot\?from=\d+|'
+READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|live(?:\?from=\d+)?|shot\?from=\d+|'
                   r'prof(?:\?i=\d+)?|brew|history\?slot=\d+(?:&from=\d+)?)')
 PRIVATE = [ipaddress.ip_network(x) for x in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
 
@@ -78,7 +78,12 @@ class Handler(BaseHTTPRequestHandler):
         headers['Cookie'] = '; '.join(tokens)
         conn = http.client.HTTPConnection(server.target,timeout=3)
         try:
-            conn.request(self.command,self.path,body=body,headers=headers)
+            # Only this optional adapter talks to older HTTP firmware. Translate
+            # its bootstrap response here so both PWA pages use the same JSON.
+            upstream = '/' if self.path == '/session' else self.path
+            if upstream == '/':
+                headers['Accept'] = '*/*'
+            conn.request(self.command,upstream,body=body,headers=headers)
             r = conn.getresponse()
             data = r.read(512*1024)
             cookie = None
@@ -91,10 +96,31 @@ class Handler(BaseHTTPRequestHandler):
                 age = re.search(r'Max-Age=(\d+)',raw)
                 if age:
                     cookie += '; Max-Age='+age[1]
-            # The device root is used solely for session bootstrap, never execute its HTML.
-            if self.path=='/':
-                fields = re.findall(rb'(dev|fw|csrf):"([^"<>]{1,40})"',data)
-                data = b'window.NK={'+b','.join(k+b':"'+v+b'"' for k,v in fields)+b'}'
+            if upstream.split('?', 1)[0] == '/live' and r.status == 200:
+                # Older PC-connected firmware can still return its account list.
+                try:
+                    live = json.loads(data)
+                    if isinstance(live,dict) and 'sreg' in live:
+                        live.pop('sreg')
+                        data = json.dumps(live,separators=(',',':')).encode()
+                except (ValueError,UnicodeError):
+                    return self.reply(502)
+            if upstream == '/':
+                fields = dict(re.findall(rb'(dev|fw|csrf):"([^"<>]{1,40})"',data))
+                if self.path == '/session':
+                    value = {k.decode():v.decode('utf8','replace') for k,v in fields.items()}
+                    return self.reply(r.status,json.dumps(value).encode(),'application/json',cookie)
+                if r.status == 200 and 'text/html' in self.headers.get('Accept',''):
+                    self.send_response(302)
+                    self.send_header('Location','/a/primus.html' if fields else '/a/check.html')
+                    self.send_header('Cache-Control','no-store')
+                    self.send_header('Content-Length','0')
+                    if cookie:
+                        self.send_header('Set-Cookie',cookie)
+                    self.end_headers()
+                    return
+                # A cached pre-upgrade PWA still reads this as plain text.
+                data = b'window.NK={'+b','.join(k+b':"'+v+b'"' for k,v in fields.items())+b'}'
             self.reply(r.status,data,'text/plain; charset=utf-8',cookie)
         except (OSError,http.client.HTTPException):
             self.reply(502)

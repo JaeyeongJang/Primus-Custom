@@ -288,7 +288,7 @@ static void milk_profile(void){
     if(pv.plus)dl_icon(&dm_plus24,446,190,GOLD);
 }
 static void milk_brewing(void){
-    if(wv.st){bw_page();return;}
+    if(wv.st){pl_pour_page();return;}
     dial_base();
     const br_preset_t *p=bp();int preset=g_prefs.br_preset;
     int a=184+(p->temp-70)*75/30;
@@ -306,7 +306,7 @@ static void milk_brewing(void){
     neo(248+w/2,131,18,SAND,"g");
     neo(113,131,22,nk_th()==6?0xffbd66:GOLD,fmt("%d°C",p->temp));
     neo(112,167,15,SAND,fmt("현재 %s°C",pl_reading(ctrl_status(),1)));
-    neo(366,131,22,GOLD,preset>2?"임시":fmt("%d/3",preset+1));
+    neo(366,131,22,GOLD,fmt("%d/3",preset+1));
     dl_box(326,150,82,35,18,pl_surface(0x604831));dl_icon(&dm_edit20,349,167,INK);neo(379,167,15,INK,"편집");
     weight_chip(171);
     int n=ww_n(),w0=wv.w0;float max=100;

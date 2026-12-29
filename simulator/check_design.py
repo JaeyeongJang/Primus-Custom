@@ -216,25 +216,30 @@ def check_palettes():
 
 
 def check_ring(content):
-    # Compare the final pixels with the frame just before the inset ring.
+    # The ring is drawn last. Compare it to the content, and the side cards
+    # to the flat background captured before the first control is drawn.
     # Side cards may reach the bezel. Tabs and keys must leave room.
     ring, top, left, right = run("""()=>{
-        const arc=ctx.arc
+        const arc=ctx.arc,fill=ctx.fillRect
         const pixels=()=>new Uint32Array(ctx.getImageData(0,0,960,960).data.buffer)
-        let bg
+        let bg,content
+        ctx.fillRect=function(x,y,w,h){
+            fill.call(this,x,y,w,h)
+            if(!x&&!y&&w===480&&h===480)bg=pixels()
+        }
         ctx.arc=function(x,y,r,...args){
-            if(x===240&&y===240&&r===229)bg=pixels()
+            if(x===240&&y===240&&r===229)content=pixels()
             return arc.call(this,x,y,r,...args)
         }
-        try{paint()}finally{ctx.arc=arc}
-        if(!bg)throw Error('Missing circular inset')
+        try{paint()}finally{ctx.arc=arc;ctx.fillRect=fill}
+        if(!bg||!content)throw Error('Missing circular inset')
         const now=pixels()
         let ring=0,top=0,left=0,right=0
         for(let y=0;y<960;y++)for(let x=0;x<960;x++){
             const i=y*960+x
             if(now[i]===bg[i])continue
             const radius=Math.hypot(x+.5-480,y+.5-480)/2
-            if(radius>228&&radius<230)ring++
+            if(radius>228&&radius<230&&now[i]!==content[i])ring++
             if(radius>219&&radius<227&&y<232)top++
             if(radius>232&&radius<238&&Math.abs(y-480)<110){
                 if(x>480)right++

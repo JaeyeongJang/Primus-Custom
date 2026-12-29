@@ -55,7 +55,7 @@ bool hal_store_load(const char *key,void *buf,size_t n) {
     hs_file_t *h=buf; h->s.magic=SHOT_MAGIC; h->seq=118; return true;
 }
 #include "history.inc"
-''' + between('static const char *qget(', 'static const char *qacct(') + '''
+''' + between('static const char *qget(', 'static const char *cookie_value(') + '''
 #include "monitor.inc"
 ''' + between('typedef struct { char *o; size_t cap, n; } wb_t;', '/* work log 594: the point arrays') + r'''
 #include "format.inc"

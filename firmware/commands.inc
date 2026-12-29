@@ -1,9 +1,13 @@
+    fields_t fields;
     char cmd[8];
-    float v = 0, pl = 0;
-    if (!printable || !js_word(body,"cmd",cmd,sizeof cmd) ||
-        !js_num(body,"pl",&pl) || (pl != 9 && pl != 12) || !js_num(body,"v",&v) || (int)v != v) {
+    if (!printable || !read_fields(body, &fields) || !read_word(&fields, K_CMD, cmd, sizeof cmd)) {
         Q.kind = R_CTL_BAD; return;
     }
+    float v = fields.number[K_V], pl = fields.number[K_PL];
+    if ((pl != 9 && pl != 12) || (int)v != v) {
+        Q.kind = R_CTL_BAD; return;
+    }
+    unsigned extra = fields.seen & ~(FIELD(K_PL) | FIELD(K_V) | FIELD(K_CMD));
     const ctrl_status_t *st = ctrl_status();
     if (ui_naoken_web_screen()!=1 || ui_naoken_web_sleep() || st->act!=ACT_NONE ||
         ctrl_steam_running() || st->err || !st->link_ok || ctrl_machine_off_now() ||
@@ -18,7 +22,6 @@
             (strcmp(cmd,"tare") && strcmp(cmd,"pick") && strcmp(cmd,"preset"))) {
             Q.kind=R_CTL_BAD; return;
         }
-        extern const char *pl_local_action(const char *,int,const char **);
         const char *message=NULL;
         const char *err=pl_local_action(cmd,(int)v,&message);
         Q.kind=R_CTL; Q.c_ok=!err; Q.c_v=v;
@@ -30,14 +33,21 @@
     // Receipt tests never enter the remote-control dispatcher.
     if (!strcmp(cmd,"probe")) {
         char key[8];
-        if (v<100 || v>999 || !js_word(body,"key",key,sizeof key) ||
+        if (v<100 || v>999 || extra != FIELD(K_KEY) || !read_word(&fields,K_KEY,key,sizeof key) ||
             (strcmp(key,"shot") && strcmp(key,"stop") && strcmp(key,"brew") &&
              strcmp(key,"heat") && strcmp(key,"steam"))) { Q.kind=R_CTL_BAD; return; }
-        extern void pl_show_receipt(int);
         pl_show_receipt((int)v);
         Q.kind=R_CTL; Q.c_ok=true; Q.c_v=v;
         strcpy(Q.c_cmd,"probe"); strcpy(Q.c_code,"rx"); strcpy(Q.c_msg,key);
         return;
     }
-    int c = !strcmp(cmd,"pset") ? UI_RM_PSET : !strcmp(cmd,"bset") ? UI_RM_BSET : 0;
-    if (!c) { Q.kind=R_CTL_BAD; return; }
+    const unsigned steps = FIELD(K_K) | FIELD(K_M) | FIELD(K_SC) | FIELD(K_W) | FIELD(K_S);
+    bool espresso = !strcmp(cmd, "pset");
+    if (espresso) {
+        if (!extra || extra & ~(FIELD(K_NH) | FIELD(K_PI) | steps) ||
+            ((extra & steps) && (extra & steps) != steps)) {
+            Q.kind = R_CTL_BAD; return;
+        }
+    } else if (strcmp(cmd, "bset") || extra != (FIELD(K_BT) | FIELD(K_BP))) {
+        Q.kind = R_CTL_BAD; return;
+    }

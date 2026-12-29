@@ -1,15 +1,11 @@
 /* Called under the LCD lock after the local PIN, origin and command checks.
- * Only literal selection commands reach Naoken. Neither changes screen mode. */
+ * Profile selection and tare never change screen mode. */
 const char *pl_local_action(const char *cmd, int slot, const char **why)
 {
     const ctrl_status_t *s = ctrl_status();
-    *why = NULL;
-    if (cur != M_HOME || ask_o || ui_naoken_web_sleep() || ui_naoken_web_screen()!=1 ||
-        s->act != ACT_NONE || !s->link_ok || !s->have_resp || s->err ||
+    if (!pl_writable(why) || !s->have_resp ||
         (s->state != MS_PREHEAT && s->state != MS_READY) ||
-        ctrl_steam_running() || ctrl_machine_off_now() || !ctrl_paddle_at_zero() ||
-        update_status()->st != UPD_IDLE || hal_touch_count() ||
-        (ui_naoken_touch_ms && hal_millis()-ui_naoken_touch_ms < 3000u)) {
+        !ctrl_paddle_at_zero()) {
         *why = "홈 화면과 패들 위치를 확인한 후 3초간 기다려 주세요.";
         return "locked";
     }
@@ -29,9 +25,15 @@ const char *pl_local_action(const char *cmd, int slot, const char **why)
         last_tare=now;
         return NULL; /* BLE request accepted. The next weight is read separately. */
     }
-    if (!strcmp(cmd,"pick") && slot>=0 && slot<PROFILE_COUNT)
-        return ui_naoken_remote(UI_RM_PROF,slot,false,why);
-    if (!strcmp(cmd,"preset") && slot>=0 && slot<3)
-        return ui_naoken_remote(UI_RM_BPRE,slot,false,why);
-    return "bad";
+    if (!strcmp(cmd,"pick") && pl_has_profile(slot)) {
+        prof_choose(slot);
+        page_values(M_HOME);
+    } else if (!strcmp(cmd,"preset") && slot>=0 && slot<3) {
+        if (g_prefs.br_preset != slot) {
+            g_prefs.br_preset = (uint8_t)slot;
+            prefs_save();
+        }
+    } else return "bad";
+    pl_local_activity();
+    return NULL;
 }

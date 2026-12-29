@@ -7,7 +7,9 @@ static void pl_qr_view(void)
     int remaining=0;
     bool online=nk_mirror_addr()[0] && hal_wifi_status(NULL)==2;
     const char *digest=NULL;
+#ifdef PL_DEVICE_HTTPS
     if (online && pl_cert_page) digest=pl_https_cert(url,sizeof url);
+#endif
     bool ready=online && (pl_cert_page ? digest!=NULL :
                           nk_mirror_qr_local(url,sizeof url,&remaining));
     const char *title=!g_prefs.wifi_on?"Wi-Fi 꺼짐":

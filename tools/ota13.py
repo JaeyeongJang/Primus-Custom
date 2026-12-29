@@ -41,7 +41,7 @@ static void http_run(void)
     pl_https();
     pl_tls_task=NULL;
 ''')
-    s = replace(s, '    return false; // No placeholder HTTP requests (logs, Internet RC, OTA list).',
+    s = replace(s, '    if (http_alive || sta_st != 2 || !url) return false;',
                 '''    if (http_alive || sta_st!=2 || !method || strcmp(method,"GET") || headers || body || n ||
         !url || !pl_url(url) || flags!=HAL_HTTP_NET_TASK) return false;''')
     s = replace(s, 'http_task, "http", 8192', 'http_task, "http", 12288')

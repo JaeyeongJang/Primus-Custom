@@ -11,7 +11,9 @@ static void catalog(ctrl_status_t *st) {
     snap("water",M_WATER);snap("scale",M_SCALE);snap("scan",M_SCREG);
     snap("extract",M_EXTRACT);snap("clean",M_CLEAN);gl[M_CLEAN].offset=9999;snap("clean2",M_CLEAN);
     snap("system",M_SYSTEM);gl[M_SYSTEM].offset=9999;snap("system2",M_SYSTEM);
-    snap("wifi",M_WIFI);snap("web",M_MIRROR);nk_mirror_set(true);snap("web-on",M_MIRROR);snap("pair",M_APP);nk_mirror_set(false);snap("phones",M_MPAIR);
+    snap("wifi",M_WIFI);snap("web",M_MIRROR);nk_mirror_set(true);snap("web-on",M_MIRROR);
+    ev_mi_ctl(NULL);snap("permission",M_MIRROR);ask_close();
+    snap("pair",M_APP);nk_mirror_set(false);
     snap("updates",M_UPD);snap("info",M_INFO);
     snap("off",M_AOFF);
     show(M_HOME);hw_tap(0);snap("number",M_NUM);show(M_HOME);hw_tap(2);snap("steam",M_NUM);

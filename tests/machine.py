@@ -1,4 +1,4 @@
-"""Browser exercise for both connection modes. Only uses loopback HTTP fixtures."""
+"""Browser exercise for the PC helper. Only uses loopback HTTP fixtures."""
 import sys,threading,json,shutil,http.client
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -6,6 +6,14 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import server
+
+# Legacy controls require an explicit loopback helper. Opening the demo in a
+# loopback preview server must not silently turn it into a device controller.
+demo = (Path(__file__).resolve().parents[1] / 'Primus-Local.html').read_text(encoding='utf8')
+assert demo == server.bundle()
+for marker in ("request('/session'", "request('/action'", "'btmp'", "'bgo'", "id=\"pin\""):
+    assert marker not in demo, marker
+    assert marker.encode() in server.pc_page(), marker
 
 class Fake(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -18,7 +26,6 @@ class Fake(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(r)
     def do_GET(self):
         s=self.server
-        if self.path=='/a/primus.html':return self.send(server.bundle(True),mime='text/html')
         if self.path=='/favicon.ico':return self.send('')
         if self.path=='/pin?v=012345':return self.send('OK','nkw=view')
         assert 'nkw=view' in self.headers.get('Cookie','')
@@ -50,15 +57,15 @@ class Fake(BaseHTTPRequestHandler):
         else:raise AssertionError(c)
         self.send(dict(ok=True,cmd=op))
 
-def exercise(b,s,web,device):
+def exercise(b,s,web):
     s.st=0;s.p=None;s.el=0;s.esp=0;s.sent=[];s.ready=1
     p=b.new_page()
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(5500)
-    p.goto('http://127.0.0.1:'+str(s.server_port if device else web.server_port)+('/a/primus.html' if device else '/'))
+    p.goto('http://127.0.0.1:'+str(web.server_port)+'/')
     p.click('#connect')
-    if not device:p.fill('#ip','192.168.0.20')
+    p.fill('#ip','192.168.0.20')
     p.fill('#pin','012345');p.click('#ok')
     p.wait_for_selector('#connect.real')
     assert s.sent==[]
@@ -85,13 +92,12 @@ def exercise(b,s,web,device):
     assert v['mode']=='espresso' and v['samples'][-1]==[200,899,288,121],v
     assert not errors,errors
     p.close()
-    print('PASS',('device' if device else 'helper'),s.sent)
+    print('PASS','helper',s.sent)
 with ThreadingHTTPServer(('127.0.0.1',0),Fake) as s,ThreadingHTTPServer(('127.0.0.1',0),server.Handler) as web,sync_playwright() as pw:
     for srv in (s,web):threading.Thread(target=srv.serve_forever,daemon=True).start()
     b=pw.chromium.launch(executable_path=shutil.which('chromium'),args=['--no-sandbox'])
     client=http.client.HTTPConnection
     with patch('http.client.HTTPConnection',lambda ip,port,timeout:client('127.0.0.1',s.server_port,timeout=timeout)):
-        exercise(b,s,web,True)
-        exercise(b,s,web,False)
+        exercise(b,s,web)
     b.close()
     s.shutdown();web.shutdown()

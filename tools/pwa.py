@@ -15,7 +15,7 @@ def assets():
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
     check=(ROOT/'firmware/check.html').read_text(encoding='utf8')
     pages={'primus.html':page,'check.html':check}
-    for file in ['latency.js','offline.js']:
+    for file in ['session.js','latency.js','offline.js']:
         token='/*'+file+'*/'
         script=(D/file).read_text(encoding='utf8')
         for name,html in pages.items():

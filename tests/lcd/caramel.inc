@@ -1,4 +1,37 @@
 #include "ticks.inc"
+static void count_dirty(lv_event_t *e){
+ unsigned *count=lv_event_get_user_data(e);
+ (*count)++;
+}
+static void check_brew_pixels(void){
+ assert(scene_ok(cur));
+ uint16_t *partial=malloc(sizeof rgb);
+ assert(partial);
+ memcpy(partial,sc_mem,sizeof rgb);
+ dp_all();
+ assert(!memcmp(partial,sc_mem,sizeof rgb));
+ free(partial);
+}
+
+static void check_brew_editor_idle(void){
+ assert(cur==M_BRSTEP);
+ lv_display_t *display=lv_display_get_default();
+ unsigned dirty=0;
+ lv_display_add_event_cb(display,count_dirty,LV_EVENT_INVALIDATE_AREA,&dirty);
+ for(unsigned i=0;i<100;i++) { ts+=20; page_values(cur); }
+ assert(!dirty);
+ uint8_t temp=bp()->temp;
+ bp()->temp=temp==98?97:temp+1;
+ page_values(cur);
+ assert(dirty>0);
+ check_brew_pixels();
+ bp()->temp=temp;
+ page_values(cur);
+ check_brew_pixels();
+ assert(lv_display_remove_event_cb_with_user_data(display,count_dirty,&dirty)==1);
+ puts("PASS idle brew editor 100 refreshes without redraw, preset change repaints");
+}
+
 static void caramel_test(ctrl_status_t *st){
  check_ticks();
  #define TAP(x,y,page) do{finger(x,y,0,0,60);assert(cur==page);}while(0)
@@ -36,10 +69,13 @@ static void caramel_test(ctrl_status_t *st){
  TAP(112,87,M_PROF);assert(p_tab==TAB_FAV);TAP(369,87,M_PROF);assert(p_tab==TAB_HIST);
  TAP(159,383,M_HOME);
  finger(240,210,0,151,50);assert(cur==M_BREWING);FRAME("brew");
+ st->t_gp=95;page_values(cur);check_brew_pixels();
+ st->t_gp=96;page_values(cur);check_brew_pixels();
  TAP(240,60,M_PLPICK);FRAME("preset");
  int pr=g_prefs.br_preset;TAP(415,211,M_PLPICK);assert(pr==g_prefs.br_preset);
  TAP(159,405,M_BREWING);assert(pr==g_prefs.br_preset);
  TAP(348,60,M_BRSTEP);FRAME("edit");
+ check_brew_editor_idle();
  TAP(420,189,M_BRSTEP);assert(bw_edit==1);FRAME("edit1");
  int start=bp()->g[1];TAP(240,190,M_NUM);FRAME("amount");
  TAP(375,202,M_NUM);TAP(240,400,M_BRSTEP);assert(bp()->g[1]==start+5);
@@ -62,6 +98,12 @@ static void caramel_test(ctrl_status_t *st){
  }
  show(M_BREW);FRAME("shot");
  bw_st=1;bw_t0=ts-2000;bw_i=0;bw_ns=true;show(M_BREWING);FRAME("pouring");
+ for(int i=0;i<12;i++){ts+=167;page_values(cur);check_brew_pixels();}
+ bw_ns=false;bw_done_g=1;page_values(cur);check_brew_pixels();
+ bw_done_g=18.5f;ts+=300;page_values(cur);assert(!strcmp(wv.g,"18.5"));check_brew_pixels();
+ st->t_gp=90;page_values(cur);check_brew_pixels();
+ st->t_gp=96;bw_ns=true;bw_done_g=0;page_values(cur);check_brew_pixels();
+ puts("PASS time, weight, progress bars and temperature partial redraws match full brew frames");
  finger(240,417,0,0,30);assert(bw_st==1);
  finger(240,417,0,0,90);assert(bw_st==3);
  assert(st->act==ACT_NONE);

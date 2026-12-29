@@ -1,5 +1,15 @@
 # Primus Local
 
+## 개발 중인 로컬 웹 정리
+
+**소스에만 적용한 변경입니다.** 아래의 0.20 배포 파일과 자동 업데이트 목록은 그대로입니다. 0.20을 쓰는 동안에는 웹 QR이나 주소 끝의 `/a/check.html`로 접속하세요.
+
+- 새 소스에서 머신 기본 주소를 열면 로그인 상태에 따라 연결 확인 또는 Primus Local 대시보드로 이동합니다. LCD에서 기기별 HTTPS 인증서와 웹 PIN을 관리합니다.
+- 구형 모바일·태블릿 페이지, 계정 등록과 인터넷 원격 제어를 제거했습니다. LCD에서 원격 조작을 켜면 프로필 저장·선택, 저울 영점, 수신 시험이 가능합니다. 추출·가열·스팀 시작은 머신에서만 합니다.
+- 기존 에스프레소 프로필과 브루잉 프리셋의 저장 형식과 번호를 유지합니다. 이전 웹에서 목표 무게를 따로 지정한 미전송 수정본은 마지막 단계의 종료 조건을 확인하고 다시 저장하세요.
+- 진단 로그를 켜면 머신 메모리에만 기록합니다. 로그를 끄거나 재시작하면 기록이 지워집니다. 브루잉 편집 화면은 표시할 값이 바뀔 때 갱신합니다.
+- 실기용 웹은 [연결 안내](pwa/README.md)와 [서버 구조](firmware/local_web/README.md)를 참고하세요. PC용 체험판과 LCD 시뮬레이터는 별개입니다.
+
 ## 0.20 · KD360X 자동 업데이트
 
 [설치 및 변경 사항](firmware/v0.20/README.md) · [BIN](firmware/v0.20/Primus-Local-v0.20-KD360X-test.bin) · [SHA-256](firmware/v0.20/Primus-Local-v0.20-KD360X-test.bin.sha256) · [LCD 미리보기](firmware/v0.20/LCD.png) · [PWA 연결](pwa/README.md)
@@ -102,23 +112,15 @@ KD360X용 독립 로컬 웹과 온도 커피 일지용 결과 가져오기 확�
 
 프리머스에 최근 20건과 계획 50개를 브라우저별로 보관합니다. 1,800점을 초과하는 기록은 양 끝점을 포함해 1,800점으로 줄입니다. 결과는 UTF-8 JSON을 Base64로 포장하며 samples는 [경과 밀리초, 압력×100, 유량×100, 무게×100]입니다. 그래프는 측정값이 음수인 구간을 0선으로 표시합니다. 온도에는 primusCode 문자열 한 필드로 들어갑니다. 이미지나 PIN, 머신 주소, 쿠키, 계정 ID는 포함하지 않습니다. 인증된 증빙이나 암호화된 데이터는 아닙니다.
 
-## 실제 Naoken 머신과 연결
+## 구형 Naoken 펌웨어용 PC 연결 도우미
+
+`Primus-Local.html`은 가상 머신과 일지 교환 전용입니다. 구형 기기의 PIN 로그인과 조작을 처리하는 `web/pc.js`는 `server.py`를 직접 실행할 때만 포함됩니다. 지금 쓰는 Primus Local 펌웨어는 머신의 웹 QR로 접속하세요.
 
 **실물 KD360X에서 검증하지 않았습니다.** 대상은 Naoken 20261227_194_9의 로컬 웹 API입니다. 밀크펌 209는 호환 여부를 확인하지 못했습니다. 가상 추출을 위해 펌웨어를 변경할 필요는 없습니다. 연결 전에는 기존 프로필을 따로 보관하세요.
 
-### 기존 호환 펌웨어와 PC 사용
-
 Python 3.10 이상에서 start.cmd 또는 python server.py --open을 실행합니다. 이전 버전이 8765 포트를 사용한다면 먼저 종료하세요. http://127.0.0.1:8765/ 의 가상 머신 버튼을 누르고 현재 LCD의 IP와 웹 연결 PIN을 입력합니다. 머신의 웹 연결을 켜야 합니다. PC는 동일 공유기 LAN 또는 Wi-Fi의 사설망이어야 합니다. 서버는 해당 PC의 루프백에서만 대기하며 신뢰하는 사설망에서만 쓰세요. PIN은 Naoken 규격상 머신으로 평문 HTTP 전송됩니다. 외부 포트 개방은 필요 없습니다.
 
-### PC 없이 머신이 페이지를 제공하는 방식
-
-원본 Naoken 펌웨어에는 이 페이지가 없습니다. 제공한 웹 파일을 펌웨어에 포함해 빌드하고 설치한 경우에만 가능합니다. 빌드용 PC는 필요하지만 이후에는 휴대폰에서 머신에 직접 접속합니다.
-
-- 원본 소스의 별도 개발 복사본을 준비하고 이 폴더에서 `python tools/build.py "Naoken 복사본의 naoken_fw 폴더 경로"`를 실행합니다. 이 도구는 web/primus.html을 추가하고 tools/embed_web.py의 자산 목록에 /a/primus.html 하나만 추가합니다. 보드 제어 로직은 변경하지 않습니다. 기기 내장 페이지에는 공간 절약을 위해 폰트 파일을 넣지 않았습니다.
-- Naoken 복사본의 naoken_fw에서 `python tools/embed_web.py`로 웹 자산 C 파일을 생성합니다. 나머지 빌드에는 기존 Naoken 개발 환경 및 종속성이 필요합니다. 이 패키지에는 OTA 이미지가 없습니다. 해당 기기의 정상적인 빌드·복구 절차를 검증하기 전에는 설치하지 마세요.
-- 적용한 기기에서 웹 연결을 켜고 같은 Wi-Fi의 폰으로 http://머신IP/a/primus.html 을 엽니다. 가상 머신 버튼을 누르고 PIN으로 로컬 인증합니다. 브라우저가 기존 세션을 갖고 있으면 PIN을 비울 수 있습니다. 인증은 기존 Naoken API를 사용합니다.
-
-### 사용 조건
+### 구형 PC 도우미 사용 조건
 
 먼저 읽기 전용으로 머신에서 직접 실행하는 추출을 관찰하세요. 브루잉은 /brew의 누적 무게와 /live의 압력·유량을 약 400ms 주기로 요청합니다. 에스프레소는 머신 화면에서 시작하고 /live의 10Hz 기록이 있으면 이용합니다. 연결하고 모니터를 연 상태에서 시작하세요. 브라우저 백그라운드 제한과 통신 끊김으로 일부 값이 누락될 수 있습니다.
 
@@ -127,22 +129,26 @@ Python 3.10 이상에서 start.cmd 또는 python server.py --open을 실행합�
 ## 개발 환경과 원본
 
 - 이 비공개 저장소의 `vendor/Naoken_src_20261227_194_9.zip`은 제공받은 개인 사용용 원본입니다. 조건과 빌드 안내는 `vendor/README_source.txt`에 있습니다. 공개나 재배포 전 원저작자의 허락을 확인하세요. 원본은 공식 키를 포함하지 않고 서버 주소도 예시입니다.
-- 복사본에 웹을 포함해 보려면 아래를 실행하세요. 생성 파일은 Git에서 제외됩니다. 아래 과정은 설치나 플래시 쓰기를 하지 않습니다.
+- 아래 명령은 원본을 검증하고 `build/diagnostic`에 LCD와 웹 소스를 준비합니다. 머신 및 배포 이미지에는 영향을 주지 않습니다.
 
 ```sh
-python -m zipfile -e vendor/Naoken_src_20261227_194_9.zip build/naoken
-python tools/build.py build/naoken/naoken_fw
-cd build/naoken/naoken_fw
-python tools/embed_web.py
+PYTHONPATH=tools python -c 'import firmware, caramel; firmware.prepare(); caramel.apply(firmware.FW)'
+python tests/local_web.py
+python tests/https_source.py
+python tests/lcd/integrity.py
 ```
 
+- `firmware/dashboard/`와 `firmware/check.html`은 실기용 PWA입니다. `firmware/local_web/`과 `tools/primus_web.py`는 기기 서버를, `tools/embed_primus.py`는 웹 파일 6개의 압축과 포함을 담당합니다.
 - `web/`은 웹 앱과 교환 형식, `server.py`는 로컬 PC용 연결 도우미, `ondo/`는 일지 모듈과 적용 패치입니다. `ondo/README.md`를 참고하세요. 운영 사이트의 설정 파일과 계정 정보는 필요하지 않습니다.
 - 테스트에는 Python 3.10 이상과 Node.js 18 이상을 사용합니다. 브라우저 테스트 전 `python -m pip install -r requirements-dev.txt`와 `python -m playwright install chromium`을 실행하세요. 시스템에 chromium이 있으면 우선 사용합니다. 실제 로컬 도우미는 Python 표준 라이브러리만 사용합니다.
 
 ## 개발 확인
 
+- python tests/firmware.py --source, python tests/offline.py — 준비한 대시보드의 로그인, 추출 기록, 오프라인 편집과 재접속을 확인합니다.
+- python tests/bookmark.py webkit chromium — 두 브라우저 엔진에서 HTTPS 즐겨찾기와 저장한 PIN의 복원을 확인합니다.
+- bash tests/lcd/caramel.sh — LVGL 9.6.0과 GCC가 있는 환경에서 호스트용 C 서버와 LCD를 검사합니다. 테스트 결과는 build/host20에 생성됩니다.
 - node tests/codec.js — 양방향 코드 검증
-- python tests/machine.py — Playwright와 Chromium으로 내장 페이지 및 PC 도우미에서 모의 머신을 시험합니다. 외부 기기를 사용하지 않습니다.
+- python tests/machine.py — Playwright와 Chromium으로 PC 도우미와 모의 머신을 시험합니다. 외부 기기를 사용하지 않습니다.
 - python tests/browser.py --demo — demo/Ondo-Journal-Demo.html과 Primus-Local.html로 두 체험판 간 교환을 확인합니다. --demo를 생략하면 8765의 로컬 앱과 8792의 온도 테스트 복사본을 사용합니다.
 - python tools/build.py — Primus-Local.html을 다시 생성합니다. 폰트는 네이버 나눔스퀘어 네오입니다. fonts/OFL.txt를 참조하세요.
 - python tools/ondo_patch.py 기존온도소스폴더 새출력폴더 — 확인한 온도 버전에서 일지 가져오기용 파일 4개만 새로 생성합니다. 원본 파일을 수정하지 않습니다.

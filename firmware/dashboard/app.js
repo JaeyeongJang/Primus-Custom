@@ -1,4 +1,5 @@
 'use strict'
+/*session.js*/
 /*latency.js*/
 /*offline.js*/
 const $=id=>document.getElementById(id)
@@ -355,7 +356,6 @@ async function poll(){
   if(!connected)await session()
   const from=run?.mode==='espresso'?run.points.length:live?.hist_n||0
   const {data:l,sample}=await get('/live?from='+from,true)
-  delete l.sreg
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
   rt=liveTiming.record(sample)
   if(l.uptime_ms<lastUptime){

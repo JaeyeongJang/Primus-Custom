@@ -11,7 +11,10 @@ const project=(b,i,value)=>{
  return job?{...job.base,...job.expected,...(b?{n:job.expected.g.length}:{})}:value
 }
 const queueMode=d=>!!(db&&owner&&(locked()||d.previous||jobs[jobKey(d.b,d.i)]))
-const nextJob=()=>Object.values(jobs).find(j=>['waiting','checking'].includes(j.state))
+// A pre-upgrade 'tg' request changed the manual target. Hold it for review
+// without modifying the stored draft or blocking newer, independent edits.
+const jobState=j=>!j.b&&j.req?.tg!=null?'review':j.state
+const nextJob=()=>Object.values(jobs).find(j=>['waiting','checking'].includes(jobState(j)))
 const missingProfile=()=>profiles?.list.find(p=>!checked.has(p.i))?.i
 function selectDetail(){detail=project(false,selected,details.get(selected))||null}
 function storeError(){storageError='기기 저장 실패 · 브라우저의 저장 공간과 권한을 확인하세요.'}
@@ -106,15 +109,11 @@ async function enqueue(d){
 async function readIdentity(){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),4000)
  try{
-  const r=await fetch('/',{signal:ctl.signal,cache:'no-store',redirect:'error'})
+  const r=await fetch('/session',{signal:ctl.signal,cache:'no-store',redirect:'error'})
   if(!r.ok)throw Error('HTTP '+r.status)
-  const body=await r.text()
-  const dev=/dev:"([0-9a-f]{16})"/i.exec(body)?.[1]||''
-  fw=/fw:"([^"]{1,32})"/.exec(body)?.[1]||''
-  csrf=/csrf:"([a-zA-Z0-9]{32})"/.exec(body)?.[1]||''
-  // A live API 403 can mean only the short session expired. Show the PIN
-  // prompt only after the root has tried the persistent login cookie.
-  if(!fw)throw Error('login')
+  const identity=parseSession(await r.text())
+  if(!identity)throw Error('login')
+  const {dev}=identity
   if(owner&&owner!==dev)throw Error('different')
   if(!owner&&dev&&db){
    try{
@@ -124,6 +123,7 @@ async function readIdentity(){
     if(owner!==dev)throw Error('different')
    }
   }
+  fw=identity.fw;csrf=identity.csrf
   return dev
  }finally{clearTimeout(timeout)}
 }
@@ -140,7 +140,7 @@ async function upload(){
  const job=nextJob(),{b,i,base,req,expected,title}=job,key=jobKey(b,i)
  if(document.hidden)return
  if(!owner||job.owner!==owner||!Number.isInteger(i)||i<0||req.v!==i||
-    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','bt','bp']:['cmd','v','tg','pi','nh','m','sc','w','k','s']).includes(k)))return
+    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','bt','bp']:['cmd','v','pi','nh','m','sc','w','k','s']).includes(k)))return
  const matches=v=>v&&Object.keys(expected).every(k=>equal(expected[k],v[k]))
  const read=async()=>{
   if(b){await side('brew');return br.ps[i]}
@@ -178,7 +178,7 @@ async function upload(){
 }
 $('pending').onclick=async e=>{
  const {discard,retry}=e.target.dataset,key=discard||retry,job=jobs[key]
- if(!job||sending||job.state==='checking'&&retry)return
+ if(!job||sending||retry&&!['rejected','uncertain'].includes(jobState(job)))return
  if(!confirm(job.title+(discard?' 수정본을 이 기기에서 삭제할까요?':' 저장을 다시 시도할까요? 머신의 원본이 바뀌면 중단합니다.')))return
  try{
   await changeJob(key,job,discard?undefined:{...job,state:'waiting'})
@@ -219,7 +219,7 @@ async function archiveStep(){
  await cacheItem('record:'+item.seq,r)
 }
 function comparison(j){
- if(!['conflict','uncertain'].includes(j.state))return ''
+ if(!['conflict','uncertain','review'].includes(jobState(j)))return ''
  const actual=j.b?br?.ps[j.i]:details.get(j.i)
  if(!actual)return '<p>머신에 이 항목이 없습니다.</p>'
  const labels=j.b?{t:'목표 온도',g:'주입량',s:'시작 시각',f:'유량',ri:'상승',ro:'하강'}:
@@ -259,10 +259,11 @@ function syncView(){
  text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
  text('libraryMsg',!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
- const states={waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
+ const states={review:'이전 버전의 목표 무게가 포함된 수정본입니다. 프로필 편집에서 마지막 단계의 종료 조건과 무게를 확인한 뒤 저장하세요. 자동 전송은 멈췄습니다.',
+  waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
  $('pending').hidden=!count
- html('pending',Object.entries(jobs).map(([k,j])=>'<article><b>'+esc(j.title)+'</b><p>'+esc(states[j.state])+'</p>'+comparison(j)+
- (['rejected','uncertain'].includes(j.state)?'<button data-retry="'+esc(k)+'">다시 시도</button>':'')+
+ html('pending',Object.entries(jobs).map(([k,j])=>'<article><b>'+esc(j.title)+'</b><p>'+esc(states[jobState(j)])+'</p>'+comparison(j)+
+ (['rejected','uncertain'].includes(jobState(j))?'<button data-retry="'+esc(k)+'">다시 시도</button>':'')+
  '<button data-discard="'+esc(k)+'">수정본 삭제</button></article>').join(''))
  for(const btn of $('pending').querySelectorAll('button'))btn.disabled=sending
  $('syncNow').disabled=sending

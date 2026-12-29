@@ -30,6 +30,11 @@ def apply(fw):
          ('pl_build_themes, pl_build_aux','pl_build_themes, pl_picker_build, pl_build_aux'),
          ('id==M_PLSET || id==M_PLTHEME','id==M_PLSET || id==M_PLTHEME || id==M_PLPICK'))
     edit('ui_naoken_dial.inc',
+         (('static void dl_frame(', '/* clock degrees'), ''),
+         (('static void dl_tick(', '/* the round key: groove'), ''),
+         (('/* a number inside the ticks:', 'typedef void (*dp_fn)(void);'), ''),
+         (('static void dw_upd(', 'static void ev_dw('), ''),
+         (('static void dn_draw(', 'static void dn_set('), ''),
          ('static void pl_side(', """#include "glyphs.h"
 static void symbol(const dl_mask_t *m,int x,int y,unsigned c){dl_stamp(m,x+m->x,y+m->y,false,c);}
 static void pl_side("""),
@@ -57,6 +62,7 @@ static uint32_t dl_c(int k) {
     return NK_DIAL[nk_th()][k];
 }'''))
     edit('lcd.inc',
+         (('static void weight_chip(', '/* 190 °C'), ''),
          ('#include "glyphs.h"',''),
          ('NF(15);NF(18);NF(22);NF(26);NF(29);NF(48);NF(75);','NEO_SIZES'),
          (('    int lo=0,hi=n;', 'static void stroke('),fragment('glyphs')),
@@ -68,10 +74,12 @@ static uint32_t dl_c(int k) {
          (('static void pl_boiler_gauge','static void milk_smart'),
           'static void pl_next(int,int,int);\n'+fragment('face')+fragment('brew')))
     edit('touch.inc',
+         (('static void pl_sensor_hit(', 'static int pl_sensor_parent'), ''),
          ('static void pl_build_home(void){',"""static void pl_profile_tap(lv_event_t *e){
     if(cur==M_HOME&&hv.pf&&!ask_o&&!so_on&&!g_nk_safe&&ctrl_status()->act==ACT_NONE)ev_h_prof(e);
 }
 static void pl_build_home(void){"""),
+         ('milk_brewing,pl_bw_overlay', 'milk_brewing,NULL'),
          ('240,216,320,88,ev_bw_cells','240,265,356,128,ev_bw_cells'),
          ('65,124,415,192','85,302,395,345'),
          ('PL_STEAM_HOLD_MS=1000','PL_STEAM_HOLD_MS=500'),
@@ -89,7 +97,7 @@ static void pl_build_home(void){"""),
          ('148+i*91,70,90,54','147+i*93,87,93,48'),
          ('240,125,336,50,pl_manage','240,145,252,50,pl_manage'),
          ('240,230,370,151','240,242,260,138'),('29,225,52,86','56,225,98,164'),('451,225,52,86','424,225,98,164'),
-         (('static void pl_glass(', 'static void pl_rim_hit'),fragment('input')+'static void pl_bw_overlay(void){}\n'),
+         (('static void pl_glass(', 'static void pl_rim_hit'),fragment('input')),
          ('fabsf(a)>=12&&fabsf(a)<=87','a<=-12&&a>=-87'),
          (('    bw_rd[bw_rdn++]=hot_at','    pl_move_pour(bw_rd'),'''    bw_rd[bw_rdn++]=pl_zone(f,113,127,106,81,PL_BPRE);
     bw_rd[bw_rdn++]=dk_area(f,240,60,158,45,pick_open,NULL);
@@ -116,6 +124,10 @@ static void pl_build_home(void){"""),
     edit('rim.inc',(('        uint32_t hold=', '            edge.active=false;\n            if(edge.kind==EDGE_STEAM)hw_tap'),
          '        if(c==LV_EVENT_RELEASED||hal_millis()-edge.start>=PL_HOME_HOLD_MS){\n'),
          ('1+roundf(6*f)','fmaxf(1,roundf(7*f))'))
+    edit('nk_lang_en.inc',
+         ('"%s%s · %.0f g까지", "%s%s · to %.0f g"', '"%s · %.0f g까지", "%s · to %.0f g"'),
+         ('"%s%s · %d초 뒤", "%s%s · in %d s"', '"%s · %d초 뒤", "%s · in %d s"'),
+         ('"%s%s 준비", "%s%s next"', '"%s 준비", "%s next"'))
     edit('ui_naoken_brewing.inc',
          ('i = wv.w0 + (q.x - 80) * n / 320;',"""j = (int)floorf((q.x-240)/89.f+n/2.f);
     if (j<0 || j>=n || abs(q.x-(240+(2*j-n+1)*89/2))>=41 || hal_touch_count()>1) return;
@@ -123,12 +135,17 @@ static void pl_build_home(void){"""),
          ('g_prefs.br_preset > 2 ? 0 : (g_prefs.br_preset + 3 + d) % 3','(g_prefs.br_preset + 3 + d) % 3'),
          (('    { lv_obj_t *z = dk_area(f, 240, TL_Y-4','    dk_area(f, 60, 189, 40, 72'),''),
          ('350, 127, 44, 44','350, 118, 44, 44'),('403,127,44,44','403,118,44,44'),
-         ('dp_put(80 + 320 * j / n, 172, 80 + 320 * (j + 1) / n - 1, 231)','dp_put(58,268,422,282)'),
-         ('dp_put(160, 104, 320, 154)','dp_put(77,95,401,183)'),
-         ('dp_put(240 - hw, (y) - 12, 240 + hw, (y) + 13)','dp_put(65,32,415,185)'),
-         ('    if (all) dp_all();\n}', '''    if (!all && md_chg(&wd,6,md_hs(fmt("%.0f",(double)s->t_gp)),NULL)) dp_put(310,95,424,150);
-    if (all) dp_all();
-}'''))
+         (('static float bw_need(', 'static void brewing_values('), fragment('brew_state')+'\n'),
+         (('    const ctrl_status_t *s = ctrl_status(); br_preset_t *p = bp(); float w; bool sc =', '    if (dk_back_tick(&BW_BACK))'),
+          '    br_preset_t *p = bp();\n'),
+         ('if (!bw_rim_on && fabsf(g_prefs.brew_temp', 'if (fabsf(g_prefs.brew_temp'),
+         (('    bool rdy = bw_st == 0, run = bw_st == 1;', '    int w0 = rdy ?'), '    bool rdy = bw_st == 0;\n'),
+         (('    uint32_t kp = md_hs(', 'static float bs_tmin;'),
+          '    brew_cards(ctrl_status(), p, w0);\n}\n\n'),
+         ('    const ctrl_status_t *s = ctrl_status(); br_preset_t *p = bp();\n    if (bw_edit >=',
+          '    br_preset_t *p = bp();\n    if (bw_edit >='),
+         (('    bs_reflow(p);\n    uint32_t kv = 0;', '\n}'),'''    bs_reflow(p);
+    if (brew_layout_changed(-1, bw_edit)) dp_all();'''))
     edit('ui_naoken_list.inc',('(cur==M_DIAG?5:4)','5'),('(cur==M_DIAG?38:52)','(cur==M_DIAG?38:45)'))
     edit('scroll.inc',('cur==M_PLSET?112:cur==M_DIAG?131:114','cur==M_DIAG?131:111'),
          ('cur==M_PLSET?53:GL_H','GL_H'),('226:218','226:223'),('190:id==M_PLSET?212:208','190:226'))
@@ -137,7 +154,7 @@ static void pl_build_home(void){"""),
          (('        pl_layouts[i]=dk_area(', '    for(int i=0;i<NK_THEMES;i++)\n        pl_colors'),"""    }
     for(int i=0;i<3;i++)pl_layouts[i]=dk_area(f,240,212+45*i,338,40,pl_sensor,(void*)(intptr_t)i);
 """),
-         (('static void pl_theme_colors','static void pl_theme_page'),'''static void pl_theme_colors(void){
+         (('static void pl_theme_check','static void pl_theme_page'),'''static void pl_theme_colors(void){
     for(int i=0;i<NK_THEMES;i++){
         int x=111+86*(i%4),y=194+88*(i/4);
         bool chosen=i==nk_th();
@@ -197,7 +214,7 @@ static void pl_theme_layouts(void){
          ('105,213,34','105,202,29'),('375,213,34','375,202,29'),
          ('pl_bar_area(f,260,384,80)','pl_bar_area(f,273,384,74)'),
          (('    }else if(N.set==set_tw){\n        int y=pl_slider_active()','\n    }\n}'),''),
-         (('static void pl_pour_page','static void pl_bs_fields'),'static void pl_pour_page(void){milk_brewing();}\n'),
+         (('static void pl_glass_draw','static void pl_bs_fields'),''),
          ('dk_area(f,120,108,101,58,ev_bs_temp,NULL);','''pl_zone(f,125,111,101,74,PL_BPRE);
     lv_obj_t *rim=pl_zone(f,120,120,240,240,PL_BRIM);
     lv_obj_add_flag(rim,LV_OBJ_FLAG_ADV_HITTEST);
@@ -302,11 +319,15 @@ static void menu_draw(void);
          ('        set_text(v_theme, T.name);',''),
          ('static void ev_theme(lv_event_t *e){ (void)e;pl_theme_open(M_SYSTEM); }',''))
     edit('ui_naoken_draw.inc',
+         (('static void md_arc(', 'static void md_disc('), ''),
          (('    /* the face darkens towards the rim:', '    PF_E(PF_FACE);'),
           '''    lv_draw_rect_dsc_t r;lv_draw_rect_dsc_init(&r);
     r.radius=LV_RADIUS_CIRCLE;r.bg_opa=LV_OPA_COVER;r.bg_color=lv_color_hex(md_c(0x201e1d));
     lv_area_t a={0,0,479,479};lv_draw_rect(md_l,&r,&a);
 '''))
+    edit('ui_naoken.c',
+         (('typedef struct { uint32_t bg, bg2, card, line,', 'enum { M_HOME = 0,'), ''),
+         (('static const theme_t *th_cur(void)', '/* ' + '-' * 60 + ' scene background'), ''))
     edit('ui_naoken_dial.inc',
          ('    int t=nk_th();','''    int t=nk_th();
     if(k==D_OKB)k=D_AM;
@@ -324,7 +345,7 @@ static void dp_paint(int id){
           'dl_text(x, y, al, dl_c(ck), &nkt20, s);'))
     edit('ui_naoken_list.inc',
          ('dl_put(x, y, al, col, dl_c(D_FACE), &nkt20, s);','dl_text(x,y,al,col,&nkt20,s);'),
-         ('if(id==M_WATER||id==M_SCALE','if(id==M_WATER||id==M_SCHED||id==M_WIFI||id==M_MPAIR||id==M_SCALE'),
+         ('if(id==M_WATER||id==M_SCALE','if(id==M_WATER||id==M_SCHED||id==M_WIFI||id==M_SCALE'),
          ('static void caramel_row(', 'static void fit_label(int,int,int,int,uint32_t,const char *);\nstatic void caramel_row('),
          ('dl_tc(240,91,D_SUB,gl[cur].sub,324);','fit_label(240,91,16,305,dl_c(D_SUB),gl[cur].sub);'),
          ('dl_t(240,348,0,D_SUB,gl_foot);','fit_label(240,345,14,302,dl_c(D_SUB),gl_foot);'))
@@ -373,10 +394,6 @@ static void pl_pi_row'''),
          ('dot(PL_MID,PL_ACTION,PL_RADIUS,GOLD);dl_icon(&dm_check,PL_MID,PL_ACTION,NIGHT);',
           'dot(PL_MID,PL_ACTION,38,GOLD);symbol(&ci_confirm,PL_MID,PL_ACTION,NIGHT);'),
          ('on?color:0x504b46','on?color:PL_EDGE'),('on?0x211e1c:0xccc4b7','on?NIGHT:SAND'))
-    # The separate private-certificate build already uses both QR action keys.
-    if 'pl_https_hide_cert()' in (ui/'ui_naoken.c').read_text():
-        edit('ui_naoken.c',('gp_new(M_APP, ev_mi_back, NULL, false, NULL,',
-                             'gp_new(M_APP, ev_mi_back, &dm_home, false, ev_to_home,'))
     edit('ui_naoken.c',
          ('gp_new(M_INFO, ev_i_back, &dm_check, false, ev_i_back,','gp_new(M_INFO, ev_i_back, &dm_home, false, ev_to_home,'),
          ('    pn_dx += v.x;', """    pn_dx += v.x;
@@ -423,4 +440,6 @@ static void ev_cl_alarm(lv_event_t *e){
     run_n.ned=angle;"""))
     with lcd.open('a') as out:
         out.write(fragment('autooff')+fragment('clean'))
+    from lcd_cleanup import clean_caramel
+    clean_caramel(ui)
     generate(ui)

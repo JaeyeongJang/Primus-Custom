@@ -152,6 +152,10 @@ static bool local_ip(uint32_t *ip,uint32_t *mask){
  *ip=0xc000020au;*mask=0xffffff00u;return true; /* simulator 192.0.2.10 */
 }
 static int local_port(bool on){return on?80:0;}
+#ifndef PL_OTA19
+#include "local_web.inc"
+#include "web_pipe.inc"
+#endif
 #ifdef PL_CARAMEL_TEST
 #include "caramel.inc"
 #endif
@@ -164,6 +168,10 @@ int main(){
  host.scale_sample=sample;host.scale_command=send_scale;host.scale_link=linkscale;
  host.store_save=save_item;host.store_load=load_item;
  host.clock=local_clock;host.touch_count=count;host.touch=touch;host.touch_point=point;
+ if(getenv("PL_WEB") || getenv("PL_QR") || getenv("PL_WEB_PIPE")){
+  host.nvs_nk_read=load_item;host.nvs_nk_write=save_item;
+  host.wifi_status=connected;host.wifi_ip=local_ip;host.mirror_serve=local_port;
+ }
  scenario=getenv("PL_SCENARIO");
  if(scenario){
   host.http_start=get_ota;host.http_read=read_ota;host.http_status=status_ota;host.wifi_status=connected;
@@ -196,6 +204,10 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+#ifndef PL_OTA19
+ if(getenv("PL_WEB_PIPE")) {browser_pipe();return 0;}
+ if(getenv("PL_WEB")) {local_actions(st);test_web(st);test_local_log();return 0;}
+#endif
  assert(!scr[M_BEANS] && !scr[M_BEANE]);
  assert(PL_RADIUS==39 && PL_LEFT==159 && PL_MID==240 && PL_RIGHT==321 && PL_ROW==383);
 #ifdef PL_CARAMEL_TEST
@@ -210,10 +222,11 @@ int main(){
   printf("Covered %d registered LCD pages\n",count);return 0;
  }
  if(getenv("PL_QR")){
-  host.wifi_status=connected;host.wifi_ip=local_ip;host.mirror_serve=local_port;
   g_prefs.wifi_on=true;hal_wifi_power(true);nk_mirror_set(true);nk_mirror_tick();
-  show(M_APP);capture_live("qr");
-  assert(cur==M_APP&&!strcmp(mi_last,"http://192.0.2.10/a/check.html"));
+  show(M_MIRROR);ev_mi_add(NULL);capture_live("qr");
+  char url[96];
+  snprintf(url,sizeof url,"https://%s/a/check.html",nk_mirror_addr());
+  assert(cur==M_APP&&nk_mirror_addr()[0]&&!strcmp(mi_last,url));
   puts("PASS local LCD QR with stable URL");
   return 0;
  }

@@ -14,7 +14,7 @@ class TimedLCD(MockLCD):
     protocol_version='HTTP/1.1'
 
     def do_GET(self):
-        if self.path=='/':
+        if self.path=='/session':
             time.sleep(.65)
         if self.path.startswith('/live'):
             self.server.ports.append(self.client_address[1])

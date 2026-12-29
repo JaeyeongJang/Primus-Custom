@@ -140,8 +140,6 @@ API(number) float view_num(int k,int i){
  case 89:return se()->days;
  case 90:return se()->flags;
  case 91:return se()->temp;
- case 92:return nk_mirror_srv_pairs()>0;
- case 93:return nk_mirror_ext();
  case 94:return b_goal(b_shot(bv.run),bv.run);
  case 95:return mk_scale_time_only();
  case 96:return pl_cert_page;
@@ -218,7 +216,7 @@ API(word) const char *view_word(int k,int i){
   if(N.back==M_SYSTEM)return "시스템";
   if(N.back==M_WATER)return "출수/스팀";
   if(N.back==M_BRSTEP||N.back==M_BREWING){
-   const char *preset=g_prefs.br_preset<3?fmt("프리셋 %d",g_prefs.br_preset+1):"임시 프리셋";
+   const char *preset=fmt("프리셋 %d",g_prefs.br_preset+1);
    if(N.back==M_BREWING||N.set==bs_tm_set)return preset;
    return fmt("%s · %s",preset,pour_name(bw_edit));
   }

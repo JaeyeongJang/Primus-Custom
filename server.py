@@ -1,15 +1,17 @@
 """Loopback-only adapter for machines with Naoken's existing local viewer API."""
 import http.client
+from functools import cache
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import ipaddress,json,re,secrets,threading,time,webbrowser,sys
-from pathlib import Path
 from tools.build import bundle
 
-ROOT=Path(__file__).resolve().parent
-HTML=None
 LOCK=threading.Lock()
 sessions={}
+
+@cache
+def pc_page():
+    return bundle(pc=True).encode()
 
 def require(ok,msg='입력값이 잘못되었습니다.'):
     if not ok:raise ValueError(msg)
@@ -131,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
     def local(self):
         return self.client_address[0]=='127.0.0.1' and self.headers.get('Host')=='127.0.0.1:'+str(self.server.server_port)
     def do_GET(self):
-        if self.path=='/' and self.local():return self.send(bundle().encode(),'text/html')
+        if self.path=='/' and self.local():return self.send(pc_page(),'text/html')
         self.send(b'','text/plain',404)
     def do_POST(self):
         if not(self.local() and self.headers.get('Origin')=='http://'+self.headers['Host'] and self.headers.get('Content-Type')=='application/json'):

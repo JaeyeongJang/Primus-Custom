@@ -34,11 +34,6 @@ static void ev_theme(lv_event_t *e){ (void)e;pl_theme_open(M_SYSTEM); }
 """),
         ('list_row(box, "화면 테마", ev_theme','list_row(box, "테마 설정", ev_theme'),
         ('ev_to_menu(lv_event_t *e) { ev_to_home(e); }','ev_to_menu(lv_event_t *e) { ev_to_set(e); }'),
-        (('static void mi_rim_paint(void)','    mi_st = gt_label'),'''static void mi_rim_paint(void){ pl_heading("웹 연결"); }
-static void build_mirror(void)
-{
-    lv_obj_t *g = gp_new(M_MIRROR, ev_to_menu, &dm_home, false, ev_to_home, NULL, NULL, mi_rim_paint);
-'''),
         ('if (pi_mode == 0) { pi_flush(); show(M_HOME); }','if (pi_mode == 0) { pi_flush(); show(pi_from==M_PLSET?M_PLSET:M_HOME); }'),
         ('"Confirm new firmware"','tr("새 펌웨어 확인")'),('"Press 1 · 2 · 3 in order"','tr("1 · 2 · 3 순서로 누르세요")'),
         ('"Wrong order"','tr("순서를 확인하세요")'),
@@ -49,6 +44,11 @@ static void build_mirror(void)
         ('if (id == cur) gl_upd();','if (id == cur) gl_upd();\n    if (id==M_PLSET || id==M_PLTHEME) dp_all();'),
     ])
     patch('dial',[
+        (('/* work log 755: a word at a scale', '/* the standard dial:'), ''),
+        (('/* work log 691: a scale number', 'static void dl_dial_n('), ''),
+        (('/* home: four pieces of one ring', 'static int dk_id('), ''),
+        (('static void dw_draw(', 'static void dw_upd('), ''),
+        (('/* tabs: words in a row', '/* the letters that change most'), ''),
         (('static void dl_rim(void)','static void dl_tick'), 'static void dl_rim(void) {}\n'),
         (('    md_disc(240, cy, 2 * r + 3','\n}'),'''    md_disc(240, cy, 2*r, face, false);'''),
         (('static void dk_put(int id)', 'static void ev_dk_look'),'''static void dk_put(int id){
@@ -79,15 +79,15 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
 '''),
         ('major ? 212 : 221, 231, dl_c(major ? D_TXT : D_SUB), major ? 3 : 2','major ? 216 : 224, 232, dl_c(major ? D_AMT : D_SUB), major ? 2 : 1'),
         ('dl_ray(deg, 209, 235, dl_c(D_NED), 6);','dl_ray(deg, 214, 235, dl_c(D_NED), 3);'),
-        ('bool cards = nk_th()==TH_CREAM && n==3;', 'bool cards = n>1;'),
-        ('x0+2,w->y,x1-x0-4,w->h,18','x0+2,w->y,x1-x0-4,w->h,15'),
-        ('c.dim ? dl_c(D_WSUB) : 0xffffff','c.dim ? dl_c(D_WSUB) : dl_c(i==1 ? D_AMW : D_TXT)'),
     ])
     patch('page',[
         ('    dl_round(383, 38, dl_c(!g->c','    if(g->c) dl_round(383, 38, dl_c(!g->c'),
         ('dl_rim(); gk_draw', 'dl_box(97,100,286,1,0,dl_c(D_LINE)); gk_draw'),
     ])
     patch('list',[
+        (('static int mn_last;', 'static int mn_of('), ''),
+        ('    int m = mn_of(cur); if (m >= 0) mn_last = m;\n',''),
+        ('    bool m = mn_of(id) >= 0;\n',''),
         (('/* ui_naoken_list.inc', 'static const struct { int id;'), """#define GL_N (cur==M_DIAG?5:4)
 #define GL_H (cur==M_DIAG?38:52)
 """),
@@ -125,11 +125,16 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
         ('return list_box_k(id, title, sub, back, m ? &dm_home : &dm_check, false, m ? ev_to_home : back, NULL, ev_gl_next);','return list_box_k(id,title,sub,back,NULL,false,NULL,NULL,NULL);'),
     ])
     patch('',[
+        ('static int menu_id(void);\n',''),
+        (('static void ao0(void)', 'static void ev_ao_k('), ''),
+        (('/* what the profiles chart shows', 'static int prof_shown(int *idx)   /* the list'), ''),
         ('gl[M_PORD].page = nk / GL_N;', 'gl_reveal(M_PORD,nk);'),
         ('gl[M_PORD].page = po_sel > 0 ? po_sel / GL_N : 0;', 'gl[M_PORD].offset=0; if(po_sel>0)gl_reveal(M_PORD,po_sel);'),
         ('위 여섯 줄은 누르는 동안 동작','진단은 0.5초간 길게 누르세요'),
     ])
     patch('num',[
+        (('static dneedle_t nn =', 'static float snapf('), ''),
+        (('static float n_frac(', 'static void num_scale('), ''),
         (('static void n_page(void)', 'static void ev_num_minus'),'''static void num_values(void){ if(cur==M_NUM){pl_num_sync();dp_all();} }
 '''),
         (('    lv_obj_t *f = dp_screen(M_NUM,','\n}'),'''    lv_obj_t *f=dp_screen(M_NUM,pl_num_page,NULL);
@@ -138,6 +143,8 @@ static void pl_pour_back(void){pl_side(DW_COM,false,&dm_back,false,PL_LEFT,PL_PO
     patch('preinf',[(('static void pi_page(void)', 'static void build_preinf(void)'),'''static void pi_values(void){if(cur==M_PREINF)dp_all();}
 '''),(('    lv_obj_t *f = dp_screen(M_PREINF,','\n}'),'    pl_pi_controls();')])
     patch('shot',[
+        ('{ int hw = b_hw(bv.l1, l1); BV_TXT', '{ BV_TXT'),
+        ('{ int hw = b_hw(bv.l2, l2); BV_TXT', '{ BV_TXT'),
         ('hot_at(f, 240, 374,', 'hot_at(f, PL_MID, PL_ACTION,'),
         (('static void b_page(void)', 'static bool b_top_line'), ''),
         ('dp_screen(M_BREW, b_page, b_over)', 'dp_screen(M_BREW, pl_shot_page, NULL)'),
@@ -162,8 +169,7 @@ static void pl_num_page(void)'''),
         (('    if (md_chg(&ed_d, 0,','\n}'),'    dp_all();')
     ])
     patch('brewing',[
-        (('static void bw_page_pour(void)', 'static void bw_page(void)'), ''),
-        ('else bw_page_pour();','else pl_pour_page();'),
+        (('static void ev_bs_tab(', 'static void ev_bs_tl('), ''),
         (('static void bs_page(void)', 'static void ev_bs_add'), ''),
         ('dp_screen(M_BRSTEP, bs_page, bs_over)','dp_screen(M_BRSTEP, pl_bs_page, NULL)'),
         (('    dp_rim[M_BRSTEP] = &BW_RIM;', '    { lv_obj_t *z = dk_area(f, 240, 316'), '    pl_bs_fields(f);\n'),
@@ -172,6 +178,7 @@ static void pl_num_page(void)'''),
         ('    if (md_chg(&sd, 1, md_hs(l1)', '    all=true;\n    if (md_chg(&sd, 1, md_hs(l1)'),
     ])
     patch('sched',[
+        (('static void ev_se_tab(', 'static void ev_se_day('), ''),
         (('static void se_page(void)','static void build_sched(void)'), ''),
         (('    lv_obj_t *f = dp_screen(M_SCHEDE,','\n}'),'    pl_timer_fields(dp_screen(M_SCHEDE,pl_timer_page,NULL));'),
         (('static void schede_values(void)\n{','\n}'),'static void schede_values(void)\n{\n    dp_all();'),

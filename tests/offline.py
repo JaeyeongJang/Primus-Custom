@@ -71,8 +71,19 @@ def exercise(pw, machine, proxy, profile):
     edit(False,'36.5')
     edit()
     edit(True,'94')
+    # Restore a 0.20 draft, including the old manual weight field. Reopening it
+    # keeps the other edits and requires confirmation of the final step.
+    p.evaluate('''async()=>{
+     const [key,j]=Object.entries(jobs).find(([,j])=>!j.b)
+     await changeJob(key,j,{...j,req:{...j.req,tg:37}})
+    }''')
     p.reload()
     wait('Object.keys(jobs).length===2')
+    wait("jobState(Object.values(jobs).find(j=>!j.b))==='review' && nextJob().b")
+    expect(p.locator('#pending')).to_contain_text('자동 전송은 멈췄습니다.')
+    expect(p.locator('[data-retry]')).to_have_count(0)
+    edit()
+    wait("Object.values(jobs).every(j=>jobState(j)==='waiting' && !('tg' in j.req))")
     p.click('nav [data-tab=espresso]')
     expect(p.locator('#detail')).to_contain_text('37.0 g')
     expect(p.locator('#applyE')).to_be_disabled()

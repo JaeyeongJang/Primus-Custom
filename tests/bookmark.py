@@ -31,7 +31,7 @@ class Site(MockLCD):
             self.server.pin_requests+=1
         if path=='/live' and self.server.expired:
             return self.send('auth',403)
-        if path=='/':
+        if path=='/session':
             self.server.expired=False
             self.server.sessions+=1
             if self.server.sessions==1:
@@ -149,7 +149,7 @@ def exercise(engine):
         assert p.evaluate("""async()=>{const c=await caches.open((await caches.keys())[0]);
           return (await c.keys()).map(r=>r.url).sort()}""")==sorted(
             origin+'/a/'+x for x in files if x!='sw.js')
-        for path in ['/','/live','/prof','/history?slot=0','/pin','/ctl']:
+        for path in ['/','/session','/live','/prof','/history?slot=0','/pin','/ctl']:
             assert p.evaluate("path=>fetch(path).then(()=>false,()=>true)",path)
         # Even if just the PIN page is evicted, retain access to the local library.
         assert p.evaluate('''async()=>{const c=await caches.open((await caches.keys())[0]);

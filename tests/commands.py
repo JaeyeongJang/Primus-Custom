@@ -4,12 +4,15 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 src = (root/'build/diagnostic/naoken_fw/src/web/nk_mirror.c').read_text()
+fields = (root/'firmware/local_web/fields.inc').read_text()
+assert fields in src
 gate = (root/'firmware/commands.inc').read_text()
 assert gate in src
 post = src[src.index('void fw_mirror_take_post'):].split('\n}',1)[0]
-assert post.count('ui_naoken_remote(')==2
-for name in ('PSET','BSET'):
-    assert f'ui_naoken_remote(UI_RM_{name},v,false,&why)' in post
+assert 'ui_naoken_remote(' not in src and 'rm_do(' not in src
+assert post.count('pl_save_') == 2
+assert 'pl_save_espresso((int)v, psq, &why)' in post
+assert 'pl_save_brewing((int)v, bsq, &why)' in post
 test = root/'build/gate.c'
 test.write_text(r'''
 #include <assert.h>
@@ -41,12 +44,12 @@ const char *pl_local_action(const char *cmd,int slot,const char **why){
     return "bad";
 }
 struct {int kind,c_ok,c_v;char c_cmd[8],c_code[16],c_msg[96];} Q;
-''' + src[src.index('static bool js_word'):src.index('static bool js_str')] + '''
+''' + fields + '''
 void test(const char *body){
     bool printable=true;
     memset(&Q,0,sizeof Q);receipt=dispatch=0;
 ''' + gate + r'''
-    dispatch=c;
+    dispatch=espresso?UI_RM_PSET:UI_RM_BSET;
 }
 int main(void){
     const char *probe="{\"cmd\":\"probe\",\"pl\":9,\"key\":\"shot\",\"v\":321}";
@@ -58,8 +61,8 @@ int main(void){
         snprintf(req,sizeof req,"{\"cmd\":\"%s\",\"v\":1,\"pl\":9}",keys[i]);
         test(req); assert(!receipt && !dispatch && Q.kind==R_CTL_BAD);
     }
-    test("{\"cmd\":\"pset\",\"pl\":9,\"v\":8}"); assert(dispatch==UI_RM_PSET);
-    test("{\"cmd\":\"bset\",\"pl\":9,\"v\":2}"); assert(dispatch==UI_RM_BSET);
+    test("{\"cmd\":\"pset\",\"pl\":9,\"v\":8,\"nh\":\"41\"}"); assert(dispatch==UI_RM_PSET);
+    test("{\"cmd\":\"bset\",\"pl\":9,\"v\":2,\"bt\":92,\"bp\":\"40,0,4\"}"); assert(dispatch==UI_RM_BSET);
     for(int i=0;i<10;i++){
         snprintf(req,sizeof req,"{\"pl\":12,\"cmd\":\"%s\",\"v\":1}",keys[i]);
         test(req); assert(!receipt && !dispatch && Q.kind==R_CTL_BAD);

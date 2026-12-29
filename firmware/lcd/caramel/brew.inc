@@ -4,7 +4,7 @@ static const char *pl_clock_text(float seconds){
     int t=lroundf(fmaxf(0,seconds));return fmt("%02d:%02d",t/60,t%60);
 }
 static const char *pl_preset_name(void){
-    return g_prefs.br_preset<3?fmt("프리셋 %d",g_prefs.br_preset+1):"임시 프리셋";
+    return fmt("프리셋 %d",g_prefs.br_preset+1);
 }
 static void pl_picker_page(void){
     dial_base();
@@ -19,10 +19,10 @@ static void pl_picker_page(void){
             neo(x,174,14,SAND,fmt("%d°C  ·  %d회 주입",p->temp,p->n));
             neo(x,286,15,INK,fmt("%.0f g  ·  %s",(double)bp_total(p),pl_clock_text(bw_tend(p))));
         }
-        if(!chb_mem||!md_vis(x-105,189,x+105,266))continue;
-        uint16_t *tt=chb(1),*vv=chb(2);
+        if(!pour_points||!md_vis(x-105,189,x+105,266))continue;
+        uint16_t *tt=pour_points,*vv=tt+PL_POUR_POINTS;
         int n=0;
-        for(int k=0;k<p->n&&n+6<=MK_HIST_PTS;k++){
+        for(int k=0;k<p->n&&n+6<=PL_POUR_POINTS;k++){
             float start=p->start_s[k],end=start+bw_dur(p,k),low=fminf(1.5f,p->flow[k]);
             float at[]={start,start,start+p->ri[k],end-p->ro[k],end,end};
             float v[]={0,p->ri[k]?low:p->flow[k],p->flow[k],p->flow[k],p->ro[k]?low:p->flow[k],0};
@@ -68,8 +68,7 @@ static void milk_brewing(void){
         neo(113,131,22,INK,wv.ns?fmt("%.0f g",(double)bp_total(p)):pl_clock_text(floorf(el)));
         neo(240,99,15,SAND,wv.ns?"경과 시간":"누적 주입량");
         measure(240,131,35,111,wv.g,wv.ns?"":"g",INK,PL_GOLD);
-        float f=wv.ns?el/fmaxf(1,bw_tend(p)):strtof(wv.g,NULL)/fmaxf(1,bp_total(p));
-        int tip=89+lroundf(302*(st==2?1:fminf(1,fmaxf(0,f))));
+        int tip=wv.tip;
         stroke(89,174,391,174,6,PL_DIM);stroke(89,174,tip,174,6,c);dot(tip,174,5,c);
     }
     stroke(174,103,174,143,1,PL_EDGE);stroke(306,103,306,143,1,PL_EDGE);
@@ -119,7 +118,7 @@ static void pl_bs_page(void){
     neo(116,255,15,SAND,"램프업");
     neo(180,255,15,bs_ri_max()>0?GOLD:SAND,bs_ri_max()<=0?"불가":p->ri[k]?fmt("%.1f초",(double)p->ri[k]):"끔");
     if(bs_ri_max()>0)pl_next(218,255,1);
-    neo(319,255,15,SAND,sv.l2);
+    neo(319,255,15,SAND,fmt("약 %.0f초 동안 붓기",(double)bw_dur(p,k)));
     if(count>1)stroke(240-(count-1)*77/2,299,240+(count-1)*77/2,299,2,PL_DIM);
     for(int j=0;j<count;j++){
         int x=240+(2*j-count+1)*77/2,i=start+j;

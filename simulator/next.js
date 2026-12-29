@@ -593,8 +593,7 @@ const face=(()=>{
    text('가상 머신  ·  '+w(43),240,190,17,sub,340)
    text('PIN   '+w(44),240,226,24,accent)
    ;['인증서','웹 QR','새 PIN'].forEach((l,i)=>option(132+108*i,268,103,l,false))
-   option(n(92)?172:240,312,128,'원격 조작',n(64))
-   if(n(92))option(308,312,128,'인터넷 원격',n(93))
+   option(240,312,128,'원격 조작',n(64))
   }else{
    icon('wifi',240,237,47,sub)
    text('가상 머신 · 외부 연결 없음',240,305,17,sub)
@@ -1121,7 +1120,7 @@ const face=(()=>{
   const summary=st&&!n(78)?'목표 '+Math.round(n(42))+' g':range
   text(gramsDelta()?'주입량 조절 중':summary+'   ·   예상 '+clock(Math.round(n(127))),240,350,15,sub,280)
  }
- function brewName(){return n(40)>2?'임시 프리셋':'프리셋 '+(n(40)+1)}
+ function brewName(){return '프리셋 '+(n(40)+1)}
  function brewStats(){
   const st=s[27],timed=st&&n(78),elapsed=Math.floor(n(128))
   for(const x of [174,306])line(x,103,x,143,edge)

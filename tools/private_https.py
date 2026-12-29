@@ -31,8 +31,3 @@ def configure(fw, port, cert_dir, replace, write):
     mirror = replace(mirror, 'httpd_start(&msrv, &c)', 'httpd_ssl_start(&msrv, &tls)')
     mirror = mirror.replace('return 80;', 'return 443;').replace('server on port 80','server on port 443')
     write(server, before + marker + mirror)
-    path = fw / 'src/web/nk_mirror.c'
-    s = replace(path.read_text(), 'if (port == 80)', 'if (port == 443)')
-    s = s.replace('http://%s', 'https://%s').replace('Path=/;', 'Path=/; Secure;')
-    assert 'https://%s/a/check.html' in s and '"https://%s", addr' in s
-    write(path, s)

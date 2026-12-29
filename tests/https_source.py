@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'https://%s/a/check.html' in machine and 'pl_https_prepare(dev_id)' in machine
     assert 'http://%s' not in machine and 'nkw=%s; Path=/; Secure;' in machine
     lcd=(FW/'src/ui/ui_naoken.c').read_text()
-    assert 'pl_https_hide_cert()' in lcd and '"인증서", ev_mi_pair' in lcd
+    assert 'pl_https_hide_cert()' in lcd and '"인증서", ev_mi_cert' in lcd
     mirror=(tmp/'src/web/nk_mirror.c').read_text()
     assert 'http://%s' not in mirror and 'https://%s/a/check.html' in mirror
     assert 'nkm=%s; Path=/; Secure;' in mirror and 'nkw=%s; Path=/; Secure;' in mirror

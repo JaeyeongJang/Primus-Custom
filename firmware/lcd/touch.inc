@@ -47,11 +47,12 @@ static void pl_show_pi(void){
     show(M_PREINF);
 }
 static void pl_toggle_pi(void){
-    nk_pi_t pi;mk_prof_get_pi(g_prefs.profile,&pi);
-    static uint8_t saved[PROFILE_COUNT + 1];
-    int id=g_prefs.profile;
-    if(pi.end){if(id<=PROFILE_COUNT)saved[id]=pi.end;pi.end=0;}
-    else pi.end=id<=PROFILE_COUNT&&saved[id]?saved[id]:1;
+    static uint8_t saved[PROFILE_COUNT];
+    unsigned id=g_prefs.profile;
+    if(id>=PROFILE_COUNT)return;
+    nk_pi_t pi;mk_prof_get_pi(id,&pi);
+    if(pi.end){saved[id]=pi.end;pi.end=0;}
+    else pi.end=saved[id]?saved[id]:1;
     mk_prof_set_pi(id,&pi);
     home_msg(pi.end?"프리인퓨전 켜짐":"프리인퓨전 꺼짐");
 }
@@ -185,7 +186,6 @@ static void pl_sensor_open(lv_event_t *e){
     (void)e;pl_sensor_parent=cur==M_PLTHEME?M_PLTHEME:M_HOME;show(M_PLTEMP);
 }
 static void pl_sensor_back(lv_event_t *e){(void)e;show(pl_sensor_parent);}
-static void pl_open_pi(lv_event_t *e){(void)e;pl_show_pi();}
 static void pl_build_home(void){
     lv_obj_t *f=dp_screen(M_HOME,milk_home,NULL);
     lv_obj_add_flag(f,LV_OBJ_FLAG_CLICKABLE);

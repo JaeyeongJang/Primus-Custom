@@ -53,6 +53,7 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <p>오류가 표시되거나 메인보드가 끊기면 머신 사용을 중단하고 LCD를 확인하세요.</p></footer>
 <script>
 'use strict'
+/*session.js*/
 /*latency.js*/
 /*offline.js*/
 const el=id=>document.getElementById(id)
@@ -104,17 +105,15 @@ function showLogin(message){
  el('login').hidden=false;el('submit').disabled=false;el('exit').hidden=true
  report(message)
 }
-// Only GET / can exchange the browser's HttpOnly login cookie for a fresh
-// session. The HTML is inspected as text, never rendered or executed.
 async function restoreSession(id){
- const home=await get('/')
+ const body=await get('/session')
  if(id!==epoch)return false
- const fw=/fw:"([^"]{1,32})"/.exec(home)?.[1]
- if(!fw||!home.includes('window.NK=')){
+ const identity=parseSession(body)
+ if(!identity){
   showLogin('LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.')
   return false
  }
- put('fw',fw);watching=true;el('exit').hidden=false
+ put('fw',identity.fw);watching=true;el('exit').hidden=false
  return true
 }
 async function poll(id){

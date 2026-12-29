@@ -38,6 +38,7 @@ assert len(pages) == 2
 for page in pages.values():
     assert not re.search(rb'/a/(?:check|primus)\.html\?', gzip.decompress(page))
 assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes().replace(
+    b'/*session.js*/',(ROOT/'firmware/dashboard/session.js').read_bytes()).replace(
     b'/*latency.js*/',(ROOT/'firmware/dashboard/latency.js').read_bytes()).replace(
     b'/*offline.js*/',(ROOT/'firmware/dashboard/offline.js').read_bytes())
 
@@ -79,7 +80,7 @@ class MockLCD(BaseHTTPRequestHandler):
                 self.server.tared=True
             return self.send(json.dumps(dict(ok=True,cmd=cmd,code='sent' if cmd=='tare' else 'selected',v=req['v'])))
         if cmd=='pset':
-            assert req['v']==8 and req['tg']==37 and req['s'].startswith('2.5,5,')
+            assert req['v']==8 and 'tg' not in req and req['s'].startswith('2.5,5,') and req['s'].endswith(',1,1,37')
             self.server.goal=37
         elif cmd=='bset':
             assert req['v']==2 and req['bt']==94 and req['bp']=='35,0,3,0;100,25,4,2.5'
@@ -99,6 +100,19 @@ class MockLCD(BaseHTTPRequestHandler):
             return self.send('bad', 403)
         if path == '/logout':
             return self.send('OK', cookie='nkw=; Max-Age=0')
+        if path == '/' and 'text/html' in self.headers.get('Accept',''):
+            self.send_response(302)
+            self.send_header('Location','/a/primus.html' if 'nkw=view' in cookies else '/a/check.html')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return
+        if path == '/session':
+            if 'nkw=view' not in cookies:
+                return self.send('{}',mime='application/json')
+            return self.send(json.dumps(dict(dev=self.server.dev,fw=version,csrf='d'*32)),
+                             mime='application/json',cookie='nkm=ui')
+        # Pre-HTTPS firmware used with the optional loopback adapter.
         if path == '/' and 'nkw=view' in cookies:
             return self.send('<script>window.NK={dev:"'+self.server.dev+'",fw:"'+version+'",csrf:"'+'d'*32+'"}</script>',
                              mime='text/html', cookie='nkm=ui')
@@ -134,7 +148,7 @@ class MockLCD(BaseHTTPRequestHandler):
             if 'i' not in query:return response(cur=s.selected,list=p,full=0,ctl=0)
             i=int(query['i'])
             return response(**next(item for item in p if item['i']==i),pi=[1,0,2,1,4,0,2],
-                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if s.goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,36]])
+                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if s.goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,s.goal]])
         if path=='/brew':
             if s.mode=='b':s.el+=0.4
             return response(cur=s.preset,ps=[dict(n=2,t=s.temp if i==2 else 90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
@@ -158,7 +172,8 @@ def run(browser, origin, server):
     errors = []
     page.on('pageerror',lambda e: (errors.append(str(e)),print(e)))
     page.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-    page.goto(origin+'/a/check.html')
+    page.goto(origin+'/')
+    expect(page).to_have_url(origin+'/a/check.html')
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
@@ -180,7 +195,7 @@ def run(browser, origin, server):
     server.link, server.failure = 1, False
     expect(page.locator('#app')).to_be_visible()
     expect(page.locator('#app')).to_have_attribute('href','/a/primus.html')
-    page.click('#app')
+    page.goto(origin+'/')
     expect(page).to_have_url(origin+'/a/primus.html')
     expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')

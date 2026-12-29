@@ -1,29 +1,29 @@
-"""Standalone distribution and optional Naoken web asset. No flashing or publishing."""
-import base64,sys
+"""Assemble the standalone PC demo. The machine web app lives in tools/pwa.py."""
+import argparse
+import base64
 from pathlib import Path
-R=Path(__file__).resolve().parents[1]
-def read(n):return (R/n).read_text(encoding='utf8')
-def bundle(device=False):
-    css=read('web/style.css')
-    if not device:
-        fonts=''
-        for name,w in [('bRg','300 500'),('cBd','600 900')]:
-            data=base64.b64encode((R/'fonts'/(name+'.woff2')).read_bytes()).decode()
-            fonts+=f'@font-face{{font-family:Neo;font-weight:{w};src:url(data:font/woff2;base64,{data})}}'
-        css=css.replace('/*FONT*/',fonts)
-    out=read('web/index.html').replace('/*STYLES*/',css).replace('/*EXCHANGE*/',read('web/exchange.js')).replace('/*SITE*/',read('web/site.js'))
-    if not device:out+='\n<!-- '+read('fonts/OFL.txt')+' -->'
-    return out
-if __name__=='__main__':
-    (R/'Primus-Local.html').write_text(bundle(),encoding='utf8')
-    if len(sys.argv)>1:
-        project=Path(sys.argv[1])
-        f=project/'tools/embed_web.py'
-        data=f.read_text(encoding='utf8')
-        key='o = [\'/* nk_web_assets.c'
-        entry="items.append(('/a/primus.html', 'text/html; charset=utf-8', rd('primus.html')))"
-        if entry not in data:
-            if key not in data:raise ValueError('Unexpected Naoken source')
-            f.write_text(data.replace(key,entry+'\n'+key),encoding='utf8')
-        (project/'web/primus.html').write_text(bundle(True),encoding='utf8')
-        print('Web files updated. No device writes.')
+
+R = Path(__file__).resolve().parents[1]
+
+
+def read(name):
+    return (R / name).read_text(encoding='utf8')
+
+
+def bundle(*, pc=False):
+    fonts = []
+    for name, weight in [('bRg', '300 500'), ('cBd', '600 900')]:
+        data = base64.b64encode((R / 'fonts' / (name + '.woff2')).read_bytes()).decode()
+        fonts.append(f'@font-face{{font-family:Neo;font-weight:{weight};src:url(data:font/woff2;base64,{data})}}')
+    css = read('web/style.css').replace('/*FONT*/', ''.join(fonts))
+    page = read('web/index.html').replace('/*STYLES*/', css)
+    scripts = read('web/site.js')
+    if pc:
+        scripts += '\n' + read('web/pc.js')
+    page = page.replace('/*EXCHANGE*/', read('web/exchange.js')).replace('/*SITE*/', scripts)
+    return page + '\n<!-- ' + read('fonts/OFL.txt') + ' -->'
+
+
+if __name__ == '__main__':
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    (R / 'Primus-Local.html').write_text(bundle(), encoding='utf8')

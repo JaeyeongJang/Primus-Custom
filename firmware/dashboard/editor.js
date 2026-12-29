@@ -72,26 +72,44 @@ function addRow(row){
   choice('종료 조건',id+3,c,['없음','무게 g','압력 bar','유량 mL/s'])+choice('방향',id+4,h,['이하','이상'])+field('종료값',id+5,e,0,100,.1)
  $('steps').insertAdjacentHTML('beforeend','<fieldset><legend>'+(n+1)+(b?'차 주입':'단계')+'</legend><div class="inputs">'+contents+'</div></fieldset>')
 }
+// A profile stops by weight only when its last step uses that condition.
+// Give that same input the goal label. There is no second manual target to save.
+function labelGoal(){
+ const list=$('steps')
+ if(draft.b||!list)return
+ for(const [j,row] of Array.from(list.children).entries()){
+  const last=row===list.lastElementChild&&val('r'+j+'_3')===1
+  const input=row.querySelector('label:last-child input')
+  input.id=last?'tg':'r'+j+'_5'
+  input.parentElement.firstChild.nodeValue=last?'목표 무게 g':'종료값'
+  input.step=last ? .5 : .1
+  input.min=last ? .5 : 0
+ }
+}
 function openEdit(b){
  const i=b?preset:selected,d=b?project(true,i,br.ps[i]):detail
  draft={b,i,base:d,previous:jobs[jobKey(b,i)],title:b?brewName(i):d.n}
- text('editTitle',draft.title+' 수정');text('feedback','');text('saved','')
+ text('editTitle',draft.title+' 수정');text('saved','')
+ const previous=draft.previous
+ text('feedback',previous&&jobState(previous)==='review'?
+  '이전 수정본의 목표는 '+previous.req.tg+' g입니다. 마지막 단계의 종료 조건을 확인해 주세요.':'')
  const p=d.pi
  let s=b?field('목표 온도 °C','bt',d.t,70,98):
-  (d.b?'':'<label>이름<input required id="nm" maxlength="32" value="'+esc(d.n)+'"></label>')+
-  field('목표 g · 0은 끔','tg',d.tg,0,d.sc?d.w:100,.5)
+  (d.b?'':'<label>이름<input required id="nm" maxlength="32" value="'+esc(d.n)+'"></label>')
  if(!b){
   s+='</div><h3>프리인퓨전</h3><div class="inputs">'+choice('종료','pi0',p[0],['꺼짐','시간','부피'])+choice('방식','pi1',p[1],['압력','유량'])+
    field('압력 bar','pi2',p[2],0,6,.1)+field('유량 mL/s','pi3',p[3],0,6,.1)+field('시간 s','pi4',p[4],0,30)+field('부피 mL','pi5',p[5],0,60)+field('대기 s','pi6',p[6],0,30)
   if(!d.b&&d.s)s+=field('최대 '+unit(d.k),'top',d.m,d.mlo,d.mhi,.5)+choice('저울','useScale',d.sc,['끔','켬'])+field('최대 무게 g','wmax',d.w,10,100)
  }
  $('fields').innerHTML='<div class="inputs">'+s+'</div>'+(b||(!d.b&&d.s)?
-  '<p class="sub">'+(b?'유량 10은 최대입니다. 하강 램프는 머신에서 결정합니다.':'시간이 0이면 종료 조건이 필요합니다.')+'</p><div id="steps"></div><button type="button" id="add">＋ 단계 추가</button> <button type="button" id="drop">마지막 삭제</button>':'<p class="sub">단계는 수정할 수 없습니다.</p>')
+  '<p class="sub">'+(b?'유량 10은 최대입니다. 하강 램프는 머신에서 결정합니다.':'시간이 0이면 종료 조건이 필요합니다. 목표 무게는 마지막 단계의 종료 조건을 무게로 선택해 설정하세요.')+'</p><div id="steps"></div><button type="button" id="add">＋ 단계 추가</button> <button type="button" id="drop">마지막 삭제</button>':'<p class="sub">단계는 수정할 수 없습니다.</p>')
  if($('steps')){
   const data=b?d.g.map((g,j)=>[g,d.s[j],d.f[j],d.ri[j]]):d.s
   data.forEach(addRow)
-  $('add').onclick=()=>addRow()
-  $('drop').onclick=()=>{if($('steps').children.length>1)$('steps').lastElementChild.remove()}
+  labelGoal()
+  $('steps').onchange=labelGoal
+  $('add').onclick=()=>{addRow();labelGoal()}
+  $('drop').onclick=()=>{if($('steps').children.length>1)$('steps').lastElementChild.remove();labelGoal()}
  }
  refreshControls();$('editor').showModal();$('editor').scrollTop=0
 }
@@ -101,7 +119,7 @@ $('cancel').onclick=()=>$('editor').close()
 $('editor').oncancel=e=>{if(sending)e.preventDefault()}
 function changes({b,i,base:d}){
  const req={cmd:b?'bset':'pset',v:i},expected={}
- const rows=Array.from($('steps')?.children||[],(_,j)=>Array.from({length:b?4:6},(_,k)=>val('r'+j+'_'+k)))
+ const rows=Array.from($('steps')?.children||[],row=>Array.from(row.querySelectorAll('input,select'),e=>Number(e.value)))
  if(b){
   rows.forEach(([g,t,f,r],j)=>{
    if((j&&t<=rows[j-1][1])||f===9.5||(r&&(r<2.5||r>g/f-(g/f>4?2.5:0))))throw Error((j+1)+'차 시작 시각, 유량 또는 상승 램프를 확인하세요.')
@@ -110,7 +128,6 @@ function changes({b,i,base:d}){
   expected.t=req.bt;expected.ro=rows.map(([g,,f])=>g/f>4?2.5:0)
   ;['g','s','f','ri'].forEach((key,j)=>expected[key]=rows.map(r=>r[j]))
  }else{
-  if(val('tg')!==d.tg)expected.tg=req.tg=val('tg')
   const p=d.pi.map((_,j)=>val('pi'+j))
   if(!equal(p,d.pi)){
    if(p[0]&&(!p[p[1]+2]||!p[p[0]+3]))throw Error('프리인퓨전 설정값을 확인하세요.')
@@ -126,12 +143,12 @@ function changes({b,i,base:d}){
   if(rows.length){
    const m=val('top'),sc=val('useScale'),w=val('wmax')
    if(!equal(rows,d.s)||m!==d.m||sc!==d.sc||w!==d.w){
-    if(sc&&val('tg')>w)throw Error('목표가 최대 무게를 초과합니다.')
     rows.forEach(([x,t,r,c,,e],j)=>{
-     if(x>m||(t&&r>t)||(!t&&!c)||(c===1&&(!sc||e>w)))throw Error((j+1)+'단계 목표, 램프 또는 종료 조건을 확인하세요.')
+     if(x>m||(t&&r>t)||(!t&&!c)||(c===1&&(!sc||e<.5||e>w||!Number.isInteger(e*2))))throw Error((j+1)+'단계 목표, 램프 또는 종료 조건을 확인하세요.')
     })
     Object.assign(req,{m,sc,w,k:d.k,s:rows.map(r=>r.join(',')).join(';')})
-    Object.assign(expected,{m,sc,w,s:rows})
+    const last=rows[rows.length-1]
+    Object.assign(expected,{m,sc,w,s:rows,tg:sc&&last[3]===1?last[5]:0})
    }
   }
  }
