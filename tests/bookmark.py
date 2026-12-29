@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,6 +25,8 @@ files=assets()
 class Site(MockLCD):
     def do_GET(self):
         path=self.path.split('?')[0]
+        if path=='/a/sw.js' and not self.server.first_session_done:
+            self.server.early_worker=True
         if path=='/pin':
             self.server.pin_requests+=1
         if path=='/live' and self.server.expired:
@@ -31,6 +34,9 @@ class Site(MockLCD):
         if path=='/':
             self.server.expired=False
             self.server.sessions+=1
+            if self.server.sessions==1:
+                time.sleep(.35)
+                self.server.first_session_done=True
         if path.startswith('/a/') and path[3:] in files:
             name=path[3:]
             if name=='primus.html' and self.server.failures:
@@ -44,6 +50,7 @@ def exercise(engine):
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),Site) as server:
         init_mock(server)
         server.failures=1
+        server.first_session_done=server.early_worker=False
         server.pin_requests=server.sessions=0
         server.expired=False
         origin='https://127.0.0.1:'+str(server.server_port)
@@ -74,7 +81,7 @@ def exercise(engine):
         ctx,p=launch()
         p.goto(check)
         expect(p.locator('#cacheStatus')).to_contain_text('화면 저장 완료')
-        assert server.failures==0
+        assert server.failures==0 and server.first_session_done and not server.early_worker
         # Recover a missing dashboard while still on the connection page.
         assert p.evaluate("""async()=>{const c=await caches.open((await caches.keys())[0]);
           return c.delete('/a/primus.html')}""")

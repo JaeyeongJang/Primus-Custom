@@ -34,6 +34,9 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'httpd_start(&srv, &c)' in device and 'httpd_stop(srv)' in device
     assert 'PRIVATE KEY' not in device
     assert (PORT/'live.inc').read_bytes()==(root/'firmware/pwa/live.inc').read_bytes()
+    asset=device[device.index('if (!fw_mirror_asset('):device.index('httpd_resp_set_type(r, ct);',device.index('if (!fw_mirror_asset('))]
+    assert '404 Not Found' in asset and 'no-store' in asset and 'text/plain; charset=utf-8' in asset
+    assert 'httpd_resp_sendstr' in asset and '웹 QR' in asset
     assert 'if (strcmp(mrq.path,"/live")) return ESP_FAIL;' in device
     assert 'r->method==HTTP_GET && mout && rs.status==200 && !rs.set_cookie[0]' in device
     assert 'httpd_resp_set_hdr(r,"X-Primus-Busy","lcd")' in device

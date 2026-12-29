@@ -22,6 +22,15 @@ def configure(fw, port, replace, write):
     # Only replace the station mirror. The update AP owns a separate HTTP server.
     s = splice(s, 'extern "C" int hal_mirror_serve(bool on)', '\n#else',
                '#include "identity.inc"\n#include "server.inc"\n')
+    # A rejected asset used to leave Safari with an empty document. Preserve
+    # the original subnet gate and status, and never echo request data.
+    s = replace(s, 'if (!fw_mirror_asset(mrq.path, mrq.client_ip, &gz, &gn, &ct)) { httpd_resp_set_status(r, "404 Not Found"); return httpd_resp_send(r, "", 0); }',
+                """if (!fw_mirror_asset(mrq.path, mrq.client_ip, &gz, &gn, &ct)) {
+            httpd_resp_set_status(r, "404 Not Found");
+            httpd_resp_set_type(r, "text/plain; charset=utf-8");
+            httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+            return httpd_resp_sendstr(r, "프리머스 웹 화면을 열 수 없습니다. 머신과 같은 Wi-Fi에서 웹 연결을 확인한 뒤 웹 QR을 다시 열어 주세요.");
+        }""")
     # Stop must not wait indefinitely for a handler blocked on the LCD mutex.
     s = replace(s, 'static esp_err_t mirror_any(httpd_req_t *r)',
                 '#include <lwip/sockets.h>\n#include "live.inc"\nstatic esp_err_t mirror_any(httpd_req_t *r)')
