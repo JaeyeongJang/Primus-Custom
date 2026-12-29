@@ -81,6 +81,30 @@ def exercise(pw, engine, out):
         page.click("#demoShot")
         wait("!live.zero_wait && live.scr===1")
         assert page.evaluate("!run && history.length===5")
+        assert page.evaluate("""() => {
+            const diag={mode:'brew',points:[]}
+            const data={id:34,from:0,total:1,brew:1,ok:1,rows:[[100,5,-1,4000,8,720,2700,210,3900,3500,2600,3600,0,1]]}
+            captureDrive(diag,{...data,id:33,running:0})
+            if(diag.driveId)return false
+            captureDrive(diag,data);captureDrive(diag,data)
+            const res=exportShot(diag)
+            if(res.driveColumns.length!==14||diag.drive.length!==1||driveQuery(diag)!=='&drive=34&di=1'||
+               diag.drive[0].join()!=='100,brew,,4,8,720,2.7,210,3.9,3.5,2.6,3.6,0,1')return false
+            captureDrive(diag,{...data,id:35})
+            if(!diag.drivePartial||diag.drive.length!==1)return false
+            const original=run
+            try{
+                run={mode:'espresso',points:[],temps:[]}
+                const batch={from:0,n:1,p:[140],w:[290],f:[0],sp:[600],spk:[1]}
+                if(!append({...batch,smart:[[34,90,4]]}))return false
+                captureEspresso(run,{link_ok:1,hist_n:1,sw:2.9},true)
+                const {record,columns}=exportShot(run)
+                if(record.name!=='스마트 추출'||columns.slice(7).join()!=='pump_cmd_pct,pressure_cap_bar,smart_stage'||
+                   record.points[0].slice(6).join()!=='2.9,34,9,low_flow_hold')return false
+                run={mode:'espresso',points:[],temps:[]}
+                return append(batch)&&!run.smart&&exportShot(run).columns.length===7
+            }finally{run=original}
+        }""")
         expect(live.locator('svg [data-time="6"]')).to_have_count(2)
         assert page.evaluate("""() => {
             const r={mode:'espresso',temps:[],points:[[0],[.1],[.2],[.3]]}

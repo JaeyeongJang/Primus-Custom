@@ -37,8 +37,43 @@ function infusionEnd(r){
  }
  return null
 }
+// Each sample comes from one controller tick. Units on the wire are ms
+// and thousandths, -1 means unavailable. Keep the existing point columns.
+const driveColumns=['ms','mode','target_bar','target_ml_s','pump_cmd_pct','pressure_adc',
+ 'pressure_raw_bar','flow_count','flow_board_ml_s','flow_control_ml_s',
+ 'pressure_display_bar','flow_display_ml_s','pressure_stale','board_link']
+const driveModes=['idle','smart','profile','paddle_pressure','paddle_flow','brew']
+function driveQuery(r){
+ return '&drive='+(r?.driveId||0)+'&di='+(r?.driveNext||0)
+}
+function captureDrive(r,d){
+ if(!d||!r||!!d.brew!==(r.mode==='brew'))return
+ // The brewing screen can start its countdown before the first pour.
+ // Until a fresh session exists the ring still belongs to the last brew.
+ if(d.brew&&!r.driveId&&d.running===0)return
+ if(!d.ok){r.drivePartial=true;return}
+ if(!d.id||!Number.isInteger(d.from)||!Number.isInteger(d.total)||!Array.isArray(d.rows)||
+    d.from<0||d.from+d.rows.length>d.total||d.rows.length>48)return
+ if(r.driveId&&r.driveId!==d.id){r.drivePartial=true;return}
+ if(!r.drive){r.drive=[];r.driveId=d.id;r.driveNext=0}
+ if(d.from>r.driveNext)r.drivePartial=true
+ for(let i=0;i<d.rows.length;i++){
+  const a=d.rows[i]
+  if(d.from+i<r.driveNext)continue
+  if(!Array.isArray(a)||a.length!==driveColumns.length||!a.every(Number.isInteger)||
+     !driveModes[a[1]]||a[4]<0||a[4]>100){r.drivePartial=true;continue}
+  const row=a.slice()
+  row[1]=driveModes[a[1]]
+  for(const k of [2,3,6,8,9,10,11])row[k]=a[k]<0?null:a[k]/1000
+  r.drive.push(row)
+ }
+ r.driveNext=Math.max(r.driveNext,d.from+d.rows.length)
+ r.driveTotal=d.total
+}
 function exportShot(r){
- return {columns:['s','bar','ml_s','g','target_bar','target_ml_s','scale_g'],
+ const columns=['s','bar','ml_s','g','target_bar','target_ml_s','scale_g']
+ if(r.smart)columns.push('pump_cmd_pct','pressure_cap_bar','smart_stage')
+ return {columns,...(r.drive?{driveColumns}:{}),
   temperatureColumns:['s','boiler_c','grouphead_c','steam_c'],
   record:{...r,temps:r.temps||[],piEnd:infusionEnd(r)}}
 }

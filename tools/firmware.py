@@ -1,5 +1,5 @@
 """Build the Primus Local LCD application with signed OTA discovery.
-Only modifies build/diagnostic and build/release21 (disposable). Never connects to hardware or publishes.
+Only modifies build/diagnostic and build/release22 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release21'
+OUT = R / 'build/release22'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.21-KD360X-test.bin'
+BIN = 'Primus-Local-v0.22-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -80,6 +80,14 @@ def prepare(device_https=True):
                   'esp-arduino-ble-scales=symlink://../' + BLE, data)
     require('D:/temp/' not in data, 'Dependencies')
     write(ini, data)
+    from smart_drive import controller, header
+    for name, adapt in [('ctrl.c', controller), ('ctrl.h', header)]:
+        path = FW / 'src/core' / name
+        write(path, adapt(path.read_text(encoding='utf8'), replace))
+    from response import install as response_control
+    for name in ('ctrl.c', 'ctrl.h', 'pressure.c', 'pressure.h'):
+        path = FW / 'src/core' / name
+        write(path, response_control(name, path.read_text(encoding='utf8'), replace))
     from local09 import apply_local
     apply_local(FW, replace)
     from lcd10 import apply_lcd
@@ -111,7 +119,7 @@ def prepare(device_https=True):
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '13 20261229 4\n')
+    write(FW/'tools/build_number.txt', '14 20261229 5\n')
     install_web(FW, PORT, replace, write, device_https, native)
     from local_log import apply as install_local_log
     install_local_log(FW, replace, write)
@@ -135,7 +143,7 @@ def verify(data, private=False):
     if not private:
         for value in [b'/primus.cer', b'pl_tls1', b'primus-%.8s']:
             require(value in data, 'Missing on-device HTTPS identity')
-    for value in [b"PL-KD360X-0.21", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+    for value in [b"PL-KD360X-0.22", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for removed in (b'/a/nk.js', b'/a/tablet.css', b'/a/mobile.css', b'/a/icon.png',
                     b'NKView(NK.kind)', b'/stok\x00', b'/reg\x00', b'PrimusLog/', b'PrimusRC/'):

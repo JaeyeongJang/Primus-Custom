@@ -82,7 +82,7 @@ static bool sample(void *s){
  return !no_sample;
 }
 static bool send_scale(int cmd){
-#ifdef PL_AUTO_TARE_TEST
+#if defined(PL_AUTO_TARE_TEST) || defined(PL_SMART_REPLAY)
  if(cmd==HAL_SCC_TIMER_START || cmd==HAL_SCC_TIMER_STOP)return true;
  scale_tare_at=ts;
 #endif
@@ -209,6 +209,32 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+#ifdef PL_RESPONSE_TEST
+ extern void response_test(void);
+ response_test();
+ return 0;
+#endif
+#ifdef PL_SMART_REPLAY
+ extern void smart_replay(uint32_t *,float *,bool *);
+ smart_replay(&ts,&fake_g,&no_sample);
+ if(getenv("PL_WEB")){
+  g_prefs.wifi_on=true;
+  hal_wifi_power(true);
+  nk_mirror_set(true);
+  nk_mirror_tick();
+  char query[32];
+  snprintf(query,sizeof query,"v=%s&r=0",nk_mirror_pin());
+  web_request("/pin",query,200);
+  snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
+  web_request("/session",NULL,200);
+  snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
+  web_request("/shot","from=0",200);
+  printf("SHOT %s\n",web_out);
+  web_request("/live","from=150&drive=0&di=0",200);
+  printf("TAIL %s\n",web_out);
+ }
+ return 0;
+#endif
 #ifdef PL_AUTO_TARE_TEST
  extern void check_auto_tare(const char *,uint32_t *,float *,int *,bool *);
  check_auto_tare(getenv("PL_TARE_CASE"),&ts,&fake_g,&tares,&no_sample);

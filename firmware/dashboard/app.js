@@ -75,8 +75,23 @@ function begin(mode,l,b){
   temp:mode==='brew'?b.ps[b.cur].t:l.bt,points:[],temps:[],shot:l.shot,partial:mode==='brew'&&b.el>1,plan:mode==='brew'?b.ps[b.cur]:null}
  result=null;showTab('home');$('monitor').scrollIntoView({block:'start'})
 }
+// If a suspended tab wakes on the final poll, fetch the rest of the
+// controller ring before committing. Never combine different sessions.
+async function finishDrive(r,l){
+ captureDrive(r,l.drive)
+ for(let i=0;i<25&&r.driveNext<r.driveTotal;i++){
+  const before=r.driveNext
+  try{
+   const tail=await get('/live?from='+l.hist_n+driveQuery(r))
+   captureDrive(r,tail.drive)
+  }catch{break}
+  if(r.driveNext===before)break
+ }
+ if(r.driveNext<r.driveTotal)r.drivePartial=true
+}
 function finish(reason,partial=false){
  if(!run)return
+ if(run.driveNext<run.driveTotal)run.drivePartial=true
  run.end=reason||'추출 종료';run.partial=run.partial||partial
  if(run.points.length){
   result=run
@@ -93,7 +108,17 @@ function append(a){
  if(fields.some(k=>!Array.isArray(a[k])||a[k].length!==a.n||!a[k].every(num)))return false
  for(let j=0;j<a.n;j++){
   const flow=a.spk[j]&1
-  run.points.push([(a.from+j)/10,a.p[j]/100,a.f[j]/100,a.w[j]/100,flow?null:a.sp[j]/100,flow?a.sp[j]/100:null])
+  const point=[(a.from+j)/10,a.p[j]/100,a.f[j]/100,a.w[j]/100,flow?null:a.sp[j]/100,flow?a.sp[j]/100:null]
+  const sample=a.smart?.[j]
+  if(Array.isArray(sample)&&sample.length===3&&sample.every(Number.isInteger)){
+   const [pump,cap,stage]=sample
+   if(pump>=0&&pump<=100&&cap>=10&&cap<=90&&stage>=1&&stage<=4){
+    run.smart=true
+    run.name='스마트 추출'
+    point.push(null,pump,cap/10,['','before_drop','after_drop','pressure_limit','low_flow_hold'][stage])
+   }
+  }
+  run.points.push(point)
  }
  return true
 }
@@ -125,12 +150,14 @@ async function consume(l,b){
     if(b.el>p[0])run.points.push([b.el,l.pressure,l.flow,b.got,null,null,b.sw])
     else p[3]=b.got
    }
+   await finishDrive(run,l)
    finish(b?.end||'브루잉 종료',!b||b.st<2)
   }
  }
  if(run?.mode==='espresso'&&(brewing||l.scr===3||l.hist_n<run.points.length||(espresso&&l.shot!==run.shot)))finish('이전 추출',true)
  if(brewing){
   if(!run)begin('brew',l,b)
+  captureDrive(run,l.drive)
   const last=run.points.at(-1)
   if(last&&b.el-last[0]>2)run.partial=true
   if(!last||b.el>last[0]){
@@ -142,6 +169,7 @@ async function consume(l,b){
  if(!run&&(espresso||(l.scr===2&&l.hist_n>0&&result?.completedShot!==l.shot)))begin('espresso',l)
  if(run?.mode!=='espresso')return
  // Naoken increments the shot counter at stop. Keep its last 10 Hz samples.
+ captureDrive(run,l.drive)
  append(l.pts)
  for(let n=0;n<5&&run.points.length<l.hist_n;n++){
   const part=await get('/shot?from='+run.points.length)
@@ -149,6 +177,7 @@ async function consume(l,b){
  }
  captureEspresso(run,l,espresso)
  if(!espresso&&run.points.length>=l.hist_n){
+  await finishDrive(run,l)
   run.completedShot=l.shot
   finish(l.stop_reason)
   due.prof=0
@@ -205,7 +234,7 @@ function historyTab(){
  const p=r.points.at(-1),incomplete=machine&&r.points.length<r.n
  const extra=machine?[['목표 무게',r.target?fmt(r.target,' g'):'—'],['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'],['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')]]:[['온도 설정',fmt(r.temp,' °C',0)],['종료',r.end]]
  html('record',head(r.name,machine?'머신 기록':r.mode==='brew'?'브루잉':'에스프레소')+
-  '<p class="sub">'+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+'</p>'+
+  '<p class="sub">'+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+(r.drivePartial?' · 진단 기록 일부 누락':r.drive?.length?' · 제어 기록 '+r.drive.length+'개':'')+'</p>'+
   '<div id="savedTraces" class="traces"></div>'+
   rows([['시간',fmt(machine?r.duration:p?.[0],' s')],['최종 무게',fmt(machine?r.final||null:p?.[3],' g')],...extra])+
   (machine?'<p class="sub">머신 저장 기록에는 시간별 무게가 없습니다.</p>':'')+
@@ -375,7 +404,11 @@ async function poll(){
   if(!connected)await session()
   if(leaving)return
   const from=run?.mode==='espresso'?run.points.length:live?.zero_wait?0:live?.hist_n||0
-  const {data:l,sample}=await get('/live?from='+from,true)
+  // A fresh tab on the idle home screen must not keep pulling the
+  // previous shot. Firmware restarts at row zero for a new session ID.
+  const idle=live?.scr===1&&!live.act&&!live.drive?.running&&live.drive
+  const cursor=run||(idle?{driveId:idle.id,driveNext:idle.total}:result)
+  const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor),true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
   rt=liveTiming.record(sample)
   if(l.uptime_ms<lastUptime){
@@ -410,7 +443,7 @@ async function poll(){
   if(!leaving){missed++;problem=e.message;disconnect();startInstall()}
  }finally{
   busy=false
-  const gap=missed?Math.min(8000,missed*1200):run||live?.zero_wait?340:live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
+  const gap=missed?Math.min(8000,missed*1200):run||live?.zero_wait?(rt<170?200:340):live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
   if(!leaving)timer=setTimeout(poll,Math.max(rt>=500?130:70,gap-(performance.now()-start)))
  }
 }

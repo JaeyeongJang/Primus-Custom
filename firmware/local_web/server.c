@@ -224,11 +224,13 @@ static struct reply_snapshot {
     bool c_ok;
     char c_cmd[8], c_code[12], c_msg[120];
     float c_v;
-    bool pts;
+    bool pts, has_smart, with_drive;
     int from, n;
-    /* shot_pts overwrites exactly n samples. Avoid zeroing 1,800 bytes on every poll. */
+    /* shot_pts overwrites exactly n samples. Avoid zeroing the point buffers on every poll. */
     uint16_t p[SHOT_MAX], f[SHOT_MAX], w[SHOT_MAX], sp[SHOT_MAX];
     uint8_t spk[SHOT_MAX];
+    pl_smart_sample_t smart[SHOT_MAX];
+    pl_drive_batch_t drive;
 } Q;
 
 static bool begin_request(const fw_mreq_t *rq)
@@ -287,4 +289,5 @@ void fw_mirror_take(const fw_mreq_t *rq)
 #include "post.inc"
 #include "native/writer.inc"
 #include "format.inc"
+#include "drive.inc"
 #include "response.inc"

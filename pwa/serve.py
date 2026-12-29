@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from pwa import MIME, assets
 
-READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|live(?:\?from=\d+)?|shot\?from=\d+|'
+READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|live(?:\?from=\d+(?:&drive=[0-9]{1,10}&di=[0-9]{1,10})?)?|shot\?from=\d+|'
                   r'prof(?:\?i=\d+)?|brew|history\?slot=\d+(?:&from=\d+)?)')
 PRIVATE = [ipaddress.ip_network(x) for x in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
 

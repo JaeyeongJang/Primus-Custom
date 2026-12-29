@@ -48,6 +48,16 @@ def parts(source, replace):
     live = (block('    case R_LIVE:', '        /* §118: scr') +
             r'        put(&b, ",\"slp\":%d,\"mo\":%d,\"pi_n\":%d,\"tare_start\":%d,\"zero_wait\":%d", Q.slp, Q.mo ? 1 : 0, Q.pi_n, Q.tare_start, Q.zero_wait);' + '\n' +
             block(r'        put(&b, ",\"scr\":', '    case R_CTL:'))
+    anchor = '            Q.pts = shot_pts(rq->query, s, LIVE_PTS);'
+    telemetry = replace(telemetry,anchor,anchor+"""
+            char did[12], pos[12];
+            if (*qget(rq->query,"drive",did,sizeof did)) {
+                qget(rq->query,"di",pos,sizeof pos);
+                Q.with_drive = true;
+                ctrl_drive_read(&Q.drive, strtoul(did,NULL,10), strtoul(pos,NULL,10));
+            }
+""")
+    live = replace(live,'if (Q.pts) put_pts(&b);','if (Q.pts) put_pts(&b);\n        if (Q.with_drive) pl_write_drive(&b);')
     writer = block('typedef struct { char *o; size_t cap, n; } wb_t;', 'static void msg_page(')
     writer = without_lines(writer, 'if (g_prefs.profile == MK_PROF_TEMP', 'bool tmp = i == MK_PROF_TEMP')
     writer = replace(writer, 'if (!tmp && (i >= PROFILE_COUNT || k >= n))', 'if (i >= PROFILE_COUNT || k >= n)')
@@ -58,10 +68,28 @@ def parts(source, replace):
                      'mk_steps_t *st = pl_steps(i);')
     writer = replace(writer, 'mk_prof_get_steps(i, st);',
                      r'put(&b, ",\"rev\":\"%08lx\"", (unsigned long)pl_espresso_rev(i, st));')
+    points = block('static bool shot_pts(', 'void fw_mirror_take(')
+    sample = '        Q.spk[i] = s->hist_spk[j];'
+    points = replace(points, sample, sample + """
+        Q.smart[i] = ctrl_smart_sample(j);
+        if (Q.smart[i].stage) Q.has_smart = true;""")
+    # Both /shot and the /live tail use this snapshot, outside the LCD lock.
+    end = '    put(b, "]");\n}\nstatic void put_pts('
+    writer = replace(writer, end, r"""    put(b, "]");
+    if (Q.has_smart) {
+        put(b, ",\"smart\":[");
+        for (int i = 0; i < Q.n; ++i) {
+            pl_smart_sample_t s = Q.smart[i];
+            put(b, "%s[%u,%u,%u]", i ? "," : "", s.pump, s.cap10, s.stage);
+        }
+        put(b, "]");
+    }
+}
+static void put_pts(""")
     return {
         'identity': identity,
         'query': block('static const char *qget(', 'static const char *qacct('),
-        'points': block('static bool shot_pts(', 'void fw_mirror_take('),
+        'points': points,
         'pin': block('    if (!strcmp(rq->path, "/pin"))', '    if (!strcmp(rq->path, "/logout"))'),
         'telemetry': telemetry,
         'writer': writer,
@@ -71,7 +99,7 @@ def parts(source, replace):
 
 def server_source(source, replace, device_https):
     text = (LOCAL / 'server.c').read_text(encoding='utf8')
-    for name in ['session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'response.inc', 'commands.inc']:
+    for name in ['session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'drive.inc', 'response.inc', 'commands.inc']:
         path = (SRC if name == 'commands.inc' else LOCAL) / name
         text = replace(text, f'#include "{name}"', path.read_text(encoding='utf8').rstrip())
     for name, snippet in parts(source, replace).items():

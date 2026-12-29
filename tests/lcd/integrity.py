@@ -8,6 +8,8 @@ root = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/'tools'))
 from ota13 import update_core
 from firmware import replace
+from response import install as response_control
+from smart_drive import controller, header
 from smart_goals import with_goals, DEVICE
 from local_log import local_header, local_source
 from primus_web import local_slots
@@ -32,6 +34,25 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
             assert not (build/name).exists(), 'Removed Internet service key was restored'
             continue
         expected = vendor.read(name)
+        if name.endswith(('/ctrl.c', '/ctrl.h')):
+            original = expected.decode().replace('\r\n','\n')
+            adapt = controller if name.endswith('/ctrl.c') else header
+            expected = adapt(original, replace).encode()
+            if name.endswith('/ctrl.c'):
+                # Keep the brewing drive, pressure guard and inlet watcher verbatim.
+                for start, end in [('static bool pump_guard(void)', 'static uint8_t br_drive(float tgt)'),
+                                   ('static uint8_t br_drive(float tgt)', 'static void brew_step(float dt)'),
+                                   ('static int mk_inlet_watch(', 'static void tank_check(')]:
+                    assert original[original.index(start):original.index(end,original.index(start))].encode() in expected
+        if name.endswith(('/ctrl.c','/ctrl.h','/pressure.c','/pressure.h')):
+            original = expected.decode().replace('\r\n','\n')
+            expected = response_control(Path(name).name,original,replace).encode()
+            if name.endswith('/ctrl.c'):
+                for start,end in [('static bool pump_guard(void)', 'static float pump_react_k('),
+                                  ('static int mk_inlet_watch(', 'static void tank_check('),
+                                  ('static void act_step(float dt)', 'static void flow_on_resp(')]:
+                    assert original[original.index(start):original.index(end,original.index(start))].encode() in expected
+                assert b'if (P > 1.0f) st = fminf(st, -2);' in expected
         if name.endswith('/mk_smart.c') and (build/name).read_bytes()!=expected:
             expected = with_goals(expected.decode().replace('\r\n','\n'), DEVICE).encode()
         if Path(name).name in ('profiles.c', 'profiles.h', 'prefs.c', 'prefs.h'):

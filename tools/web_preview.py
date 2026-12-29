@@ -21,7 +21,7 @@ def preview():
     html = html.replace('primus-profile-updates','primus-preview-changes')
     html = html.replace('/a/check.html','#demo').replace("location.replace('#demo')","location.reload()")
     html = html.replace('Primus · 로컬 대시보드','Primus · 웹 미리보기')
-    html = html.replace('LOCAL 0.21','WEB PREVIEW')
+    html = html.replace('LOCAL 0.22','WEB PREVIEW')
     html = html.replace('href="#demo" class="stamp" title="연결 진단 열기"',
                         'href="#demo" class="stamp" title="미리보기 설정"')
     html = html.replace('>연결 진단</a>','>미리보기 설정</a>')

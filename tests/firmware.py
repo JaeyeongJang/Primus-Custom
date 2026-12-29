@@ -20,7 +20,7 @@ if source_mode:
     pages = {'/a/'+name: gzip.compress((web/name).read_bytes(),mtime=0)
              for name in ('check.html','primus.html')}
 else:
-    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release21').glob('*.bin')).read_bytes()
+    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release22').glob('*.bin')).read_bytes()
     version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
     pages = {}
     for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -165,8 +165,10 @@ class MockLCD(BaseHTTPRequestHandler):
             p=[dict(i=3,n='클래식',b=1,tg=40,mx=9,fl=0),dict(i=8,n='에티오피아 내추럴',b=0,tg=s.goal,mx=10,fl=0)]
             if 'i' not in query:return response(cur=s.selected,list=p,full=0,ctl=0)
             i=int(query['i'])
+            # Editing slot 8 cannot alter a cached Classic recipe in slot 3.
+            goal = s.goal if i == 8 else 40
             return response(**next(item for item in p if item['i']==i),pi=[1,0,2,1,4,0,2],
-                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if s.goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,s.goal]])
+                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if i==3 or goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,goal]])
         if path=='/brew':
             if s.mode=='b':s.el+=0.4
             return response(cur=s.preset,ps=[dict(n=2,t=s.temp if i==2 else 90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
@@ -221,7 +223,7 @@ def run(browser, origin, server):
     expect(page).to_have_url(origin+'/a/primus.html')
     expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.21')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.22')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
@@ -336,7 +338,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS', 'prepared pages' if source_mode else 'v0.21 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS', 'prepared pages' if source_mode else 'v0.22 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 def init_mock(server):
     server.dev='ffeeddcc99887766'
     server.selected=8;server.preset=1;server.tared=False;server.tare_start=1

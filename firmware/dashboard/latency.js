@@ -3,7 +3,7 @@
 const liveTiming=(()=>{
  const recent=[]
  async function request(url,signal){
-  if(!/^\/live(?:\?from=\d+)?$/.test(url))throw Error('live path')
+  if(!/^\/live(?:\?from=\d+(?:&drive=\d+&di=\d+)?)?$/.test(url))throw Error('live path')
   const start=performance.now()
   let retried=false
   const options={signal,credentials:'same-origin',redirect:'error',cache:'no-store'}
