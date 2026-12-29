@@ -1,12 +1,22 @@
 # Primus Local
 
-## 0.22 · KD360X 자동 업데이트
+## 0.23 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.23/README.md) · [BIN](firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin) · [SHA-256](firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin.sha256) · [0.23 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/a1af73ed283309ee519414f06d0391268ede68d8/) · [웹 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/a1af73ed283309ee519414f06d0391268ede68d8/pwa/README.md) · [LCD 미리보기](firmware/v0.23/LCD.png)
+
+**실물 KD360X 검증 전 시험판입니다.** 가열과 스팀을 끄고 패들을 0에 놓은 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.23을 선택하고 LCD에서 승인하세요. 빌드는 **20261229_16_7_T**입니다.
+
+- **웹 홈 → 머신 제어 → 조작 요청**을 누른 후 2분 안에 **LCD 설정 → 웹 연결 → 허용된 기기**에서 같은 번호를 확인하세요. [조작 권한](https://github.com/JaeyeongJang/Primus-Custom/blob/a1af73ed283309ee519414f06d0391268ede68d8/firmware/local_web/README.md)은 최대 5개 브라우저에 허용하고 개별 삭제할 수 있습니다.
+- 등록한 브라우저에서 예열, 추출, 스팀과 출수가 실제로 작동합니다. 머신 곁에서 주변을 확인하고 사용하세요. **머신 정보 → 신호 수신 시험**은 실제로 작동하지 않습니다.
+- 스마트 추출의 후반 제어와 반복 추출, [스팀과 추출 기록](https://github.com/JaeyeongJang/Primus-Custom/blob/a1af73ed283309ee519414f06d0391268ede68d8/firmware/response.md), 예열 예상 시간, BOOKOO 배터리 표시와 시작 화면을 개선했습니다.
+
+## 0.22 · 이전 배포
 
 [머신 설치 안내](firmware/v0.22/README.md) · [BIN](firmware/v0.22/Primus-Local-v0.22-KD360X-test.bin) · [SHA-256](firmware/v0.22/Primus-Local-v0.22-KD360X-test.bin.sha256) · [0.22 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/1c34711c3219722a0326bc66be9f2655a22e82b7/) · [웹 및 PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/1c34711c3219722a0326bc66be9f2655a22e82b7/pwa/README.md)
 
 스마트 추출의 목표 시간과 무게를 각각 켜거나 끌 수 있습니다. 새 웹 대시보드에 프로필 보관함, 온도 그래프, 이전 추출 비교와 [제어 진단 기록](https://github.com/JaeyeongJang/Primus-Custom/blob/1c34711c3219722a0326bc66be9f2655a22e82b7/firmware/response.md)을 추가했습니다.
 
-**실물 KD360X 검증 전 시험판입니다.** 압력과 유량 제어가 바뀌었습니다. 가열과 스팀을 끄고 패들을 0에 놓은 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.22를 선택하고 LCD에서 승인하세요. 설치와 첫 추출 동안 기기 곁에 머무르세요.
+0.22로 복구해야 할 때는 해당 버전의 수동 설치 안내를 확인하세요.
 
 ## 0.21 · 이전 배포
 
