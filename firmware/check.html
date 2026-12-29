@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Primus">
 <title>프리머스 · 로컬 연결 확인</title>
 <style>
+[hidden]{display:none!important}
 *{box-sizing:border-box}body{background:#f6f5ef;color:#25382d;margin:auto;padding:28px 18px 46px;max-width:640px;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
 header,.row,form{display:flex;gap:8px;align-items:center;justify-content:space-between}header{font-weight:750;letter-spacing:2px;font-size:12px}header span{letter-spacing:0;border:1px solid #bccab5;border-radius:2em;padding:3px 10px}
 h1{letter-spacing:-1px;font-size:26px;margin:25px 0 6px}p{color:#56655d;margin:5px 0;font-size:14px}
@@ -26,10 +27,10 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <h1>머신 연결 확인</h1>
 <p id="addr"></p>
 <section>
-<form id="login"><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form><label id="rememberLabel" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:12px 0"><input type="checkbox" id="remember" style="width:18px;height:18px">개인 기기에서 자동 로그인 유지</label>
+<form id="login" hidden><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form><label id="rememberLabel" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:12px 0"><input type="checkbox" id="remember" style="width:18px;height:18px">개인 기기에서 자동 로그인 유지</label>
 <p><a href="/a/primus.html" id="savedLink" style="background:#e4e8df;color:#264f3c">저장된 기록과 프로필 열기</a></p>
 <p id="cacheStatus" role="status">오프라인 화면 저장 중…</p>
-<p id="msg" role="status">LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.</p>
+<p id="msg" role="status">저장된 로그인 확인 중…</p>
 <div class="row">펌웨어 <b id="fw">—</b></div>
 <div class="row">최근 응답 <b id="last">—</b></div>
 <div class="row">수신 횟수 · 응답 시간 <b id="count">—</b></div>
@@ -60,7 +61,7 @@ prepareOffline().then(()=>{
  put('cacheStatus','화면 저장 완료 · 처음에는 대시보드에서 기록과 프로필을 동기화하세요.')
 },()=>put('cacheStatus','오프라인 화면 저장을 확인하지 못했습니다. 머신 연결 후 대시보드를 열어 주세요.'))
 const fields=['pressure','flow','t_hw','t_gp']
-let epoch=0, count=0, timer, watching=false, pending=false
+let epoch=0, count=0, timer, watching=false, pending=false, retry=0
 put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
 function report(msg,ok=false){put('msg',msg);el('msg').className=ok?'good':''}
 function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=el('next').hidden=true}
@@ -70,7 +71,11 @@ async function get(url){
   const sample=url==='/live'?await liveTiming.request(url,ctl.signal):null
   const r=sample?sample.response:await fetch(url,{cache:'no-store',signal:ctl.signal,redirect:'error'})
   if(r.status===429)throw Error(url.startsWith('/pin')?'PIN 입력 잠금 · 5분 후 다시 시도하세요.':'다른 기기의 접속을 종료하고 다시 시도하세요.')
-  if(r.status===403)throw Error(url.startsWith('/pin')?'PIN을 확인하세요. 5회 오류 시 5분간 잠깁니다.':'인증이 만료됐습니다. PIN을 다시 입력하세요.')
+  if(r.status===403){
+   if(url.startsWith('/pin'))throw Error('PIN을 확인하세요. 5회 오류 시 5분간 잠깁니다.')
+   if(url==='/live')throw Error('session')
+   throw Error('같은 Wi-Fi와 머신의 웹 연결 설정을 확인하세요.')
+  }
   if(!r.ok)throw Error('응답 오류 HTTP '+r.status)
   return sample||await r.text()
  }catch(e){
@@ -78,17 +83,47 @@ async function get(url){
   throw e
  }finally{clearTimeout(timeout)}
 }
-function failed(id,e){
- if(id!==epoch)return
- watching=false;clearValues();el('login').hidden=false;el('submit').disabled=false
- report(e.message)
+function resetStatus(){
+ clearValues()
+ for(const k of ['fw','last','count','range','peak'])put(k,'—')
+ count=0;liveTiming.reset()
+}
+function showLogin(message){
+ clearTimeout(timer);retry=0;watching=false;resetStatus()
+ el('login').hidden=false;el('submit').disabled=false;el('exit').hidden=true
+ report(message)
+}
+// Only GET / can exchange the browser's HttpOnly login cookie for a fresh
+// session. The HTML is inspected as text, never rendered or executed.
+async function restoreSession(id){
+ const home=await get('/')
+ if(id!==epoch)return false
+ const fw=/fw:"([^"]{1,32})"/.exec(home)?.[1]
+ if(!fw||!home.includes('window.NK=')){
+  showLogin('LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.')
+  return false
+ }
+ put('fw',fw);watching=true;el('exit').hidden=false
+ return true
 }
 async function poll(id){
- if(id!==epoch||pending||!watching||document.hidden)return
- pending=true
+ if(id!==epoch||pending||!el('login').hidden||document.hidden)return
+ clearTimeout(timer);pending=true
  try{
-  const {body,sample}=await get('/live')
+  const resume=watching
+  if(!watching&&!(await restoreSession(id)))return
+  let result
+  try{result=await get('/live')}
+  catch(e){
+   if(e.message!=='session'||!resume||id!==epoch)throw e
+   // The short-lived session may have expired while Safari was suspended.
+   watching=false
+   if(!(await restoreSession(id)))return
+   result=await get('/live')
+  }
   if(id!==epoch)return
+  const {body,sample}=result
+  retry=0
   let x
   try{x=JSON.parse(body)}catch{}
   if(!x||!fields.every(k=>Number.isFinite(x[k]))||![0,1].includes(x.link_ok)||!Number.isInteger(x.err)||!Number.isInteger(x.scr))throw Error('상태 응답 형식을 확인할 수 없습니다.')
@@ -105,47 +140,62 @@ async function poll(id){
   el('app').hidden=!good
   el('next').hidden=!good||!location.hostname.endsWith('.local')||!!navigator.standalone
   timer=setTimeout(()=>poll(id),750)
- }catch(e){failed(id,e)}
- finally{if(id===epoch)pending=false}
+ }catch(e){
+  if(id!==epoch)return
+  clearValues()
+  if(e.message==='session'){
+   showLogin('로그인을 유지할 수 없습니다. 쿠키 설정을 확인한 뒤 PIN을 입력하세요.')
+   return
+  }
+  report(e.message+' · 자동으로 다시 연결합니다.')
+  retry=Math.min(8000,retry?retry*2:1200)
+  if(!document.hidden)timer=setTimeout(()=>poll(id),retry)
+ }finally{if(id===epoch)pending=false}
+}
+function resumePage(){
+ if(!document.hidden)poll(epoch)
 }
 document.addEventListener('visibilitychange',()=>{
  clearTimeout(timer)
- if(!document.hidden)poll(epoch)
+ resumePage()
 })
+window.addEventListener('online',resumePage)
 el('login').onsubmit=async ev=>{
  ev.preventDefault()
+ if(pending||el('login').hidden)return
  clearTimeout(timer)
  const id=++epoch,pin=el('pin').value
- el('pin').value='';el('submit').disabled=true;el('exit').hidden=true
+ pending=true;el('pin').value='';el('submit').disabled=true
  report('PIN 확인 중…')
  try{
   if(!/^\d{6}$/.test(pin)||(await get('/pin?v='+pin+'&r='+(el('remember').checked?'1':'0'))).trim()!=='OK')throw Error('PIN 인증에 실패했습니다.')
-  el('exit').hidden=false
-  const home=await get('/')
-  if(id!==epoch)return
-  const fw=/fw:"([^"]{1,32})"/.exec(home)?.[1]
-  if(!fw||!home.includes('window.NK='))throw Error('세션을 열 수 없습니다. 쿠키 설정을 확인하세요.')
-  put('fw',fw);count=0;liveTiming.reset();el('login').hidden=true;watching=true;pending=false
-  poll(id)
- }catch(e){failed(id,e)}
+ }catch(e){
+  if(id===epoch){pending=false;showLogin(e.message)}
+  return
+ }
+ if(id!==epoch)return
+ pending=false;el('login').hidden=true;el('exit').hidden=false
+ poll(id)
 }
 el('exit').onclick=async()=>{
- epoch++;watching=pending=false;clearTimeout(timer);clearValues();el('submit').disabled=true
+ const id=++epoch
+ watching=false;pending=true;clearTimeout(timer);resetStatus();el('exit').disabled=true
  try{
-  await get('/logout');el('exit').hidden=true;report('로그아웃했습니다.')
- }catch{report('로그아웃을 확인할 수 없습니다. LCD에서 웹 연결을 꺼 주세요.')}
- for(const k of ['fw','last','count','range','peak'])put(k,'—')
- el('login').hidden=false;el('submit').disabled=false
+  if((await get('/logout')).trim()!=='OK')throw Error('logout')
+  if(id!==epoch)return
+  el('remember').checked=false
+  showLogin('로그아웃했습니다.')
+ }catch{
+  if(id===epoch)report('로그아웃을 확인할 수 없습니다. 다시 시도하거나 LCD에서 웹 연결을 꺼 주세요.')
+ }finally{if(id===epoch){pending=false;el('exit').disabled=false}}
 }
-// On Safari a Back navigation can restore an earlier authenticated screen.
-// Reset locally instead of forcing a network reload of the saved bookmark.
 window.onpageshow=e=>{
  if(!e.persisted)return
- epoch++;watching=pending=false;clearTimeout(timer);clearValues()
- el('pin').value='';el('login').hidden=false;el('submit').disabled=false;el('exit').hidden=true
- for(const k of ['fw','last','count','range','peak'])put(k,'—')
- report('저장된 기록은 PIN 없이 열 수 있습니다. 머신에 연결하려면 PIN을 입력하세요.')
+ epoch++;watching=pending=false;retry=0;clearTimeout(timer);resetStatus()
+ el('pin').value='';el('login').hidden=true;el('exit').hidden=true;el('exit').disabled=false
+ report('저장된 로그인 확인 중…')
+ resumePage()
 }
+resumePage()
 </script>
-<style>[hidden]{display:none!important}</style>
 </html>

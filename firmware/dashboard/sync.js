@@ -107,12 +107,14 @@ async function readIdentity(){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),4000)
  try{
   const r=await fetch('/',{signal:ctl.signal,cache:'no-store',redirect:'error'})
-  if(!r.ok&&r.status!==403)throw Error('HTTP '+r.status)
+  if(!r.ok)throw Error('HTTP '+r.status)
   const body=await r.text()
   const dev=/dev:"([0-9a-f]{16})"/i.exec(body)?.[1]||''
   fw=/fw:"([^"]{1,32})"/.exec(body)?.[1]||''
   csrf=/csrf:"([a-zA-Z0-9]{32})"/.exec(body)?.[1]||''
-  if(!fw||!r.ok)throw Error('auth')
+  // A live API 403 can mean only the short session expired. Show the PIN
+  // prompt only after the root has tried the persistent login cookie.
+  if(!fw)throw Error('login')
   if(owner&&owner!==dev)throw Error('different')
   if(!owner&&dev&&db){
    try{
@@ -238,7 +240,7 @@ function syncView(){
  $('status').classList.toggle('bad',offline)
  text('status',connected?'연결됨 · '+rt+' ms':'오프라인')
  $('offline').hidden=connected||!problem
- html('offline',(problem==='auth'?'PIN 로그인이 필요합니다.':problem==='different'?'다른 머신이 감지되어 동기화를 중지했습니다.':'머신에 자동으로 다시 연결합니다.')+' <a href="/a/check.html">연결 확인</a>')
+ html('offline',(problem==='login'?'PIN 로그인이 필요합니다.':problem==='different'?'다른 머신이 감지되어 동기화를 중지했습니다.':'머신에 자동으로 다시 연결합니다.')+' <a href="/a/check.html">연결 확인</a>')
  if(offline){
   $('warning').hidden=true
   text('footer','Primus Local')

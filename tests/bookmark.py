@@ -24,6 +24,13 @@ files=assets()
 class Site(MockLCD):
     def do_GET(self):
         path=self.path.split('?')[0]
+        if path=='/pin':
+            self.server.pin_requests+=1
+        if path=='/live' and self.server.expired:
+            return self.send('auth',403)
+        if path=='/':
+            self.server.expired=False
+            self.server.sessions+=1
         if path.startswith('/a/') and path[3:] in files:
             name=path[3:]
             if name=='primus.html' and self.server.failures:
@@ -37,6 +44,8 @@ def exercise(engine):
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),Site) as server:
         init_mock(server)
         server.failures=1
+        server.pin_requests=server.sessions=0
+        server.expired=False
         origin='https://127.0.0.1:'+str(server.server_port)
         check=origin+'/a/check.html'
         cert=Path(tmp)/'cert.pem'
@@ -72,11 +81,45 @@ def exercise(engine):
         p.reload()
         expect(p.locator('#cacheStatus')).to_contain_text('화면 저장 완료')
         assert p.evaluate("caches.match('/a/primus.html').then(Boolean)")
+        p.check('#remember')
         p.fill('#pin','012345')
         p.click('#submit')
+        expect(p.locator('#app')).to_be_visible()
+        cookie=next(c for c in ctx.cookies() if c['name']=='nkw')
+        assert cookie['httpOnly'] and cookie['expires']>0
+        # Resume a suspended tab after the machine has dropped the short session.
+        p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
+        server.expired=True
+        sessions=server.sessions
+        p.evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
+        expect(p.locator('#count')).to_contain_text('2회')
+        assert not server.expired and server.sessions==sessions+1
+        expect(p.locator('#login')).to_be_hidden()
+        p.evaluate("window.onpageshow({persisted:true})")
+        expect(p.locator('#app')).to_be_visible()
+        assert server.pin_requests==1
         p.click('#app')
         expect(p.locator('#syncState')).to_have_text('오프라인 사용 가능',timeout=25000)
         assert p.evaluate('cloud.length===2 && cloud.every(x=>x.points) && br!=null')
+        server.expired=True
+        expect(p.locator('#offline')).to_be_visible()
+        expect(p.locator('#offline')).to_contain_text('자동으로 다시 연결')
+        expect(p.locator('#status')).to_contain_text('연결됨')
+        assert not server.expired and server.pin_requests==1
+        p.go_back()
+        expect(p.locator('#app')).to_be_visible()
+        ctx.close()
+        ctx,p=launch()
+        p.goto(check)
+        expect(p.locator('#app')).to_be_visible()
+        expect(p.locator('#login')).to_be_hidden()
+        assert server.pin_requests==1
+        p.click('#exit')
+        expect(p.locator('#msg')).to_contain_text('로그아웃했습니다')
+        p.reload()
+        expect(p.locator('#pin')).to_be_visible()
+        assert not any(c['name']=='nkw' for c in ctx.cookies())
+        assert server.pin_requests==1
         ctx.close()
         server.shutdown()
         server.server_close()
@@ -85,6 +128,8 @@ def exercise(engine):
         ctx,p=launch()
         p.goto(check)
         expect(p.locator('#cacheStatus')).to_contain_text('화면 저장 완료')
+        expect(p.locator('#msg')).to_contain_text('다시 연결')
+        expect(p.locator('#login')).to_be_hidden()
         p.click('#savedLink')
         expect(p.locator('#library')).to_be_visible()
         p.click('nav [data-tab=history]')
@@ -109,7 +154,7 @@ def exercise(engine):
         expect(p.locator('#record')).to_contain_text('185개')
         assert not errors,errors
         ctx.close()
-        print('PASS',engine.name,'HTTPS bookmark, retry, cache repair, server-off restart, saved graph and API isolation')
+        print('PASS',engine.name,'HTTPS bookmark, remember login, session expiry, logout, retry, cache repair, server-off restart, saved graph and API isolation')
 
 
 with sync_playwright() as pw:

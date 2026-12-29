@@ -102,6 +102,9 @@ class MockLCD(BaseHTTPRequestHandler):
         if path == '/' and 'nkw=view' in cookies:
             return self.send('<script>window.NK={dev:"'+self.server.dev+'",fw:"'+version+'",csrf:"'+'d'*32+'"}</script>',
                              mime='text/html', cookie='nkm=ui')
+        if path=='/':
+            # Like Naoken, return a login page with status 200 when not signed in.
+            return self.send('<form id="f"></form>',mime='text/html')
         if 'nkm=ui' not in cookies:
             return self.send('auth',403)
         s=self.server
@@ -173,8 +176,8 @@ def run(browser, origin, server):
     server.failure = True
     expect(page.locator('#msg')).to_contain_text('503')
     expect(page.locator('#pressure')).to_have_text('—')
+    expect(page.locator('#login')).to_be_hidden()
     server.link, server.failure = 1, False
-    login('012345')
     expect(page.locator('#app')).to_be_visible()
     expect(page.locator('#app')).to_have_attribute('href','/a/primus.html')
     page.click('#app')
