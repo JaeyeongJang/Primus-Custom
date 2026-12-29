@@ -1,9 +1,11 @@
 # Primus Local
 
-## 개발 중인 웹 대시보드와 프로필 보관함
+## 개발 중인 웹 대시보드와 추출 기록 비교
 
 **배포된 0.21에는 아직 포함되지 않았습니다.** 새 웹 화면은 홈, 에스프레소, 브루잉, 추출 기록, 머신 정보로 구성했습니다. [프로필 보관함 사용법](pwa/README.md#프로필-보관함-개발판)과 [전송과 보호 조건](firmware/local_web/README.md#보관함-전송-개발판)을 참고하세요.
 
+- [홈과 추출 기록의 그래프](pwa/README.md#추출-그래프와-자동-영점-개발판)에서 온도와 추출 곡선을 같은 시간축에 표시합니다. 같은 종류의 이전 기록을 겹치고 프리인퓨전 종료 지점을 확인할 수 있습니다.
+- 홈의 **추출 시작 시 자동 영점**은 머신 저울 설정과 같습니다. 자동 영점 대기 중에는 펌프와 기록이 시작되지 않습니다. 패들 시작과 브루잉의 후속 주입에는 추가 대기가 없습니다.
 - `프로필 추가`로 만들거나 머신의 프로필을 복사합니다. 보관함에서 선택한 한 개만 머신에 보낼 수 있습니다. 머신에서 실제 추출을 시작합니다.
 - `python tools/web_preview.py`를 실행하면 `build/Primus-Web-Preview.html`을 만듭니다. 브라우저에서 가상 머신으로 전송과 추출 화면을 확인할 수 있습니다. 실제 머신과 통신하지 않으며 펌웨어 빌드가 필요 없습니다.
 
@@ -149,9 +151,11 @@ python tests/lcd/integrity.py
 
 ## 개발 확인
 
+- `python tests/dashboard_traces.py chromium webkit --screenshots build/graphs`로 웹 시뮬레이터의 자동 영점, 그래프, 저장과 비교를 확인합니다. WebKit이 필요하면 `python -m playwright install webkit`으로 설치합니다.
+- `bash tests/lcd/caramel.sh` 실행 후 `bash tests/lcd/auto_tare.sh`로 PC에서 가상 저울과 실제 제어 코드의 자동 영점 대기, 패들, 후속 주입, 연결 끊김을 확인합니다.
 - python tests/firmware.py --source, python tests/offline.py — 준비한 대시보드의 로그인, 추출 기록, 오프라인 편집과 재접속을 확인합니다.
 - python tests/bookmark.py webkit chromium — 두 브라우저 엔진에서 HTTPS 즐겨찾기와 저장한 PIN의 복원을 확인합니다.
-- bash tests/lcd/caramel.sh — LVGL 9.6.0과 GCC가 있는 환경에서 호스트용 C 서버와 LCD를 검사합니다. 테스트 결과는 build/host20에 생성됩니다.
+- bash tests/lcd/caramel.sh — LVGL 9.6.0과 GCC가 있는 환경에서 호스트용 C 서버와 LCD를 검사합니다. 테스트 결과는 기본적으로 build/host21에 생성됩니다.
 - node tests/codec.js — 양방향 코드 검증
 - python tests/machine.py — Playwright와 Chromium으로 PC 도우미와 모의 머신을 시험합니다. 외부 기기를 사용하지 않습니다.
 - python tests/browser.py --demo — demo/Ondo-Journal-Demo.html과 Primus-Local.html로 두 체험판 간 교환을 확인합니다. --demo를 생략하면 8765의 로컬 앱과 8792의 온도 테스트 복사본을 사용합니다.

@@ -132,6 +132,12 @@ def exercise(pw, machine, proxy, profile):
     wait("connected && info?.edit===1 && jobs.b2?.state==='uncertain'")
     p.wait_for_timeout(2400)
     assert machine.posts==3
+    machine.reject=False
+    p.click('nav [data-tab=home]')
+    expect(p.locator('#autoTare')).to_have_attribute('aria-checked','true')
+    p.click('#autoTare')
+    wait('!sending && !live.tare_start && !info.tare_start')
+    assert machine.posts==4 and not machine.tared and machine.tare_start==0
     p.click('#install summary')
     p.click('#eraseLocal')
     p.wait_for_url('**/check.html')
@@ -153,6 +159,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),LCD) as machine, make_server('127.0.0.1
         c.request('POST' if path=='/ctl' else 'GET',path,headers=headers)
         assert c.getresponse().status==403
         c.close()
+    for value in [None, -1, 2, '1', True]:
+        c=http.client.HTTPConnection('127.0.0.1',proxy.server_port)
+        c.request('POST','/ctl',body=json.dumps(dict(pl=12,cmd='atare',v=value)),
+                  headers={'Content-Type':'application/json','Origin':proxy.origin,'X-NK-CSRF':'d'*32})
+        assert c.getresponse().status==403
+        c.close()
+    assert not machine.posts
     with sync_playwright() as pw,tempfile.TemporaryDirectory() as profile:
         exercise(pw,machine,proxy,profile)
     proxy.shutdown()

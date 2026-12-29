@@ -119,17 +119,41 @@ function espressoDetail(d,width){
  const pre=pi[0]?fmt(pi[1]?pi[3]:pi[2],' '+unit(pi[1]))+' · '+(pi[0]===1?pi[4]+' s':pi[5]+' mL')+' · 대기 '+pi[6]+' s':'꺼짐'
  const steps=(d.s||[]).map(([v,t,r,c,hi,e],i)=>[pad(i+1),v,t?t+' s':'조건',r+' s',c?(c===1?'':hi?'≥ ':'≤ ')+e+['',' g',' bar',' mL/s'][c]:'—'])
  return ['<p class="sub">'+(kind?'유량':'압력')+' 제어 · '+(d.s?.some(row=>!row[1])?'조건에 따라 종료':fmt(duration,' s'))+(d.tg?' · 목표 '+fmt(d.tg,' g'):'')+'</p>'+
-  graph(pts,Math.max(220,width),{duration,grid,compact:true}),
+  profileGraph(pts,width,duration,grid,kind),
   rows([['추출 목표',d.tg?fmt(d.tg,' g'):'꺼짐'],['프리인퓨전',pre],['최대 '+kindLabel(d),fmt(d.m??pList().find(p=>p.i===d.i)?.mx,' '+unit(kind))],...(d.sc!=null?[['저울',d.sc?'사용 · 최대 '+fmt(d.w,' g',0):'사용 안 함']]:[])])+
   (steps.length?'<h3>단계별 설정</h3><div class="scroll">'+table(['단계',unit(kind),'시간','램프','종료값'],steps)+'</div>':'<p class="sub">머신에서 제공한 목표 곡선입니다.</p>')]
 }
 // Machine snapshots use its own samples. Web drafts draw each ramp and hold.
 // A zero-duration condition has no known end time, so stop the preview there.
+// A profile is a single planned target. Unlike a recording, long straight
+// sections between sparse control points have no missing measurements.
+function profileGraph(points,width,duration,grid,flow){
+ const w=Math.max(220,Math.floor(width||300)),left=28,right=w-34,top=12,bottom=125
+ const high=Math.ceil(Math.max(3,...points.map(p=>p[1]))/4)*4
+ const span=Math.max(1,duration)
+ const x=t=>left+t/span*(right-left),y=v=>bottom-Math.max(0,v)/high*(bottom-top)
+ const color=flow?'#327895':'#b15d36'
+ const label=(a,b,t,align='middle')=>`<text x="${a}" y="${b}" text-anchor="${align}" fill="${align==='end'?color:'#746e63'}" font-size="11">${esc(t)}</text>`
+ let svg=`<svg class="chart" viewBox="0 0 ${w} 152" role="img" aria-label="시간별 목표 ${flow?'유량':'압력'}">`
+ for(let j=0;j<=4;j++){
+  const yy=y(j*high/4)
+  svg+=`<path d="M${left} ${yy} H${right}" stroke="#e1ded3" stroke-dasharray="4 4"/>`+label(left-6,yy+4,j*high/4,'end')
+ }
+ const tick=[.2,.5,1,2,5,10,15,20,30,60,90,120,180,300,600,900,1800].find(s=>s>=span/(w<320?4:6))||Math.ceil(span/5)
+ for(let j=0;j*tick<=span;j++){
+  const t=j*tick
+  svg+=label(x(t),bottom+19,span>=120?clock(t):Number(t.toFixed(1))+'s')
+ }
+ for(const t of grid)if(t>0&&t<span)svg+=`<path d="M${x(t)} ${top} V${bottom}" stroke="#cbc5b8" stroke-dasharray="3 4"/>`
+ const line=points.map(([t,v])=>x(t).toFixed(2)+' '+y(v).toFixed(2)).join('L')
+ if(line)svg+=`<path d="M${line}" fill="none" stroke="${color}" stroke-width="2.1" stroke-linejoin="round"/>`
+ return svg+`</svg><div class="legend"><span style="color:${color}">목표 · ${unit(flow)}</span></div>`
+}
 function curve(d){
- if(d.g&&!jobs['e'+d.i])return [d.g.map((v,i)=>[d.gt*i/d.g.length,null,null,null,d.gf?null:v,d.gf?v:null]),d.gt,d.gb||[]]
+ if(d.g&&!jobs['e'+d.i])return [d.g.map((v,i)=>[d.gt*i/d.g.length,v]),d.gt,d.gb||[]]
  const pts=[],grid=[]
  let t=0,prev=0
- const point=v=>pts.push([t,null,null,null,d.k?null:v,d.k?v:null])
+ const point=v=>pts.push([t,v])
  for(const [v,seconds,ramp] of d.s){
   if(t)grid.push(t)
   point(ramp?prev:v)

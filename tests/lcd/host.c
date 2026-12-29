@@ -75,12 +75,17 @@ static uint16_t fake_flow[CTRL_HIST];
 const uint16_t *__wrap_ctrl_flow_disp_hist(void){return fake_flow;}
 float __wrap_ctrl_flow_disp(void){return fake_flow[150]*.01f;}
 static int tares,sample_age;
+static uint32_t scale_tare_at;
 static bool no_sample,pending;
 static bool sample(void *s){
- *(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts-sample_age,.g=fake_g,.seq=ts,.tare_pending=pending};
+ *(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts-sample_age,.g=fake_g,.seq=ts,.tare_pending=pending,.tare_t=scale_tare_at};
  return !no_sample;
 }
 static bool send_scale(int cmd){
+#ifdef PL_AUTO_TARE_TEST
+ if(cmd==HAL_SCC_TIMER_START || cmd==HAL_SCC_TIMER_STOP)return true;
+ scale_tare_at=ts;
+#endif
  assert(cmd==HAL_SCC_TARE);tares++;return true;
 }
 static int linkscale(char *k,int n,int *bat){if(k&&n>0)snprintf(k,n,"BLE");if(bat)*bat=80;return 2;}
@@ -204,6 +209,11 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+#ifdef PL_AUTO_TARE_TEST
+ extern void check_auto_tare(const char *,uint32_t *,float *,int *,bool *);
+ check_auto_tare(getenv("PL_TARE_CASE"),&ts,&fake_g,&tares,&no_sample);
+ return 0;
+#endif
 #ifndef PL_PREVIOUS_OTA
  if(getenv("PL_WEB_PIPE")) {browser_pipe();return 0;}
  if(getenv("PL_WEB")) {local_actions(st);test_web(st);test_local_log();return 0;}

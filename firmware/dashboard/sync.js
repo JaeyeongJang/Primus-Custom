@@ -135,6 +135,7 @@ async function session(){
  due.info=due.prof=due.detail=due.brew=0
 }
 function disconnect(){
+ if(tab==='home'&&$('wideTraces').open)$('wideTraces').close()
  connected=false;csrf='';info=null
  render()
 }
@@ -305,6 +306,7 @@ $('eraseLocal').onclick=async()=>{
   sending=true;clearTimeout(timer)
   if(db)await transaction(s=>s.clear())
   localStorage.removeItem(storage)
+  localStorage.removeItem(curvePreferences)
   location.replace('/a/check.html')
  }catch{sending=false;storeError();render()}
 }

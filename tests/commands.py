@@ -41,6 +41,7 @@ void pl_show_receipt(int v){receipt=v;}
 const char *pl_local_action(const char *cmd,int slot,const char **why){
     dispatch++;
     if (!strcmp(cmd,"tare")) return slot==0?NULL:"bad";
+    if (!strcmp(cmd,"atare")) return slot==0||slot==1?NULL:"bad";
     if (!strcmp(cmd,"pick")) return slot==3?NULL:"bad";
     if (!strcmp(cmd,"preset")) return slot==2?NULL:"bad";
     assert(0);
@@ -82,6 +83,13 @@ int main(void){
     assert(!dispatch && !strcmp(Q.c_code,"conflict"));
     test("{\"pl\":12,\"cmd\":\"tare\",\"v\":0,\"rev\":\"000000aa\"}");
     assert(!dispatch && Q.kind==R_CTL_BAD);
+    const char *automatic="{\"pl\":12,\"cmd\":\"atare\",\"v\":1}";
+    test(automatic);assert(dispatch==1&&Q.c_ok&&!strcmp(Q.c_code,"saved"));
+    test("{\"pl\":12,\"cmd\":\"atare\",\"v\":2}");assert(!dispatch);
+    test("{\"pl\":12,\"cmd\":\"atare\",\"v\":-1}");assert(!dispatch);
+    test("{\"pl\":9,\"cmd\":\"atare\",\"v\":1}");assert(!dispatch);
+    test("{\"pl\":12,\"cmd\":\"atare\",\"v\":1,\"rev\":\"000000aa\"}");assert(!dispatch);
+    machine.act=1;test(automatic);assert(!dispatch);
     machine.act=1;test(tare);assert(!dispatch);
     machine.act=1;test(probe);assert(!receipt&&!dispatch);
     machine.act=0;screen=2;test(probe);assert(!receipt&&!dispatch);

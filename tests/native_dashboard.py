@@ -189,7 +189,7 @@ def exercise(engine, browser, proc):
         assert page.evaluate('recipeList(true).length===2 && recipeList(false).length===2')
         assert page.evaluate('recipeList(true).find(r=>r.title.includes("백업")).d.g')==original_presets[1]['g']
         assert requests.count(('/ctl',200))==5
-        assert page.evaluate('live.act===0 && !run')
+        assert page.evaluate('live.act===0 && live.pi_n===0 && !run')
         # The library survives reload. It can be browsed without a network
         # round trip or automatically reselecting anything.
         page.reload()
@@ -230,6 +230,16 @@ def exercise(engine, browser, proc):
         expect(page.locator('#transfer')).to_be_hidden()
         assert requests.count(('/ctl',200))==7 and not errors,errors
         print('PASS',engine,'web library, add espresso, guarded replacement, brew backup, readback and selection without starting')
+        page.click('nav [data-tab=home]')
+        original = page.evaluate('live.tare_start')
+        assert original in (0, 1)
+        for setting in (1 - original, original):
+            page.click('#autoTare')
+            wait(f"!sending && live.tare_start==={setting} && info.tare_start==={setting}")
+            expect(page.locator('#autoTare')).to_have_attribute("aria-checked",str(bool(setting)).lower())
+            assert page.evaluate("!run && !live.zero_wait && live.act===0")
+        assert requests.count(('/ctl',200))==9 and not errors,errors
+        print('PASS',engine,'auto-tare preference round trip without a shot')
     except Exception:
         print('Recent routes',requests[-14:],'errors',errors)
         print(page.locator('body').inner_text()[-830:])

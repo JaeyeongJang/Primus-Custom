@@ -218,7 +218,8 @@ static struct reply_snapshot {
     float sw, t_hw, t_gp, t_st, tgt_hw, tgt_gp, tgt_st, pressure, flow, weight, setpoint;
     float brew_s, preinf_s, shot_ml, fill_pct, preheat_pct, bt, hb, mp, mf;
     uint32_t err, adc_bad, uptime, seq, shots;
-    int hist_n;
+    int hist_n, pi_n;
+    bool tare_start, zero_wait;
     char state_name[20], stop[64], prof[40], sc[80], nwhy[96];
     bool c_ok;
     char c_cmd[8], c_code[12], c_msg[120];

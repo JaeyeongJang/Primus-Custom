@@ -3,6 +3,16 @@
 const char *pl_local_action(const char *cmd, int slot, const char **why)
 {
     if (!pl_writable(why) || !pl_ready_to_select(why)) return "locked";
+    /* This sets the same start preference as the LCD. The controller alone
+     * can tare at pump start. No BLE command or shot is triggered here. */
+    if (!strcmp(cmd,"atare") && (slot==0 || slot==1)) {
+        if (g_prefs.tare_start != (slot!=0)) {
+            g_prefs.tare_start = slot!=0;
+            prefs_save();
+            pl_local_activity();
+        }
+        return NULL;
+    }
     if (!strcmp(cmd,"tare") && slot==0) {
         static uint32_t last_tare;
         uint32_t now=hal_millis();

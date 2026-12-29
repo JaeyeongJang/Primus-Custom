@@ -16,7 +16,7 @@ main{max-width:1320px;padding:0 48px;margin:auto}
 #temps .ui-icon{color:var(--coffee);margin-right:5px;width:16px}
 #temps strong{margin:3px 0}
 .overview,.cols,.split{display:grid;gap:22px;align-items:start}
-.overview{grid-template-columns:minmax(0,1.98fr) minmax(305px,1fr);align-items:stretch}
+.overview{grid-template-columns:minmax(0,1.98fr) minmax(305px,1fr);align-items:start}
 .overview>* , .split>*{min-width:0}
 aside{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 #monitor{display:flex;flex-direction:column;scroll-margin:15px;padding:26px}
@@ -29,7 +29,6 @@ aside{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .metrics .metric:nth-child(2) small:before{background:#b15d36}
 .metrics .metric:nth-child(3) small:before{background:#347994}
 .metrics .metric:nth-child(4) small:before{background:#72864d}
-#plot{display:grid;align-items:center;flex:1}
 .chart{display:block;width:100%;overflow:visible;text-rendering:optimizeLegibility}
 .legend{flex-wrap:wrap;gap:6px 18px;font-size:12px;margin:14px 0 6px}
 .legend span:before{content:"";display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px;background:currentColor}
@@ -39,6 +38,14 @@ aside{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .scaleValue>div{text-align:right;max-width:58%;font-size:13px}
 .scaleValue small,#tareHint{font-size:12px;display:block}
 #tareHint{margin:8px 0 0}
+#autoTare{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;border-top:1px solid var(--line);color:var(--ink);font-weight:700;font-size:14px;text-align:left}
+#autoTare i{flex:none;display:block;border-radius:18px;width:39px;height:23px;background:#999588;padding:3px}
+#autoTare i:before{content:"";display:block;background:#fffefa;border-radius:100%;height:17px;width:17px}
+#autoTare[aria-checked=true] i{background:var(--olive)}
+#autoTare[aria-checked=true] i:before{transform:translateX(16px)}
+#autoTare:disabled{opacity:.75}
+#autoHint{display:block;margin:0 0 14px;font-size:12px;line-height:1.6;color:var(--secondary)}
+#autoHint.active{color:var(--coffee);font-weight:700}
 #tare{width:100%;background:var(--light);color:#536044;border:none}
 #selection .flex{margin-bottom:10px}
 .selectionBox .tools{margin-top:12px;flex-wrap:nowrap}

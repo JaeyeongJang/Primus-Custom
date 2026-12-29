@@ -18,7 +18,9 @@
         // Legacy selectors omit the revision. New pages compare the
         // revision under the same LCD lock as the actual selection.
         const bool pick=!strcmp(cmd,"pick"), preset=!strcmp(cmd,"preset");
-        if ((!pick && !preset && strcmp(cmd,"tare")) ||
+        const bool automatic=!strcmp(cmd,"atare");
+        if ((!pick && !preset && !automatic && strcmp(cmd,"tare")) ||
+            (automatic && v!=0 && v!=1) ||
             (extra && (extra!=FIELD(K_REV) || !(pick || preset)))) {
             Q.kind=R_CTL_BAD; return;
         }
@@ -36,7 +38,7 @@
         } else err=pl_local_action(cmd,(int)v,&message);
         Q.kind=R_CTL; Q.c_ok=!err; Q.c_v=v;
         strcpy(Q.c_cmd,cmd);
-        snprintf(Q.c_code,sizeof Q.c_code,"%s",err?err:!strcmp(cmd,"tare")?"sent":"selected");
+        snprintf(Q.c_code,sizeof Q.c_code,"%s",err?err:automatic?"saved":!strcmp(cmd,"tare")?"sent":"selected");
         snprintf(Q.c_msg,sizeof Q.c_msg,"%s",message?message:"");
         return;
     }

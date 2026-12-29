@@ -14,8 +14,20 @@ function refreshControls(){
  text('permission',reason||'머신 화면을 터치한 뒤에는 3초간 기다려 주세요.')
  const scaleWait=wait||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
    info.tare_pending||info.taring?'영점 처리 중입니다.':'')
- $('tare').disabled=blocked||!!scaleWait
- text('tareHint',scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
+ const auto=live?.tare_start??info?.tare_start
+ const available=live?.tare_start!=null
+ $('autoTare').disabled=blocked||!!wait||!available||!!live?.zero_wait
+ $('autoTare').setAttribute('aria-checked',String(!!auto))
+ $('autoHint').classList.toggle('active',!!live?.zero_wait)
+ text('autoHint',live?.zero_wait?'컵 무게가 안정되면 저울을 0 g으로 맞춥니다.':
+  live?.paddle_mode&&run?'패들로 시작한 추출은 영점 대기 없이 진행합니다.':
+  auto==null?'머신 설정 확인 중':!available?'머신의 저울 설정에서 변경하세요.':
+  live?.so||info?.scale_off?'저울 사용이 꺼져 있습니다. 머신에서 저울을 켜 주세요.':
+  !num(live?.sw)?'저울을 연결하고 컵을 올려 주세요.':
+  auto&&details.get(profiles?.cur)?.sc===0?'선택한 에스프레소 프로필은 저울 사용이 꺼져 있습니다.':
+  auto?'컵을 올리고 시작하세요. 버튼 추출과 브루잉 첫 주입 전에 영점을 맞춥니다.':'자동 영점이 꺼져 있습니다. 추출 전에 수동으로 맞춰 주세요.')
+ $('tare').disabled=blocked||!!scaleWait||!!live?.zero_wait
+ text('tareHint',live?.zero_wait?'영점 확인 후 펌프가 시작됩니다.':run?'추출 중에는 영점 조절을 할 수 없습니다.':scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
  for(const k of ['E','B']){
   const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur,view=shelves[k]
   const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
@@ -250,6 +262,19 @@ $('editForm').onsubmit=e=>{
 }
 
 // Acknowledgement, then a separate read. Never repeat a POST after an uncertain result.
+$('autoTare').onclick=()=>command('tareMsg',async()=>{
+ if(live?.tare_start==null||selectionLock()||live.zero_wait)return
+ const value=live.tare_start?0:1
+ const reply=await post({pl:12,cmd:'atare',v:value})
+ const fresh=await get('/info')
+ if(reply.code!=='saved'||reply.v!==value||Number(fresh.tare_start)!==value)
+  throw Error('자동 영점 설정을 확인하지 못했습니다. 머신에서 확인하세요.')
+ info=fresh
+ // A live response received before the readback may still be on screen.
+ live.tare_start=value
+ text('tareMsg','머신에서 자동 영점 '+on(value)+' 확인')
+ render()
+})
 $('tare').onclick=()=>command('tareMsg',async()=>{
  const before=await get('/info')
  if(before.scale_link!==2||!num(before.frames)||before.age_ms>500||before.tare_pending||before.taring)

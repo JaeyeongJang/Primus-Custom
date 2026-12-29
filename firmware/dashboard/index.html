@@ -14,7 +14,8 @@
 <link rel="apple-touch-icon" href="/a/icon-192.png">
 <title>Primus · 로컬 대시보드</title>
 <style>/*base.css*/
-/*style.css*/</style>
+/*style.css*/
+/*traces.css*/</style>
 </head>
 <body>
 <header>
@@ -48,11 +49,15 @@
     <div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill dot" id="phase"></span></div>
     <p class="sub" id="caption"></p>
     <div id="metrics" class="metrics"></div>
-    <div id="plot"></div><div id="legend" class="legend"></div>
+    <div id="liveTraces" class="traces"></div>
     <div id="monitorFoot" class="flex sub"></div>
    </article>
    <aside>
     <article class="scaleBox"><div id="scale"></div>
+     <button type="button" id="autoTare" role="switch" aria-checked="false" aria-describedby="autoHint" disabled>
+      <span>추출 시작 시 자동 영점</span><i aria-hidden="true"></i>
+     </button>
+     <small id="autoHint"></small>
      <button class="soft" disabled id="tare" data-icon="tare">저울 영점 조절</button>
      <p role="status" id="tareMsg"></p><small id="tareHint"></small>
     </article>
@@ -79,6 +84,10 @@
   <div id="deviceCards" class="cols"></div>
   <details><summary>수신 데이터 전체 보기</summary><p class="sub">현재 상태, 설정, 브루잉, 프로필 목록과 조회한 상세 정보입니다.</p><pre id="raw"></pre></details>
  </section>
+ <dialog id="wideTraces" aria-labelledby="wideTitle">
+  <div class="flex dialogHeading"><h2 id="wideTitle">추출 분석</h2><button id="wideClose" class="close" aria-label="분석 화면 닫기" data-icon="close"></button></div>
+  <div id="wideView" class="traces"></div>
+ </dialog>
  <dialog id="editor" aria-labelledby="editTitle"><form id="editForm">
   <div class="flex dialogHeading"><h2 id="editTitle"></h2><button type="button" class="close" id="cancel" aria-label="닫기" data-icon="close"></button></div>
   <div id="fields"></div>
@@ -102,6 +111,7 @@
  <footer class="flex"><span id="footer">Primus Local</span><a href="/a/check.html">연결 진단</a></footer>
 </main>
 <script>/*app.js*/
+/*traces.js*/
 /*collection.js*/
 /*editor.js*/
 /*sync.js*/</script>

@@ -40,8 +40,13 @@ def parts(source, replace):
     telemetry = replace(telemetry, 'Q.rm = ui_naoken_remote_shot(); ', '')
     telemetry = splice(telemetry, '            const char *why = NULL;', '            snprintf(Q.nwhy,',
                        '            const char *why = pl_start_reason();\n            Q.rdy = !why;\n')
+    # The count is captured with hist_n under the same LCD lock. It includes
+    # prewetting and soak only. A stopped shot with no main points has no edge.
+    telemetry = replace(telemetry, 'Q.hist_n = s->hist_n;',
+                        'Q.hist_n = s->hist_n; Q.pi_n = ctrl_hist_pi_n(); '
+                        'Q.tare_start = g_prefs.tare_start; Q.zero_wait = ctrl_auto_zero_wait();')
     live = (block('    case R_LIVE:', '        /* §118: scr') +
-            r'        put(&b, ",\"slp\":%d,\"mo\":%d", Q.slp, Q.mo ? 1 : 0);' + '\n' +
+            r'        put(&b, ",\"slp\":%d,\"mo\":%d,\"pi_n\":%d,\"tare_start\":%d,\"zero_wait\":%d", Q.slp, Q.mo ? 1 : 0, Q.pi_n, Q.tare_start, Q.zero_wait);' + '\n' +
             block(r'        put(&b, ",\"scr\":', '    case R_CTL:'))
     writer = block('typedef struct { char *o; size_t cap, n; } wb_t;', 'static void msg_page(')
     writer = without_lines(writer, 'if (g_prefs.profile == MK_PROF_TEMP', 'bool tmp = i == MK_PROF_TEMP')

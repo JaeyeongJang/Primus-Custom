@@ -33,11 +33,13 @@ def preview():
     html = html.replace('<body>', '''<body>
 <div id="demo"><b>미리보기 · 가상 머신</b>
 <button id="demoShot" type="button" title="선택한 프로필의 예시 그래프를 표시합니다. 에스프레소는 최대 120초, 브루잉은 4배속으로 시연합니다.">추출 시연</button>
+<button id="demoCup" type="button" title="가상 저울 위의 컵을 내리거나 빈 컵을 올립니다.">컵 내리기</button>
 <button id="demoOnline" type="button">연결 끊기</button></div>''')
     html = html.replace('</style>', '''
 #demo{background:#302e29;color:white;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:9px 10px;font-size:12px}
 #demo button{border:1px solid #918a76;border-radius:6px;padding:6px 10px;font-weight:400}
-@media(max-width:420px){#demo{font-size:11px;gap:6px}#demo button{padding:6px}}
+@media(max-width:480px){#demo{font-size:11px;gap:6px}#demo button{padding:6px}}
+@media(max-width:370px){#demo b{width:100%;text-align:center}}
 </style>''')
     fallback = 'try{await restore()}catch{db=null;storeError()}'
     assert html.count(fallback) == 1

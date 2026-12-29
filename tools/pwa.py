@@ -10,7 +10,7 @@ MIME={'primus.html':'text/html; charset=utf-8','check.html':'text/html; charset=
 
 def assets():
     page=(D/'index.html').read_text(encoding='utf8')
-    for file in ['style.css','app.js','editor.js','collection.js','sync.js']:
+    for file in ['style.css','traces.css','app.js','traces.js','editor.js','collection.js','sync.js']:
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))

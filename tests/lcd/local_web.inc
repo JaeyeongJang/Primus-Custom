@@ -132,6 +132,7 @@ static void test_web(ctrl_status_t *st)
     web_request("/live",NULL,200);
     assert(strstr(web_out,"\"scr\":1") && !strstr(web_out,"sreg"));
     assert(!strstr(web_out,"legacy-owner"));
+    assert(strstr(web_out,"\"pi_n\":0") && strstr(web_out,"\"zero_wait\":0"));
     st->hist_n=3;
     st->hist_p[0]=1;st->hist_p[1]=2;st->hist_p[2]=3;
     web_request("/shot","from=0",200);
@@ -155,6 +156,19 @@ static void test_web(ctrl_status_t *st)
     web_request("/ctl",NULL,429);
     web_post(cmd,200,"selected");
     assert(g_prefs.br_preset==2);
+    int previous_tares=tares;
+    const char *disable_auto="{\"pl\":12,\"cmd\":\"atare\",\"v\":0}";
+    web_post(disable_auto,200,"saved");
+    web_request("/live",NULL,200);
+    assert(!g_prefs.tare_start && strstr(web_out,"\"tare_start\":0"));
+    web_post("{\"pl\":12,\"cmd\":\"atare\",\"v\":1}",200,"saved");
+    web_request("/live",NULL,200);
+    assert(g_prefs.tare_start && strstr(web_out,"\"tare_start\":1"));
+    web_post("{\"pl\":12,\"cmd\":\"atare\",\"v\":2}",400,"bad");
+    st->act=ACT_BREW;
+    web_post(disable_auto,403,"busy");
+    st->act=ACT_NONE;
+    assert(g_prefs.tare_start && previous_tares==tares);
     web_post("{\"pl\":9,\"cmd\":\"bset\",\"v\":2,\"bt\":94,\"bp\":\"35,0,3,0;100,25,4,2.5\"}",200,"\"ok\":true");
     assert(BP.p[2].n==2 && BP.p[2].temp==94 && BP.p[2].ri[1]==2.5f && BP.p[2].ro[1]==2.5f);
     web_request("/brew",NULL,200);

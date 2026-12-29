@@ -82,6 +82,10 @@ class MockLCD(BaseHTTPRequestHandler):
             if cmd=='pick':
                 assert req['v']==3
                 self.server.selected=3
+            elif cmd=='atare':
+                assert self.server.edit and req['v'] in (0,1) and self.server.mode=='idle'
+                self.server.tare_start=req['v']
+                return self.send(json.dumps(dict(ok=True,cmd=cmd,code='saved',v=req['v'])))
             elif cmd=='preset':
                 assert req['v']==2
                 self.server.preset=2
@@ -150,12 +154,13 @@ class MockLCD(BaseHTTPRequestHandler):
             s.seq+=1
             return response(state=3,link_ok=s.link,act=int(s.mode in ('e','b')),scr=3 if s.mode in ('b','done') else 2 if s.mode in ('e','stop') else 1,
                 pressure=0.25,flow=1.3,weight=35,sw=(0 if s.tared else 31.4) if s.ble else None,t_hw=96.6,t_gp=94.3,t_st=129,
-                tgt_hw=97,tgt_gp=95,tgt_st=130,err=0,shot=s.shot,hist_n=s.n,pts=pts(40),seq=s.seq,
+                tgt_hw=97,tgt_gp=95,tgt_st=130,err=0,shot=s.shot,hist_n=s.n,tare_start=s.tare_start,zero_wait=0,
+                pi_n=min(45,s.n) if s.mode in ('e','stop') else 0,pts=pts(40),seq=s.seq,
                 prof='에티오피아 내추럴' if s.selected==8 else '클래식',phase=3,bt=93,scale=1,heat=1,steam=1,so=0,slp=0,rdy=1,sc='1;31,7,30,93,5',
                 uptime_ms=120000+s.seq*400,setpoint=4,stop_reason='목표 도달')
         if path=='/info':
             return response(edit=int(s.edit),scale_link=2 if s.ble else 0,registered='BOOKOO Mini',scale_kind='Bookoo',scale_stage=6 if s.ble else 1,
-                model=1,scale_error=0,battery=76 if s.ble else -1,viewers=1,tare_start=1,frames=319 if s.tared else 318,age_ms=36,links=2,tare_ms=123 if s.tared else 0,tare_g=0 if s.tared else None)
+                model=1,scale_error=0,battery=76 if s.ble else -1,viewers=1,tare_start=s.tare_start,frames=319 if s.tared else 318,age_ms=36,links=2,tare_ms=123 if s.tared else 0,tare_g=0 if s.tared else None)
         if path=='/prof':
             p=[dict(i=3,n='클래식',b=1,tg=40,mx=9,fl=0),dict(i=8,n='에티오피아 내추럴',b=0,tg=s.goal,mx=10,fl=0)]
             if 'i' not in query:return response(cur=s.selected,list=p,full=0,ctl=0)
@@ -284,14 +289,23 @@ def run(browser, origin, server):
     expect(page.locator('#monitorFoot')).to_contain_text('260개')
     expect(page.locator('#tare')).to_be_disabled()
     assert server.backfill>=2
+    if source_mode:
+        expect(page.locator('#liveTraces .piKeys')).to_contain_text('4.5초')
+        expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
+        assert page.evaluate("run.temps[0].join(',')==='25.9,96.6,94.3,129'")
     page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso12.png'))
     server.n=265;server.shot+=1;server.mode='stop'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
     expect(page.locator('#monitorFoot')).to_contain_text('265개')
     page.wait_for_timeout(600)
     assert page.evaluate("JSON.parse(localStorage['primus08.shots']).length")==1
+    if source_mode:
+        assert page.evaluate("JSON.parse(localStorage['primus08.shots'])[0].piEnd===4.5")
     server.mode='b'
     expect(page.locator("#phase")).to_have_text("주입 중")
+    if source_mode:
+        expect(page.locator('#liveTraces .piKeys')).to_be_hidden()
+        expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
     page.wait_for_timeout(1250)
     server.mode='done'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
@@ -325,7 +339,7 @@ def run(browser, origin, server):
     print('PASS', 'prepared pages' if source_mode else 'v0.21 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 def init_mock(server):
     server.dev='ffeeddcc99887766'
-    server.selected=8;server.preset=1;server.tared=False
+    server.selected=8;server.preset=1;server.tared=False;server.tare_start=1
     server.edit=False;server.goal=36;server.temp=92
     server.ble=True;server.shot=0;server.seq=0;server.mode="idle";server.n=0;server.el=0;server.backfill=0
     server.posts, server.link, server.failure = 0,1,False
