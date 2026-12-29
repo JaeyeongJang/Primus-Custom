@@ -152,7 +152,7 @@ static bool local_ip(uint32_t *ip,uint32_t *mask){
  *ip=0xc000020au;*mask=0xffffff00u;return true; /* simulator 192.0.2.10 */
 }
 static int local_port(bool on){return on?80:0;}
-#ifndef PL_OTA19
+#ifndef PL_PREVIOUS_OTA
 #include "local_web.inc"
 #include "web_pipe.inc"
 #endif
@@ -204,7 +204,7 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
-#ifndef PL_OTA19
+#ifndef PL_PREVIOUS_OTA
  if(getenv("PL_WEB_PIPE")) {browser_pipe();return 0;}
  if(getenv("PL_WEB")) {local_actions(st);test_web(st);test_local_log();return 0;}
 #endif

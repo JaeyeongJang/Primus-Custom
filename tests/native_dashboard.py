@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
-exe = Path(os.getenv('LCD_OBJECTS', root / 'build/host20')) / 'test20'
+exe = Path(os.getenv('LCD_OBJECTS', root / 'build/host21')) / 'test21'
 
 
 def exercise(engine, browser, proc):

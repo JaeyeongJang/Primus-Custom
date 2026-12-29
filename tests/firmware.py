@@ -20,7 +20,7 @@ if source_mode:
     pages = {'/a/'+name: gzip.compress((web/name).read_bytes(),mtime=0)
              for name in ('check.html','primus.html')}
 else:
-    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release20').glob('*.bin')).read_bytes()
+    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release21').glob('*.bin')).read_bytes()
     version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
     pages = {}
     for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -199,7 +199,7 @@ def run(browser, origin, server):
     expect(page).to_have_url(origin+'/a/primus.html')
     expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.20')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.21')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
@@ -305,7 +305,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS', 'prepared pages' if source_mode else 'v0.20 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS', 'prepared pages' if source_mode else 'v0.21 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 def init_mock(server):
     server.dev='ffeeddcc99887766'
     server.selected=8;server.preset=1;server.tared=False

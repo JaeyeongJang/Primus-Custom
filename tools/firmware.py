@@ -1,5 +1,5 @@
 """Build the Primus Local LCD application with signed OTA discovery.
-Only modifies build/diagnostic and build/release20 (disposable). Never connects to hardware or publishes.
+Only modifies build/diagnostic and build/release21 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release20'
+OUT = R / 'build/release21'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.20-KD360X-test.bin'
+BIN = 'Primus-Local-v0.21-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -111,7 +111,7 @@ def prepare(device_https=True):
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '12 20261229 3\n')
+    write(FW/'tools/build_number.txt', '13 20261229 4\n')
     install_web(FW, PORT, replace, write, device_https, native)
     from local_log import apply as install_local_log
     install_local_log(FW, replace, write)
@@ -135,7 +135,7 @@ def verify(data, private=False):
     if not private:
         for value in [b'/primus.cer', b'pl_tls1', b'primus-%.8s']:
             require(value in data, 'Missing on-device HTTPS identity')
-    for value in [b"PL-KD360X-0.20", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+    for value in [b"PL-KD360X-0.21", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for removed in (b'/a/nk.js', b'/a/tablet.css', b'/a/mobile.css', b'/a/icon.png',
                     b'NKView(NK.kind)', b'/stok\x00', b'/reg\x00', b'PrimusLog/', b'PrimusRC/'):

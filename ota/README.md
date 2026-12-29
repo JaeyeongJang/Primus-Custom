@@ -1,23 +1,23 @@
 # KD360X 배포 채널
 
-[0.20 설치 안내](../firmware/v0.20/README.md) · [공개키](../firmware/ota/trusted.pub) · [서명된 버전 정보](kd360x.plm)
+[0.21 설치 안내](../firmware/v0.21/README.md) · [공개키](../firmware/ota/trusted.pub) · [서명된 버전 정보](kd360x.plm)
 
 머신은 공개된 GitHub 저장소의 main 브랜치에서 HTTPS GET으로 파일을 읽습니다. GitHub 토큰, 로그인 정보, 프로필, 일지와 진단 로그를 전송하지 않습니다. 저장소를 비공개로 바꾸거나 경로를 변경하면 자동 조회가 중단됩니다.
 
 ## 다음 버전 발행
 
-1. 0.20 개발 소스를 기준으로 `firmware/ota/channel.h`의 PL_MINOR와 PL_LABEL, 빌드 스크립트의 파일명과 빌드 번호 카운터, 웹 버전과 테스트를 함께 갱신하세요. 기존에 배포한 버전별 BIN 경로를 덮어쓰지 마세요. 머신은 현재 버전보다 릴리스 번호와 Naoken 누적 빌드 번호가 모두 큰 경우에만 알립니다.
+1. 0.21 개발 소스를 기준으로 `firmware/ota/channel.h`의 PL_MINOR와 PL_LABEL, 빌드 스크립트의 파일명과 빌드 번호 카운터, 웹 버전과 테스트를 함께 갱신하세요. 기존에 배포한 버전별 BIN 경로를 덮어쓰지 마세요. 머신은 현재 버전보다 릴리스 번호와 Naoken 누적 빌드 번호가 모두 큰 경우에만 알립니다.
 2. `python tools/firmware.py`로 빌드하고 검토할 BIN과 SHA-256을 `firmware/v0.N/`에 넣으세요. `python tests/firmware.py`, `python tests/commands.py`, `python tests/snapshots.py`, `bash tests/lcd/caramel.sh`로 확인하세요. [빌드 환경](../firmware/v0.10/README.md)과 requirements-dev.txt를 참고하세요.
-3. 최종 검토한 이미지에만 로컬에서 서명하세요. 아래는 0.21을 가정한 예입니다. 서명 키는 저장소 밖의 비공개 경로로 지정하세요. 키 파일을 커밋하거나 배포용 ZIP에 넣지 마세요.
+3. 최종 검토한 이미지에만 로컬에서 서명하세요. 아래는 0.22를 가정한 예입니다. 서명 키는 저장소 밖의 비공개 경로로 지정하세요. 키 파일을 커밋하거나 배포용 ZIP에 넣지 마세요.
 
 ```sh
-python tools/ota_release.py --sign 21 --key /private/path/kd360x.key
+python tools/ota_release.py --sign 22 --key /private/path/kd360x.key
 python tools/ota_release.py
 python tests/ota.py
 ```
 
 4. 버전별 BIN과 `ota/kd360x.plm`을 같은 커밋으로 main에 올리세요. 업로드 후 `python tests/ota.py --online`으로 로그인 없이 받는 두 파일이 로컬 원본과 일치하는지 확인하세요. CDN에 반영되기까지 시간이 걸릴 수 있습니다. BIN만 올리면 업데이트 알림은 바뀌지 않습니다.
-5. 0.19 → 0.20 LCD 검사는 개발 브랜치에서 `bash tests/lcd/caramel.sh` 실행 후 `bash tests/lcd/ota-client.sh`를 사용합니다.
+5. 0.20 → 0.21 LCD 검사는 개발 브랜치에서 `bash tests/lcd/caramel.sh` 실행 후 `bash tests/lcd/ota-client.sh`를 사용합니다.
 
 ## 신뢰와 복구
 
