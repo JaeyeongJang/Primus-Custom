@@ -17,6 +17,24 @@ const metric=(k,v,u='',d=1)=>'<div class="metric"><small>'+esc(k)+'</small><stro
 const badge=s=>'<span class="pill">'+esc(s)+'</span>'
 const head=(s,v)=>'<div class="flex"><h2>'+esc(s)+'</h2>'+badge(v)+'</div>'
 const table=(labels,body,active=-1)=>'<table><thead><tr>'+labels.map(l=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+body.map((r,j)=>'<tr class="'+(j===active?'now':'')+'">'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+const paths={
+ cup:'M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2',
+ filter:'M3 4h18L14 15h-4zM5 8h13M8 16h8M12 19v2',
+ heat:'M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0ZM12 9v8m-1 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+ steam:'M6 4c-5 6 5 8 0 15M12 4c-5 6 5 8 0 15M18 4c-5 6 5 8 0 15',
+ group:'M4 4h11v5H4zM6 9v3h7V9m0 1h8M7 16v2m5-2v2',
+ stop:'M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1Z',
+ history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
+ tare:'M7 4h10m-5 0v3m-7 0h14l3 13H2zM9 15h6',
+ plus:'M12 4v16M4 12h16',close:'m6 6 12 12M6 18 18 6',check:'m4 12 5 5L20 6',
+ refresh:'M20 7a9 9 0 1 0 1 8m-1-12v6h-6',
+ edit:'m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5',
+ copy:'M8 8h13v13H8zM4 16H3V3h13v1',send:'m3 10 18-7-7 18-3-8zM11 13 21 3',
+ trash:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+ search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 6 5 5',
+ next:'m9 5 7 7-7 7'
+}
+const icon=name=>'<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
 const states=['보드 연결 대기','대기 중','예열 중','준비 완료','보일러 급수','배수 중','진단 중','종료 대기','보정 중','업데이트 중','서비스 모드']
 const acts=['대기','추출','물 흘리기','온수','스팀','세척','물통 채우기']
 const phases=['대기','프리인퓨전','불림','본 추출','추출 종료']
@@ -29,7 +47,19 @@ const keys=['home','espresso','brew','history','device']
 let tab='home',live=null,br=null,info=null,profiles=null,selected=null,preset=null,detail=null
 let source='local',recIndex=0,cloud=[],archive=null,scan=0,invalid=0,stamp=0,rt=0,fw='',lastUptime=0
 let run=null,result=null,history=[],notice='',failed='',busy=false,missed=0,deferredReads=0
+let lastBrew=0
 let due={brew:0,prof:0,info:0,detail:0,slot:0}
+// The LCD has one HTTP worker and two TLS client slots. Never race a
+// background read against a command or include time in our queue in RTT.
+let wire=Promise.resolve(),leaving=false,installStarted=false,activeRead
+const exchange=operation=>{
+ const request=wire.then(()=>{
+  if(leaving)throw Error('페이지를 닫아 요청을 중단했습니다.')
+  return operation()
+ })
+ wire=request.catch(()=>{})
+ return request
+}
 const storage='primus08.shots'
 try{const saved=JSON.parse(localStorage.getItem(storage)||'[]');if(Array.isArray(saved))history=saved.filter(x=>x&&Array.isArray(x.points)).slice(0,20)}catch{}
 const scaleName=()=>info?.registered||info?.scale_kind||models[info?.model||0]
@@ -55,18 +85,20 @@ function chart(points,width,{duration=0,grid=[],compact=false}={}){
  const end=Math.max(points.at(-1)?.[0]||0,duration)
  const span=compact?Math.max(end,1):Math.ceil(Math.max(end,30)/(end>90?30:10))*(end>90?30:10)
  const x=t=>left+t/span*(right-left),y=(v,max)=>bottom-Math.max(0,v)/max*(bottom-top)
- const label=(a,b,t,align='middle')=>`<text x="${a}" y="${b}" text-anchor="${align}" fill="#758177" font-size="11">${esc(t)}</text>`
+ const label=(a,b,t,align='middle')=>`<text x="${a}" y="${b}" text-anchor="${align}" fill="#746e63" font-size="11">${esc(t)}</text>`
  let svg=`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="시간별 추출 곡선">`
  for(let j=0;j<=4;j++){
   const yy=y(j,4)
-  svg+=`<path d="M${left} ${yy} H${right}" stroke="#dfe3db" stroke-dasharray="4 4"/>`+label(left-6,yy+4,j*high/4,'end')
+  svg+=`<path d="M${left} ${yy} H${right}" stroke="#e1ded3" stroke-dasharray="4 4"/>`+label(left-6,yy+4,j*high/4,'end')
   if(!compact)svg+=label(right+5,yy+4,grams*j/4,'start')
  }
- for(let j=0;j<=5;j++){
-  const t=j*span/5
+ const tick=[.2,.5,1,2,5,10,15,20,30,60,90,120,180,300,600,900,1800].find(s=>s>=span/(w<320?4:6))||Math.ceil(span/5)
+ for(let j=0;j*tick<=span;j++){
+  const t=j*tick
   svg+=label(x(t),bottom+19,span>=120?clock(t):Number(t.toFixed(1))+'s')
  }
- for(const t of grid)if(t>0&&t<span)svg+=`<path d="M${x(t)} ${top} V${bottom}" stroke="#b6bead" stroke-dasharray="3 4"/>`
+ for(const t of grid)if(t>0&&t<span)svg+=`<path d="M${x(t)} ${top} V${bottom}" stroke="#cbc5b8" stroke-dasharray="3 4"/>`
+ const color=k=>compact?series[k===4?0:1][1]:series[k-1][1]
  for(const k of visible){
   let d='',prev=-1
   for(const p of points){
@@ -74,10 +106,13 @@ function chart(points,width,{duration=0,grid=[],compact=false}={}){
    d+=(prev<0||(!compact&&p[0]-prev>2)?'M':'L')+x(p[0]).toFixed(2)+' '+y(p[k],k===3||k===6?grams:high).toFixed(2)
    prev=p[0]
   }
-  svg+=`<path d="${d}" fill="none" stroke="${series[k-1][1]}" stroke-width="${k>3?1.6:2.1}" stroke-linejoin="round" ${k>=4?'stroke-dasharray="5 4"':''}/>`
+  svg+=`<path d="${d}" fill="none" stroke="${color(k)}" stroke-width="${!compact&&k>3?1.6:2.1}" stroke-linejoin="round" ${!compact&&k>=4?'stroke-dasharray="5 4"':''}/>`
  }
- if(!points.length)svg+=label(w/2,h/2-8,'머신에서 추출을 시작하면 표시됩니다')
- const legend=visible.map(k=>'<span style="color:'+series[k-1][1]+'">'+series[k-1][0]+'</span>').join('')
+ if(!points.length){
+  const message=w<330?'머신에서 추출을 시작하세요':'머신에서 추출을 시작하면 그래프가 표시됩니다'
+  svg+='<rect x="'+(w/2-Math.min(w/2-18,137))+'" y="'+(h/2-21)+'" width="'+Math.min(w-36,274)+'" height="28" rx="6" fill="#fffefa"/>'+label(w/2,h/2-3,message)
+ }
+ const legend=visible.map(k=>'<span style="color:'+color(k)+'">'+series[k-1][0]+'</span>').join('')
  return [svg+'</svg>',legend]
 }
 function graph(points,width,options){
@@ -94,6 +129,7 @@ function finish(reason,partial=false){
  run.end=reason||'추출 종료';run.partial=run.partial||partial
  if(run.points.length){
   result=run
+  $('plot')._shot=null
   history=[run,...history].slice(0,20)
   try{localStorage.setItem(storage,JSON.stringify(history))}catch{notice='브라우저 저장 공간이 부족해 이번 결과는 현재 화면에서만 볼 수 있습니다.'}
   if(source==='local')recIndex=0
@@ -148,57 +184,34 @@ async function consume(l,b){
  }
 }
 function home(){
- const l=live,x=info
+ const l=live
  const power=l.mo?'머신 꺼짐':run?(run.mode==='brew'?'브루잉 중':'에스프레소 추출 중'):l.act?acts[l.act]:states[l.state]
  text('state',power||l.state_name)
  text('lcd','LCD · '+screens[l.scr])
  text('reason',l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
- html('temps',[['보일러','hw'],['그룹','gp'],['스팀','st']].map(([k,v])=>metric(k,l['t_'+v],'°C').replace('</strong>','</strong><small>목표 '+fmt(l['tgt_'+v],'°C',0)+'</small>')).join(''))
- html('scale',head('블루투스 저울',scaleStatus())+'<p class="big" id="grams">'+fmt(l.sw)+'<em> g</em></p>'+rows([
-  ['등록 기기',scaleName()],['배터리',battery()],['측정 방식',l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기']
- ]))
- html('selection',head('머신에서 선택한 설정',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
+ html('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
+  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
+ html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">'+fmt(l.sw)+'<em>g</em></p><div>'+esc(scaleName())+
+  '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+' · '+battery()+'</small></div></div>')
+ html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
  const current=run||result,p=current?.points.at(-1)
- text('title',run?'실시간 추출':result?'최근 추출 결과':'실기 모니터')
+ text('title',run?'실시간 추출':result?'최근 추출 결과':'실시간 모니터')
  text('phase',run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
- text('caption',current?[current.name,fmt(current.temp,' °C',0),current.end,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):'실제 추출이 시작되면 그래프가 자동으로 그려집니다.')
+ text('caption',current?[current.name,fmt(current.temp,' °C',0),current.end,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
+  [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
  const b=run?.mode==='brew'
  const duration=p?.[0]??0
  html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':'추출량',p?p[3]:l.weight,'g'))
- const [svg,legend]=chart(current?.points||[],$('plot').clientWidth,{grid:current?.plan?.s||[]})
- html('plot',svg);html('legend',legend)
- html('monitorFoot','<span>'+esc(b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):(current?.points.length||0)+'개 측정점')+'</span><span>현재 저울 '+fmt(l.sw,' g')+' · '+battery()+'</span>')
+ const plot=$('plot'),width=plot.clientWidth
+ if(plot._shot!==current||plot._count!==current?.points.length||plot._width!==width){
+  const [svg,legend]=chart(current?.points||[],width,{grid:current?.plan?.s||[]})
+  html('plot',svg);html('legend',legend)
+  plot._shot=current;plot._count=current?.points.length;plot._width=width
+ }
+ html('monitorFoot','<span>'+esc(b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')+'</span><span>저울 '+fmt(l.sw,' g')+' · '+battery()+'</span>')
 }
 function button(action,i,title,desc,active){
- return '<button data-'+action+'="'+i+'" class="'+(active?'active':'')+'"><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></button>'
-}
-function espressoTab(){
- if(!profiles)return
- text('ecount','저장 '+profiles.list.length+'개 · 머신 선택 '+(profiles.tn||profiles.list.find(p=>p.i===profiles.cur)?.n||live?.prof)+(connected?' · 목록을 눌러 미리본 뒤 머신에 적용하세요.':' · 마지막 동기화 기준'))
- html('profiles',pList().map(p=>button('profile',p.i,project(false,p.i,p).n,[jobs['e'+p.i]?'수정본':'',profiles.cur===p.i?(connected?'● 적용 중':'마지막 선택'):'',p.temp?'임시':p.b?'기본':'사용자',p.fl?'유량':'압력',project(false,p.i,p).tg?project(false,p.i,p).tg+' g':''].filter(Boolean).join(' · '),selected===p.i)).join(''))
- const d=detail
- if(!d||d.i!==selected)return html('detail',selected==null?'저장된 프로필이 없습니다.':connected?'선택한 프로필을 읽는 중입니다.':'상세 정보가 아직 저장되지 않았습니다.')
- const pi=d.pi||[],kind=d.k??d.gf
- const pts=d.g.map((v,i)=>[d.gt*i/d.g.length,null,null,null,d.gf?null:v,d.gf?v:null])
- const pre=pi[0]?fmt(pi[1]?pi[3]:pi[2],' '+unit(pi[1]))+' · '+(pi[0]===1?pi[4]+' s':pi[5]+' mL')+' · 대기 '+pi[6]+' s':'꺼짐'
- const steps=(d.s||[]).map(([v,t,r,c,hi,e],i)=>[pad(i+1),v,t+' s',r+' s',c?e+['',' g',' bar',' mL/s'][c]:'—'])
- html('detail',head(d.n,d.i===profiles.cur?'머신 선택':'미리보기')+'<p class="sub">목표 곡선'+(jobs['e'+d.i]?' (동기화 전 머신 기준)':'')+' · '+fmt(d.gt,' s')+'</p>'+
-  graph(pts,Math.max(220,$('detail').clientWidth-44),{duration:d.gt,grid:d.gb||[],compact:true})+
-  rows([['추출 목표',d.tg?fmt(d.tg,' g'):'꺼짐'],['프리인퓨전',pre],['제어 방식',kind?'유량':'압력'],['최대 설정',fmt(d.m??pList().find(p=>p.i===d.i)?.mx,' '+unit(kind))],...(d.sc!=null?[['저울',on(d.sc)],['최대 추출량',fmt(d.w,' g',0)]]:[])])+
-  (steps.length?'<h3>단계별 설정</h3>'+table(['단계',unit(kind),'시간','램프','종료값'],steps):'<p class="sub">이 프로필은 머신에서 목표 곡선만 제공합니다.</p>'))
-}
-function brewTab(){
- if(!br)return
- const p=project(true,preset,br.ps[preset]),active=preset===br.cur
- html('presets',br.ps.map((v,i)=>button('preset',i,brewName(i),[jobs['b'+i]?'수정본':'',br.cur===i?(connected?'● 적용 중':'마지막 선택'):'',project(true,i,v).n+'회',project(true,i,v).t+' °C'].filter(Boolean).join(' · '),preset===i)).join(''))
- if(!p)return
- const amount=p.g.reduce((a,b)=>a+b,0)
- const data=p.g.map((g,i)=>[pad(i+1),clock(p.s[i]),g,p.f[i]===10?'최대':p.f[i],p.ri[i]+' / '+p.ro[i]])
- html('preset',head(brewName(preset),active?'머신 선택':'미리보기')+
-  '<p class="summary">'+amount+' g · '+p.t+' °C · '+p.n+'회 주입</p>'+
-  table(['순서','시작','g','mL/s','램프 ↑ / ↓ (s)'],data,active&&br.st===1?br.i:-1)+
-  (connected&&active?rows([['상태',['설정','진행 중','완료','중단'][br.st]],['진행 시간',fmt(br.el,' s')],['주입량',fmt(br.got,' g')],['현재 저울',fmt(br.sw,' g')],['그룹 온도',fmt(br.tc,' °C')],...(br.st===1?[['주입별 남은 양',br.left.join(' / ')+' g']]:[]),...(br.end?[['종료 이유',br.end]]:[])]):'')+
-  '<p class="sub">웹에서 프리셋을 열어도 머신의 선택은 바뀌지 않습니다.</p>')
+ return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span>'+icon('next')+'</button>'
 }
 function resetArchive(){
  generation++;scan=0;invalid=0;due.slot=0;partial.clear()
@@ -213,18 +226,22 @@ function historyTab(){
  document.querySelectorAll('[data-source]').forEach(e=>e.classList.toggle('active',e.dataset.source===source))
  const machine=source==='machine',list=machine?cloud:history
  const loading=machine&&connected&&scan<20,waiting=machine&&connected&&(run||live?.act||live?.scr!==1)
+ text('recordCount',list.length)
  text('histMsg',machine?(waiting?'머신이 유휴 상태이고 LCD가 홈일 때 조회할 수 있습니다.':loading?'머신 저장 슬롯 확인 중 · '+scan+'/20':'머신 저장 '+cloud.length+'건 · '+(connected?'최근 순':'오프라인 저장본')+(invalid?' · 읽기 오류 '+invalid+'건':'')):'이 브라우저에서 수신한 최근 20건 · 시간은 접속 기기 기준입니다.')
  html('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.final?fmt(r.final,' g'):'무게 없음'):new Date(r.time).toLocaleString('ko-KR')+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''))
  const r=machine?archive:history[recIndex]
- if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':'표시할 추출 기록이 없습니다.')
+ if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':empty('아직 추출 기록이 없어요.','연결한 상태에서 추출하면 그래프가 여기에 저장됩니다.','history'))
+ const box=$('record'),width=box.clientWidth
+ if(box._record===r&&box._width===width&&box._view===box._recordView)return
  const p=r.points.at(-1),incomplete=machine&&r.points.length<r.n
  const extra=machine?[['목표 무게',r.target?fmt(r.target,' g'):'—'],['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'],['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')]]:[['온도 설정',fmt(r.temp,' °C',0)],['종료',r.end]]
  html('record',head(r.name,machine?'머신 기록':r.mode==='brew'?'브루잉':'에스프레소')+
   '<p class="sub">'+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+'</p>'+
-  graph(r.points,Math.max(220,$('record').clientWidth-44),{grid:r.plan?.s||[]})+
+  graph(r.points,Math.max(220,width-44),{grid:r.plan?.s||[]})+
   rows([['시간',fmt(machine?r.duration:p?.[0],' s')],['최종 무게',fmt(machine?r.final||null:p?.[3],' g')],...extra])+
   (machine?'<p class="sub">머신 저장 기록에는 시간별 무게가 없습니다.</p>':'')+
   '<button class="soft" style="margin-top:18px" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>')
+ box._record=r;box._width=width;box._recordView=box._view
 }
 function smartTargets(x){
  const goals=x.sm_goals??3
@@ -240,7 +257,7 @@ function device(){
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })
  html('deviceCards',[
-  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['최근 20회 중앙값 / 최대',latency.range],['최대 지연 시 LCD 대기 / 처리',latency.peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한','프로필 편집'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
+  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['최근 20회 중앙값 / 최대',latency.range],['최대 지연 시 LCD 대기 / 처리',latency.peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한',x.edit?'프로필과 저울':'읽기 전용'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
   card('블루투스 저울',[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],['배터리',battery()],['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]]),
   card('추출 상태',[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']]),
   card('가열과 급수',[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]]),
@@ -253,22 +270,23 @@ function device(){
 }
 function render(){
  syncView()
- refreshControls()
- if(!connected&&(tab==='home'||tab==='device'))return
+ if(!connected&&(tab==='home'||tab==='device'))return refreshControls()
  const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',notice,connected?failed:''].filter(Boolean).join(' · ')
  $('warning').hidden=!problem;text('warning',problem)
  $('openShot').hidden=!connected||!run||tab==='home'
  text('footer',connected?fw+' · 프로필과 저울 · '+rt+' ms':'Primus Local')
- ;({home,espresso:espressoTab,brew:brewTab,history:historyTab,device})[tab]()
+ ;({home,espresso:()=>profileTab(false),brew:()=>profileTab(true),history:historyTab,device})[tab]()
+ refreshControls()
 }
 function lErrors(err){return err?'오류 '+err+' · '+faultNames.filter((v,j)=>err&(1<<j)).join(', '):''}
 function showTab(k){
+ if(k!==tab)text('saved','')
  tab=k
  for(const name of keys)$(name).hidden=name!==tab
  $('monitor').hidden=tab!=='home'
  document.querySelectorAll('[data-tab]').forEach(e=>{e.classList.toggle('active',e.dataset.tab===k);e.setAttribute('aria-current',e.dataset.tab===k?'page':'false')})
- if(k==='espresso')due.prof=due.detail=0
- if(k==='brew')due.brew=0
+ if(k==='espresso'&&!shelves.E.local){if(!profiles)due.prof=0;if(!detail)due.detail=0}
+ if(k==='brew'&&!shelves.B.local&&(!br||Date.now()-lastBrew>3000))due.brew=0
  if(k==='device')due.info=0
  render();window.scrollTo(0,0)
 }
@@ -276,16 +294,21 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('button')
  if(!el)return
  const d=el.dataset
- if(d.tab)showTab(d.tab)
+ if(d.tab||d.open||el.hasAttribute('data-home'))return showTab(d.tab||d.open||'home')
+ if(d.recipe){
+  const k=family(tab==='brew')
+  shelves[k].id=d.recipe;text('msg'+k,'');text('saved','')
+ }
  if(el.id==='jump'){showTab('home');$('monitor').scrollIntoView()}
- if(d.profile!=null){selected=+d.profile;selectDetail();due.detail=0}
- if(d.preset!=null)preset=+d.preset
+ if(d.profile!=null){selected=+d.profile;selectDetail();due.detail=0;text('msgE','');text('saved','')}
+ if(d.preset!=null){preset=+d.preset;text('msgB','');text('saved','')}
  if(d.source){source=d.source;recIndex=0;selectRecord()}
  if(d.record!=null){recIndex=+d.record;selectRecord();due.slot=0}
  if(d.refresh==='history')resetArchive()
  if(d.refresh==='prof'){due.prof=due.detail=0}
  if(d.refresh==='brew'){due.brew=0}
  if(d.refresh==='info')due.info=0
+ if(d.refresh||d.profile!=null)wake()
  if(d.save){
   const r=source==='machine'?archive:history[recIndex]
   if(!r)return
@@ -294,30 +317,43 @@ document.addEventListener('click',e=>{
   a.download='primus-'+(r.time||r.seq)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  render()
+ if((d.recipe||d.profile!=null||d.preset!=null||d.record!=null)&&matchMedia('(max-width:780px)').matches){
+  $(d.record!=null?'record':'sheet'+family(tab==='brew')).scrollIntoView({block:'start'})
+ }
 })
-async function get(path,measure=false){
+function get(path,measure=false){
+ return exchange(()=>readJSON(path,measure))
+}
+async function readJSON(path,measure){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3200)
+ activeRead=ctl
  try{
   const result=measure?await liveTiming.request(path,ctl.signal):null
   const r=result?result.response:await fetch(path,{signal:ctl.signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
   if(r.status===403)throw Error('auth')
   if(!r.ok)throw Error('HTTP '+r.status)
   return result?{data:JSON.parse(result.body),sample:result.sample}:await r.json()
- }finally{clearTimeout(timer)}
+ }finally{clearTimeout(timer);activeRead=null}
 }
 async function side(key){
  const time=Date.now()
- if(key==='info'){info=await get('/info');due.info=Date.now()+(rt>=500?3500:1600)}
+ if(key==='info'){
+  const value=await get('/info')
+  if(value.slots&&!equal(info?.slots,value.slots))resetArchive()
+  info=value
+  skipKnownSlots()
+  due.info=Date.now()+(rt>=500?4000:tab==='device'?1600:2400)
+ }
  if(key==='brew'){
-  due.brew=time+5000
+  due.brew=time+(tab==='brew'?6000:12000)
   const b=await get('/brew')
   if(!b.ps?.[b.cur])throw Error('brew')
   if(preset==null||!b.ps[preset]||br?.cur!==b.cur)preset=b.cur
-  br=b
+  br=b;lastBrew=Date.now()
   await cacheItem('brew',{ps:b.ps,cur:b.cur,st:0,tn:b.tn})
  }
  if(key==='prof'){
-  due.prof=time+5500
+  due.prof=time+(tab==='espresso'?6500:15000)
   const p=await get('/prof')
   if(!Array.isArray(p.list))throw Error('prof')
   const follow=selected==null||selected===profiles?.cur
@@ -328,7 +364,7 @@ async function side(key){
   await cacheItem('profiles',p)
  }
  if(key==='detail'||key==='background'){
-  due.detail=time+6500
+  if(key==='detail')due.detail=time+9000
   const id=key==='detail'?selected:missingProfile(),d=await get('/prof?i='+id)
   if(d.i!==id||!Array.isArray(d.g)){due.prof=0;throw Error('profile')}
   await saveDetail(d)
@@ -338,26 +374,34 @@ async function side(key){
 }
 function nextRead(){
  const t=Date.now()
- if(document.hidden||sending)return
+ if(document.hidden||leaving||sending||t<cooldown)return
  if(run)return due.info<=t&&rt<500?'info':undefined
- if(tab==='espresso'&&selected!=null&&due.detail<=t)return 'detail'
+ if(tab==='espresso'&&!shelves.E.local&&selected!=null&&due.detail<=t&&!$('editor').open)return 'detail'
  if(tab==='espresso'&&due.prof<=t)return 'prof'
  if(tab==='brew'&&due.brew<=t)return 'brew'
  if(due.info<=t)return 'info'
  if(due.brew<=t)return 'brew'
  if(due.prof<=t)return 'prof'
  if(live.scr!==1||live.act||live.mo||live.err||!live.link_ok)return
- if(!locked()&&!$('editor').open&&t>=cooldown&&t>=retryAt&&nextJob())return 'upload'
+ if($('editor').open||$('transfer').open)return
+ if(!locked()&&t>=cooldown&&t>=retryAt&&nextJob())return 'upload'
+ if(tab==='history'&&source==='machine'&&due.slot<=t&&(scan<20||cloud.some(x=>!x.points)))return 'slot'
  if(missingProfile()!=null&&t>=prefetchAt)return 'background'
  if(t>=rescanAt){resetArchive();rescanAt=t+120000;checked.clear()}
  if(due.slot<=t&&(scan<20||cloud.some(x=>!x.points)))return 'slot'
 }
 async function poll(){
- if(busy||(document.hidden&&!run))return
+ if(busy||leaving||(document.hidden&&!run))return
+ // A short quiet interval lets the browser settle navigation after a
+ // verified write. A long-running tare still receives live samples.
+ if(!run&&(sending||Date.now()<cooldown)&&Date.now()-stamp<700){
+  clearTimeout(timer);timer=setTimeout(poll,200);return
+ }
  busy=true;clearTimeout(timer)
  const start=performance.now()
  try{
   if(!connected)await session()
+  if(leaving)return
   const from=run?.mode==='espresso'?run.points.length:live?.hist_n||0
   const {data:l,sample}=await get('/live?from='+from,true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
@@ -368,14 +412,16 @@ async function poll(){
   }
   lastUptime=l.uptime_ms
   if(!live||live.prof!==l.prof)due.prof=0
+  if(live&&live.scr!==l.scr)due.brew=0
   live=l
   const received=Date.now()
-  if(l.scr===3||run?.mode==='brew')await side('brew')
+  if(run?.mode==='brew'||l.scr===3&&(l.act||!br||Date.now()-lastBrew>=850))await side('brew')
   await consume(l,l.scr===3||run?.mode==='brew'?br:null)
   stamp=received;missed=0;connected=true;problem=''
   render()
   // Leave room for the next sample after a slow response. Keep explicit
   // reads and pending writes available even on a consistently slow link.
+  startInstall()
   const key=nextRead()
   if(key){
    if(rt>=500&&(key==='slot'||key==='background')&&deferredReads<3){
@@ -387,11 +433,11 @@ async function poll(){
    catch(e){if(['auth','different'].includes(e.message))throw e;prefetchAt=retryAt=Date.now()+5000;failed='일부 정보를 읽지 못했습니다. 다시 조회합니다.';render()}
   }
  }catch(e){
-  missed++;problem=e.message;disconnect()
+  if(!leaving){missed++;problem=e.message;disconnect();startInstall()}
  }finally{
   busy=false
   const gap=missed?Math.min(8000,missed*1200):run?340:live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
-  timer=setTimeout(poll,Math.max(60,gap-(performance.now()-start)))
+  if(!leaving)timer=setTimeout(poll,Math.max(rt>=500?130:70,gap-(performance.now()-start)))
  }
 }
 window.addEventListener('resize',render)

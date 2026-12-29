@@ -1,5 +1,12 @@
 # Primus Local
 
+## 개발 중인 웹 대시보드와 프로필 보관함
+
+**배포된 0.21에는 아직 포함되지 않았습니다.** 새 웹 화면은 홈, 에스프레소, 브루잉, 추출 기록, 머신 정보로 구성했습니다. [프로필 보관함 사용법](pwa/README.md#프로필-보관함-개발판)과 [전송과 보호 조건](firmware/local_web/README.md#보관함-전송-개발판)을 참고하세요.
+
+- `프로필 추가`로 만들거나 머신의 프로필을 복사합니다. 보관함에서 선택한 한 개만 머신에 보낼 수 있습니다. 머신에서 실제 추출을 시작합니다.
+- `python tools/web_preview.py`를 실행하면 `build/Primus-Web-Preview.html`을 만듭니다. 브라우저에서 가상 머신으로 전송과 추출 화면을 확인할 수 있습니다. 실제 머신과 통신하지 않으며 펌웨어 빌드가 필요 없습니다.
+
 ## 0.21 · KD360X 자동 업데이트
 
 [설치 및 변경 사항](firmware/v0.21/README.md) · [BIN](firmware/v0.21/Primus-Local-v0.21-KD360X-test.bin) · [SHA-256](firmware/v0.21/Primus-Local-v0.21-KD360X-test.bin.sha256) · [LCD 미리보기](firmware/v0.21/LCD.png) · [PWA 연결](pwa/README.md) · [웹 서버 구조](firmware/local_web/README.md)

@@ -34,6 +34,9 @@ struct {int st;} update;
 #define update_status() (&update)
 #define UPD_IDLE 0
 uint32_t ui_naoken_touch_ms,now=5000;
+bool pl_unchanged(bool espresso,int slot,const char *p){
+    return slot==(espresso?3:2) && !strncmp(p,"000000aa",8);
+}
 void pl_show_receipt(int v){receipt=v;}
 const char *pl_local_action(const char *cmd,int slot,const char **why){
     dispatch++;
@@ -73,6 +76,12 @@ int main(void){
     test("{\"pl\":9,\"cmd\":\"tare\",\"v\":0}");assert(!dispatch);
     const char *tare="{\"pl\":12,\"cmd\":\"tare\",\"v\":0}";
     test(tare);assert(dispatch==1&&Q.c_ok&&!strcmp(Q.c_code,"sent"));
+    test("{\"pl\":12,\"cmd\":\"pick\",\"v\":3,\"rev\":\"000000aa\"}");
+    assert(dispatch==1 && Q.c_ok);
+    test("{\"pl\":12,\"cmd\":\"preset\",\"v\":2,\"rev\":\"000000bb\"}");
+    assert(!dispatch && !strcmp(Q.c_code,"conflict"));
+    test("{\"pl\":12,\"cmd\":\"tare\",\"v\":0,\"rev\":\"000000aa\"}");
+    assert(!dispatch && Q.kind==R_CTL_BAD);
     machine.act=1;test(tare);assert(!dispatch);
     machine.act=1;test(probe);assert(!receipt&&!dispatch);
     machine.act=0;screen=2;test(probe);assert(!receipt&&!dispatch);

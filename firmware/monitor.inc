@@ -2,6 +2,7 @@
    Take bounded snapshots under the LCD lock and serialize after release. */
 #include <math.h>
 extern unsigned pl_smart_targets(void);
+extern bool pl_history_index(uint32_t *);
 extern int pl_history_read(int, mk_shot_t *, uint32_t *, bool);
 
 #define PL_STATUS(X) \
@@ -28,6 +29,8 @@ typedef struct {
     char scale[24], registered[32];
     int model, permission;
     unsigned sm_goals;
+    bool indexed;
+    uint32_t slots[MK_HIST_MAX];
 } pl_info_t;
 #undef PL_FIELD
 typedef struct {
@@ -50,6 +53,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s)
         PL_PREFS(PL_P)
 #undef PL_S
 #undef PL_P
+        x->indexed = pl_history_index(x->slots);
         x->permission = nk_mirror_ctl();
         x->sm_goals = pl_smart_targets();
         x->model = mk_scale_registered() ? g_scale_rec.model : 0;

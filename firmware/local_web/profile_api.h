@@ -1,14 +1,15 @@
-/* Local reads plus two typed profile writes. No general command dispatcher. */
+/* Local reads and typed profile writes. No general command dispatcher. */
 #include "../core/profiles.h"
 
 typedef struct {
-    bool has_pi, has_st, has_name;
+    bool has_pi, has_st, has_name, create, select;
     nk_pi_t pi;
     mk_steps_t st;
     char name[33];
 } pl_espresso_t;
 #define UI_BR_POURS 13
 typedef struct {
+    bool select;
     int n, temp;
     float g[UI_BR_POURS], s[UI_BR_POURS], f[UI_BR_POURS], ri[UI_BR_POURS];
 } pl_brewing_t;
@@ -19,6 +20,14 @@ int ui_naoken_web_screen(void);
 int ui_naoken_web_sleep(void);
 void ui_naoken_brew_json(char *out, int cap, bool control);
 const char *pl_start_reason(void);
+/* A change detector for compare-and-save, never an authentication token. */
+static inline uint32_t pl_revision(uint32_t rev, const void *data, size_t len)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    while (len--) rev = (rev ^ *p++) * 16777619u;
+    return rev;
+}
+uint32_t pl_brew_rev(int slot);
 const char *pl_save_espresso(int slot, pl_espresso_t *profile, const char **why);
 const char *pl_save_brewing(int slot, const pl_brewing_t *profile, const char **why);
 const char *pl_local_action(const char *cmd, int slot, const char **why);

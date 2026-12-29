@@ -3,6 +3,42 @@
 _Static_assert(sizeof(pl_espresso_t) <= PJS_N, "espresso scratch");
 _Static_assert(sizeof(pl_brewing_t) <= PJS_N, "brewing scratch");
 
+/* Share the existing PSRAM buffer used by the detail JSON writer. The UI
+ * lock keeps GET, validation, replacement and selection on a single snapshot. */
+static mk_steps_t *pl_steps(int i)
+{
+    static mk_steps_t *st;
+    if (!st) st = (mk_steps_t *)hal_psram_alloc(sizeof *st);
+    if (st) mk_prof_get_steps(i, st);
+    return st;
+}
+
+static uint32_t pl_espresso_rev(int i, const mk_steps_t *st)
+{
+    const char *name = g_profiles[i].name;
+    nk_pi_t pi = {0};
+    mk_prof_get_pi(i, &pi);
+    uint32_t rev = pl_revision(2166136261u, name, strlen(name));
+    const float fields[] = {pi.end, pi.method, pi.pres, pi.flow, pi.time, pi.ml, pi.wait};
+    rev = pl_revision(rev, fields, sizeof fields);
+    return pl_revision(rev, st, sizeof *st);
+}
+
+static bool pl_unchanged(bool espresso, int i, const char *p)
+{
+    if (i < 0 || i >= (espresso ? PROFILE_COUNT : 3)) return false;
+    uint32_t rev;
+    if (espresso) {
+        if (!mk_prof_used(i)) return false;
+        const mk_steps_t *st = pl_steps(i);
+        if (!st) return false;
+        rev = pl_espresso_rev(i, st);
+    } else rev = pl_brew_rev(i);
+    char expected[10];
+    snprintf(expected, sizeof expected, "%08lx\"", (unsigned long)rev);
+    return !strncmp(p, expected, 9);
+}
+
 void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
 {
     if (!begin_request(rq) || strcmp(rq->method, "POST") ||
@@ -32,13 +68,19 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
     const char *why = NULL, *code;
     if (!pjs) pjs = hal_psram_alloc(PJS_N);
     if (!pjs) { Q.kind = R_CTL_BAD; return; }
-    if (espresso) {
+    if (revision && !pl_unchanged(espresso, (int)v, fields.text[K_REV - K_CMD])) {
+        code = "conflict";
+        why = "머신의 프로필이 변경되었습니다. 다시 읽어 주세요.";
+    } else if (espresso) {
         pl_espresso_t *psq = (pl_espresso_t *)pjs;
         if (!read_espresso(&fields, psq)) { Q.kind = R_CTL_BAD; return; }
+        psq->create = create;
+        psq->select = transfer;
         code = pl_save_espresso((int)v, psq, &why);
     } else {
         pl_brewing_t *bsq = (pl_brewing_t *)pjs;
         if (!read_brewing(&fields, bsq)) { Q.kind = R_CTL_BAD; return; }
+        bsq->select = transfer;
         code = pl_save_brewing((int)v, bsq, &why);
     }
     Q.c_v = v;

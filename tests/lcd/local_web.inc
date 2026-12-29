@@ -189,6 +189,74 @@ static void test_web(ctrl_status_t *st)
     web_post(pset,400,"bad");
     assert(!strcmp(g_profiles[slot].name,"테스트") && ui_naoken_prof_goal(slot)==37);
     assert(g_prefs.target_weight==manual && st->act==ACT_NONE && !ctrl_steam_running());
+    /* The library must never consume a slot on failure, mutate the factory
+     * curves, race an LCD edit or start the pump. Use the production parser. */
+    const int count_before = mk_prof_count(), selected_before = g_prefs.profile;
+    int free_slot = 0;
+    while (free_slot < PROFILE_COUNT && mk_prof_used(free_slot)) ++free_slot;
+    assert(free_slot >= MK_FACTORY && free_slot < PROFILE_COUNT);
+    char add[256], replace[260];
+#define PL_TEST_BODY "\"pi\":\"0,0,2,1.2,4,5,0\",\"m\":9,\"sc\":1,\"w\":40,\"k\":0,"
+    const char *add_fmt = "{\"pl\":9,\"cmd\":\"padd\",\"v\":%d,\"nh\":\"%s\"," PL_TEST_BODY "\"s\":\"%s\"}";
+    const char *good_row = "3,4,0,0,0,0;9,25,2,1,1,34";
+    snprintf(add,sizeof add, add_fmt, free_slot, "41","9,0,0,0,0,0");
+    web_post(add,200,"noend");
+    const char *off_grid[] = {"10,2,0,0,0,0","3,0.5,0,0,0,0","3,2,3,0,0,0",
+                               "3.15,2,0,0,0,0","3,4,0,1,1,42"};
+    for (unsigned n=0; n<sizeof off_grid / sizeof off_grid[0]; ++n) {
+        snprintf(add,sizeof add,add_fmt,free_slot,"41",off_grid[n]);
+        web_post(add,200,"range");
+        assert(mk_prof_count()==count_before && g_prefs.profile==selected_before);
+    }
+    snprintf(add,sizeof add, add_fmt, free_slot, "ed858cec8aa4ed8ab8",good_row);
+    web_post(add,200,"name");
+    snprintf(add,sizeof add, add_fmt, slot,"41",good_row);
+    web_post(add,200,"conflict");
+    assert(mk_prof_count()==count_before && g_prefs.profile==selected_before);
+    snprintf(add,sizeof add, add_fmt, free_slot,"41",good_row);
+    web_post(add,200,"\"ok\":true");
+    web_post(add,200,"conflict"); /* Lost reply, same request cannot append twice. */
+    assert(mk_prof_count()==count_before+1 && g_prefs.profile==free_slot);
+    assert(!strcmp(g_profiles[free_slot].name,"A") && ui_naoken_prof_goal(free_slot)==34);
+    snprintf(query,sizeof query,"i=%d",free_slot);
+    web_request("/prof",query,200);
+    const char *version = strstr(web_out,"\"rev\":\"");
+    assert(version);
+    snprintf(replace,sizeof replace,"{\"pl\":9,\"cmd\":\"psend\",\"v\":%d,\"rev\":\"%.8s\",\"nh\":\"42\"," PL_TEST_BODY "\"s\":\"%s\"}",free_slot,version+7,good_row);
+    char old_rev[9];
+    memcpy(old_rev,version+7,8); old_rev[8]=0;
+    mk_prof_set_name(free_slot,"changed");
+    web_post(replace,200,"conflict");
+    snprintf(replace,sizeof replace,"{\"pl\":12,\"cmd\":\"pick\",\"v\":%d,\"rev\":\"%.8s\"}",free_slot,old_rev);
+    web_post(replace,200,"conflict");
+    assert(!strcmp(g_profiles[free_slot].name,"changed"));
+    web_request("/prof","i=0",200);
+    version = strstr(web_out,"\"rev\":\"");
+    assert(version);
+    snprintf(replace,sizeof replace,"{\"pl\":9,\"cmd\":\"psend\",\"v\":0,\"rev\":\"%.8s\",\"nh\":\"42\"," PL_TEST_BODY "\"s\":\"%s\"}",version+7,good_row);
+    web_post(replace,200,"builtin");
+    assert(g_prefs.profile==free_slot && !mk_prof_used(free_slot+1));
+    #undef PL_TEST_BODY
+    snprintf(replace,sizeof replace,"{\"pl\":9,\"cmd\":\"bsend\",\"v\":2,\"rev\":\"%08lx\",\"bt\":94,\"bp\":\"50,0,3;100,25,4\"}",(unsigned long)pl_brew_rev(2));
+    const int old_preset = g_prefs.br_preset;
+    web_post("{\"pl\":9,\"cmd\":\"bset\",\"v\":2,\"bt\":95,\"bp\":\"40,0,4;85,30,4\"}",200,"\"ok\":true");
+    web_post(replace,200,"conflict");
+    assert(g_prefs.br_preset==old_preset && BP.p[2].temp==95);
+    web_post("{\"pl\":9,\"cmd\":\"bsend\",\"v\":2,\"bt\":95,\"bp\":\"40,0,4\"}",400,"bad");
+    web_post("{\"pl\":9,\"cmd\":\"padd\",\"v\":8,\"nh\":\"41\"}",400,"bad");
+    const char *bad_pours[] = {"52,0,4","40,0,4;85,0,4","40,0,4,12","40,0,9.5"};
+    for (unsigned j=0; j<sizeof bad_pours / sizeof bad_pours[0]; ++j) {
+        snprintf(replace,sizeof replace,"{\"pl\":9,\"cmd\":\"bsend\",\"v\":2,\"rev\":\"%08lx\",\"bt\":94,\"bp\":\"%s\"}",(unsigned long)pl_brew_rev(2),bad_pours[j]);
+        web_post(replace,200,"range");
+        assert(g_prefs.br_preset==old_preset && BP.p[2].temp==95);
+    }
+    for (int j=mk_prof_count(); j<PROFILE_COUNT; ++j) {
+        int added=mk_prof_new();
+        assert(added>=0);
+    }
+    web_post(add,200,"full");
+    assert(g_prefs.profile==free_slot && g_prefs.target_weight==manual && st->act==ACT_NONE && !ctrl_steam_running());
+    puts("PASS full, replay, duplicate, malformed, factory, concurrent edit, selection and no automatic extraction");
     ts += NK_MIRROR_SES_MS+1;
     web_request("/live",NULL,403);
     web_request("/session",NULL,200);

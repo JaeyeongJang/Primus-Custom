@@ -5,17 +5,22 @@ ROOT=Path(__file__).resolve().parents[1]
 D=ROOT/'firmware/dashboard'
 MIME={'primus.html':'text/html; charset=utf-8','check.html':'text/html; charset=utf-8',
       'app.webmanifest':'application/manifest+json','icon-192.png':'image/png',
-      'icon-512.png':'image/png','sw.js':'application/javascript; charset=utf-8'}
+      'icon-512.png':'image/png','regular.woff2':'font/woff2','bold.woff2':'font/woff2',
+      'sw.js':'application/javascript; charset=utf-8'}
 
 def assets():
     page=(D/'index.html').read_text(encoding='utf8')
-    for file in ['style.css','app.js','editor.js','sync.js']:
+    for file in ['style.css','app.js','editor.js','collection.js','sync.js']:
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
+    # Keep the font copyright notice and OFL with embedded and standalone pages.
+    license=(ROOT/'fonts/OFL.txt').read_text(encoding='utf8')
+    assert '</script' not in license.lower()
+    page=page.replace('</body>',f'<script type="text/plain" id="font-license">{license}</script>\n</body>')
     check=(ROOT/'firmware/check.html').read_text(encoding='utf8')
     pages={'primus.html':page,'check.html':check}
-    for file in ['session.js','latency.js','offline.js']:
+    for file in ['base.css','session.js','latency.js','offline.js']:
         token='/*'+file+'*/'
         script=(D/file).read_text(encoding='utf8')
         for name,html in pages.items():

@@ -38,9 +38,19 @@ assert len(pages) == 2
 for page in pages.values():
     assert not re.search(rb'/a/(?:check|primus)\.html\?', gzip.decompress(page))
 assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes().replace(
+    b'/*base.css*/',(ROOT/'firmware/dashboard/base.css').read_bytes()).replace(
     b'/*session.js*/',(ROOT/'firmware/dashboard/session.js').read_bytes()).replace(
     b'/*latency.js*/',(ROOT/'firmware/dashboard/latency.js').read_bytes()).replace(
     b'/*offline.js*/',(ROOT/'firmware/dashboard/offline.js').read_bytes())
+
+
+# Serve the real icon, fonts, manifest and worker in UI regression tests.
+import importlib.util
+spec = importlib.util.spec_from_file_location('shell_assets', ROOT/'tools/pwa.py')
+shell = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shell)
+static_files = {'/a/'+name:(gzip.compress(raw),shell.MIME[name].split(';')[0])
+                for name,raw in shell.assets().items() if not name.endswith('.html')}
 
 
 class MockLCD(BaseHTTPRequestHandler):
@@ -92,6 +102,9 @@ class MockLCD(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
         cookies = self.headers.get('Cookie','')
+        if path in static_files:
+            data, mime = static_files[path]
+            return self.send(data, mime=mime)
         if path in pages:
             return self.send(pages[path], mime='text/html')
         if path == '/pin':
@@ -177,10 +190,14 @@ def run(browser, origin, server):
     def login(code):
         page.fill('#pin',code)
         page.click('#submit')
+    expect(page.locator('#login')).to_be_visible()
+    if source_mode:
+        expect(page.locator('#diagnostics')).to_be_hidden()
     login('123456')
     expect(page.locator('#msg')).to_contain_text('PIN을 확인')
     login('012345')
     expect(page.locator('#count')).to_contain_text('2회')
+    expect(page.locator('#pressure')).to_be_visible()
     expect(page.locator('#pressure')).to_have_text('0.25')
     expect(page.locator('#fw')).to_have_text(version)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

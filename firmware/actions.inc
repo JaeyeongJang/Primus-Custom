@@ -2,13 +2,7 @@
  * Profile selection and tare never change screen mode. */
 const char *pl_local_action(const char *cmd, int slot, const char **why)
 {
-    const ctrl_status_t *s = ctrl_status();
-    if (!pl_writable(why) || !s->have_resp ||
-        (s->state != MS_PREHEAT && s->state != MS_READY) ||
-        !ctrl_paddle_at_zero()) {
-        *why = "홈 화면과 패들 위치를 확인한 후 3초간 기다려 주세요.";
-        return "locked";
-    }
+    if (!pl_writable(why) || !pl_ready_to_select(why)) return "locked";
     if (!strcmp(cmd,"tare") && slot==0) {
         static uint32_t last_tare;
         uint32_t now=hal_millis();
@@ -29,10 +23,7 @@ const char *pl_local_action(const char *cmd, int slot, const char **why)
         prof_choose(slot);
         page_values(M_HOME);
     } else if (!strcmp(cmd,"preset") && slot>=0 && slot<3) {
-        if (g_prefs.br_preset != slot) {
-            g_prefs.br_preset = (uint8_t)slot;
-            prefs_save();
-        }
+        pl_choose_brew(slot);
     } else return "bad";
     pl_local_activity();
     return NULL;

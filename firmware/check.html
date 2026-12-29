@@ -1,63 +1,84 @@
 <!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <link rel="manifest" href="/a/app.webmanifest">
+<link rel="icon" type="image/png" href="/a/icon-192.png">
 <link rel="apple-touch-icon" href="/a/icon-192.png">
+<meta name="theme-color" content="#f6f4ef">
 <meta name="apple-mobile-web-app-title" content="Primus">
-<title>프리머스 · 로컬 연결 확인</title>
+<title>Primus · 머신 연결 확인</title>
 <style>
-[hidden]{display:none!important}
-*{box-sizing:border-box}body{background:#f6f5ef;color:#25382d;margin:auto;padding:28px 18px 46px;max-width:640px;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
-header,.row,form{display:flex;gap:8px;align-items:center;justify-content:space-between}header{font-weight:750;letter-spacing:2px;font-size:12px}header span{letter-spacing:0;border:1px solid #bccab5;border-radius:2em;padding:3px 10px}
-h1{letter-spacing:-1px;font-size:26px;margin:25px 0 6px}p{color:#56655d;margin:5px 0;font-size:14px}
-section{background:#fff;border:1px solid #e4e5da;border-radius:18px;padding:18px;margin:16px 0}
-button,input,a{font:inherit;border-radius:10px;border:0;padding:12px;min-width:0}
-input{width:55%;background:#f6f5ef;letter-spacing:2px}
-button,a{cursor:pointer;background:#264f3c;color:white;font-weight:650;text-decoration:none;text-align:center;flex:1}button:disabled{opacity:.5}
-#msg{color:#924526;margin:10px 0 0}#msg.good{color:#226242}
-.row{padding:10px 0;border-bottom:1px solid #ededeb;font-size:14px;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
-small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-variant-numeric:tabular-nums}
-#login[hidden]+#rememberLabel{display:none!important}#exit{background:#e4e8df;color:#274630}footer{margin-top:16px}a{display:block;margin-top:14px}
+/*base.css*/
+header{border-bottom:1px solid var(--line)}
+header>div,main{max-width:720px;margin:auto;padding:0 28px}
+header>div{height:72px}
+main{padding-bottom:30px}h1{margin:28px 0 5px;font-size:26px}
+section{margin-top:18px}
+#login{display:flex;gap:10px;margin:20px 0 10px}
+#pin{flex:1;letter-spacing:.1em}
+#login[hidden]+#rememberLabel{display:none}
+#rememberLabel{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
+#remember{width:18px;height:18px;margin:0}
+#msg{color:var(--ink);font-weight:700;font-size:15px}
+#msg.good{color:#54633d}
+#msg.error{color:#9a4a30}
+#app,#savedLink{margin-top:14px}
+#next{margin-top:10px}
+h2{margin-bottom:10px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:14px 0;border-block:1px solid var(--line);margin:16px 0 6px}
+.metric{text-align:center}.metric+.metric{border-left:1px solid var(--line)}
+.metric strong{font-size:22px}
+#cacheStatus{margin:16px 0}
+footer{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--secondary)}
+@media(max-width:700px){header>div,main{padding-inline:16px}header>div{height:64px}h1{font-size:22px;margin-top:22px}.eyebrow{font-size:10px}.metric small{font-size:11px}.metric strong{font-size:18px}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:15px 0}.metric:nth-child(3){border:none}.row{font-size:12px}.metric strong{font-size:21px}.metric small{font-size:12px}}
 </style>
-<header>PRIMUS / 0.21 <span>로컬 · 프로필과 저울</span></header>
-<h1>머신 연결 확인</h1>
-<p id="addr"></p>
-<section>
-<form id="login" hidden><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form><label id="rememberLabel" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:12px 0"><input type="checkbox" id="remember" style="width:18px;height:18px">개인 기기에서 자동 로그인 유지</label>
-<p><a href="/a/primus.html" id="savedLink" style="background:#e4e8df;color:#264f3c">저장된 기록과 프로필 열기</a></p>
-<p id="cacheStatus" role="status">오프라인 화면 저장 대기 중…</p>
+</head>
+<body>
+<header><div class="flex"><div class="brand"><img src="/a/icon-192.png" alt="">Primus</div><span class="eyebrow">KD360X / LOCAL 0.21</span></div></header>
+<main>
+<div class="flex"><div><h1>머신 연결 확인</h1><p id="addr" class="sub"></p></div><button class="soft" id="exit" hidden>로그아웃</button></div>
+<section class="paper">
 <p id="msg" role="status">저장된 로그인 확인 중…</p>
-<div class="row">펌웨어 <b id="fw">—</b></div>
-<div class="row">최근 응답 <b id="last">—</b></div>
-<div class="row">수신 횟수 · 응답 시간 <b id="count">—</b></div>
-<div class="row">최근 20회 중앙값 / 최대 <b id="range">—</b></div>
-<div class="row">최대 지연 시 LCD 대기 / 처리 <b id="peak">—</b></div>
-<div class="row">메인보드 통신 <b id="link">—</b></div>
-<div class="row">LCD 화면 <b id="scr">—</b></div>
-<div class="row">머신 오류 코드 <b id="err">—</b></div>
-<div class="grid">
-<div><small>압력 · bar</small><strong id="pressure">—</strong></div>
-<div><small>유량 · mL/s</small><strong id="flow">—</strong></div>
-<div><small>보일러 · °C</small><strong id="t_hw">—</strong></div>
-<div><small>그룹 · °C</small><strong id="t_gp">—</strong></div>
-</div>
-<a id="app" hidden href="/a/primus.html">머신 대시보드 열기</a>
-<p id="next" hidden>LCD를 홈으로 돌려놓고 대시보드를 열어 주세요. 첫 동기화가 끝나면 Safari 공유 메뉴에서 홈 화면에 추가할 수 있습니다.</p>
+<form id="login" hidden><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit" class="action">연결하기</button></form>
+<label id="rememberLabel"><input type="checkbox" id="remember">개인 기기에서 자동 로그인 유지</label>
+<a class="action" id="app" hidden href="/a/primus.html">머신 대시보드 열기</a>
+<a class="soft" id="savedLink" href="/a/primus.html">저장된 기록과 프로필 열기</a>
+<p class="sub" id="next" hidden>LCD를 홈으로 돌려놓고 대시보드를 열어 주세요. 첫 동기화가 끝나면 Safari 공유 메뉴에서 홈 화면에 추가할 수 있습니다.</p>
 </section>
-<button id="exit" hidden>로그아웃</button>
-<footer><p>수신 횟수가 늘면 웹 통신이 되고 있습니다. 대기 중 압력과 유량은 0일 수 있습니다. 통신 확인을 위해 추출할 필요는 없습니다.</p>
+<section id="diagnostics" class="paper" hidden>
+<h2>상태 수신</h2>
+<div class="grid">
+<div class="metric"><small>압력 · bar</small><strong id="pressure">—</strong></div>
+<div class="metric"><small>유량 · mL/s</small><strong id="flow">—</strong></div>
+<div class="metric"><small>보일러 · °C</small><strong id="t_hw">—</strong></div>
+<div class="metric"><small>그룹헤드 · °C</small><strong id="t_gp">—</strong></div>
+</div>
+<div class="row"><span>메인보드 통신</span><b id="link">—</b></div>
+<div class="row"><span>LCD 화면</span><b id="scr">—</b></div>
+<div class="row"><span>머신 오류 코드</span><b id="err">—</b></div>
+<div class="row"><span>펌웨어</span><b id="fw">—</b></div>
+<div class="row"><span>최근 응답</span><b id="last">—</b></div>
+<div class="row"><span>수신 횟수 · 응답 시간</span><b id="count">—</b></div>
+<div class="row"><span>최근 20회 중앙값 / 최대</span><b id="range">—</b></div>
+<div class="row"><span>최대 지연 시 LCD 대기 / 처리</span><b id="peak">—</b></div>
+</section>
+<p class="sub" id="cacheStatus" role="status">오프라인 화면 저장 대기 중…</p>
+<footer><p>개인 기기와 신뢰할 수 있는 Wi-Fi에서만 자동 로그인을 사용하세요.</p>
+<p>수신 횟수가 늘면 통신이 정상입니다. 대기 중 압력과 유량은 0일 수 있습니다.</p>
 <p>오류가 표시되거나 메인보드가 끊기면 머신 사용을 중단하고 LCD를 확인하세요.</p></footer>
+</main>
 <script>
 'use strict'
 /*session.js*/
 /*latency.js*/
 /*offline.js*/
 const el=id=>document.getElementById(id)
-const put=(id,text)=>el(id).textContent=text
+const put=(id,text)=>{if(el(id).textContent!==String(text))el(id).textContent=text}
 // The LCD accepts only two TLS clients. Let the first session check finish
 // before the worker downloads its shell. A timeout still allows local access.
 let cacheStarted=false
@@ -75,8 +96,8 @@ async function startCache(){
 const fields=['pressure','flow','t_hw','t_gp']
 let epoch=0, count=0, timer, watching=false, pending=false, retry=0
 put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
-function report(msg,ok=false){put('msg',msg);el('msg').className=ok?'good':''}
-function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=el('next').hidden=true}
+function report(msg,ok){put('msg',msg);el('msg').className=ok?'good':ok===false?'error':''}
+function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=el('next').hidden=true;el('savedLink').hidden=false}
 async function get(url){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),2800)
  try{
@@ -96,21 +117,22 @@ async function get(url){
  }finally{clearTimeout(timeout)}
 }
 function resetStatus(){
+ el('diagnostics').hidden=true
  clearValues()
  for(const k of ['fw','last','count','range','peak'])put(k,'—')
  count=0;liveTiming.reset()
 }
-function showLogin(message){
+function showLogin(message,error=false){
  clearTimeout(timer);retry=0;watching=false;resetStatus()
  el('login').hidden=false;el('submit').disabled=false;el('exit').hidden=true
- report(message)
+ report(message,error?false:undefined)
 }
 async function restoreSession(id){
  const body=await get('/session')
  if(id!==epoch)return false
  const identity=parseSession(body)
  if(!identity){
-  showLogin('LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.')
+  showLogin('머신 LCD에 표시된 웹 연결 PIN을 입력하세요.')
   return false
  }
  put('fw',identity.fw);watching=true;el('exit').hidden=false
@@ -137,6 +159,7 @@ async function poll(id){
   let x
   try{x=JSON.parse(body)}catch{}
   if(!x||!fields.every(k=>Number.isFinite(x[k]))||![0,1].includes(x.link_ok)||!Number.isInteger(x.err)||!Number.isInteger(x.scr))throw Error('상태 응답 형식을 확인할 수 없습니다.')
+  el('diagnostics').hidden=false
   put('last',new Date().toLocaleTimeString('ko-KR'))
   put('count',++count+'회 · '+liveTiming.record(sample)+' ms')
   const stats=liveTiming.stats()
@@ -147,17 +170,17 @@ async function poll(id){
   for(const k of fields)put(k,x[k].toFixed(k.startsWith('t_')?1:2))
   const good=x.link_ok&&!x.err
   report(good?'웹 연결 정상 · 상태 수신 중':'웹 응답 수신 · 머신 상태를 확인하세요.',good)
-  el('app').hidden=!good
+  el('app').hidden=!good;el('savedLink').hidden=good
   el('next').hidden=!good||!location.hostname.endsWith('.local')||!!navigator.standalone
   timer=setTimeout(()=>poll(id),750)
  }catch(e){
   if(id!==epoch)return
   clearValues()
   if(e.message==='session'){
-   showLogin('로그인을 유지할 수 없습니다. 쿠키 설정을 확인한 뒤 PIN을 입력하세요.')
+   showLogin('로그인을 유지할 수 없습니다. 쿠키 설정을 확인한 뒤 PIN을 입력하세요.',true)
    return
   }
-  report(e.message+' · 자동으로 다시 연결합니다.')
+  report(e.message+' · 자동으로 다시 연결합니다.',false)
   retry=Math.min(8000,retry?retry*2:1200)
   if(!document.hidden)timer=setTimeout(()=>poll(id),retry)
  }finally{
@@ -182,7 +205,7 @@ el('login').onsubmit=async ev=>{
  try{
   if(!/^\d{6}$/.test(pin)||(await get('/pin?v='+pin+'&r='+(el('remember').checked?'1':'0'))).trim()!=='OK')throw Error('PIN 인증에 실패했습니다.')
  }catch(e){
-  if(id===epoch){pending=false;showLogin(e.message)}
+  if(id===epoch){pending=false;showLogin(e.message,true)}
   return
  }
  if(id!==epoch)return
@@ -198,7 +221,7 @@ el('exit').onclick=async()=>{
   el('remember').checked=false
   showLogin('로그아웃했습니다.')
  }catch{
-  if(id===epoch)report('로그아웃을 확인할 수 없습니다. 다시 시도하거나 LCD에서 웹 연결을 꺼 주세요.')
+  if(id===epoch)report('로그아웃을 확인할 수 없습니다. 다시 시도하거나 LCD에서 웹 연결을 꺼 주세요.',false)
  }finally{if(id===epoch){pending=false;el('exit').disabled=false}}
 }
 window.onpageshow=e=>{
@@ -211,3 +234,4 @@ window.onpageshow=e=>{
 resumePage()
 </script>
 </html>
+</body></html>

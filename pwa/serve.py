@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(int(size))
             try:
                 cmd = json.loads(body)
-                if cmd.get('cmd') not in {9:('pset','bset','probe'),12:('pick','preset','tare')}.get(cmd.get('pl'),()):
+                if cmd.get('cmd') not in {9:('pset','bset','padd','psend','bsend','probe'),12:('pick','preset','tare')}.get(cmd.get('pl'),()):
                     return self.reply(403)
             except (ValueError, TypeError, AttributeError):
                 return self.reply(400)

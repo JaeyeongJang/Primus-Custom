@@ -2,7 +2,10 @@
 // Never hold up rendering IndexedDB records for a network update or install.
 async function prepareOffline(){
  const sw=navigator.serviceWorker
- if(!isSecureContext||!sw||!window.caches)throw Error('unsupported')
+ if(!isSecureContext||!sw||!window.caches){
+  document.documentElement.classList.add('neo')
+  throw Error('unsupported')
+ }
  let timer,port
  async function verify(){
   let reg=await sw.getRegistration('/a/')
@@ -33,5 +36,5 @@ async function prepareOffline(){
   await Promise.race([verify(),new Promise((_,reject)=>{
    timer=setTimeout(()=>reject(Error('timeout')),20000)
   })])
- }finally{clearTimeout(timer);port?.close()}
+ }finally{clearTimeout(timer);port?.close();document.documentElement.classList.add('neo')}
 }

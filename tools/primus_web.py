@@ -48,6 +48,11 @@ def parts(source, replace):
     writer = replace(writer, 'if (!tmp && (i >= PROFILE_COUNT || k >= n))', 'if (i >= PROFILE_COUNT || k >= n)')
     writer = splice(writer, '    if (tmp) {   /* 463:', '    else if (i >= MK_BUILTIN)')
     writer = replace(writer, '    else if (i >= MK_BUILTIN)', '    if (i >= MK_BUILTIN)')
+    writer = replace(writer,
+                     'static mk_steps_t *st; if (!st) st = (mk_steps_t *)hal_psram_alloc(sizeof *st);',
+                     'mk_steps_t *st = pl_steps(i);')
+    writer = replace(writer, 'mk_prof_get_steps(i, st);',
+                     r'put(&b, ",\"rev\":\"%08lx\"", (unsigned long)pl_espresso_rev(i, st));')
     return {
         'identity': identity,
         'query': block('static const char *qget(', 'static const char *qacct('),
@@ -192,6 +197,9 @@ def local_profiles(ui, c, more, replace, write):
     profile = validation(c, '        if (q->has_st && mk_prof_fixed(i))', '        if (dry) return NULL;')
     profile = without_lines(profile, 'if (q->has_tg)')
     profile = profile.replace('!tmp && ', '')
+    # Let the transfer wrapper notice any corrections without maintaining a
+    # second set of limits or changing rounding for legacy editor requests.
+    profile = replace(profile, '#define SNAP(', '#define PL_ROUND(')
     brewing = validation(more, '        if (!q || q->n < 1 || q->n > BR_POURS)', '        if (!dry && tmp)')
     source = (LOCAL / 'profiles.inc').read_text(encoding='utf8')
     for name, body in [('espresso', profile), ('brewing', brewing)]:
@@ -240,6 +248,8 @@ def local_profiles(ui, c, more, replace, write):
     more = replace(more, '    else BJ("],', '    BJ("],')
     more = replace(more, '(g_prefs.br_preset == BR_TEMP ? 4 : 3)', '3')
     more = replace(more, 'k == BR_TEMP ? &bp_tmp : &BP.p[k]', '&BP.p[k]')
+    more = replace(more, r'BJ("%s{\"n\":%d,\"t\":%d,\"g\":[", k ? "," : "", p->n, p->temp);',
+                   r'BJ("%s{\"rev\":\"%08lx\",\"n\":%d,\"t\":%d,\"g\":[", k ? "," : "", (unsigned long)pl_brew_rev(k), p->n, p->temp);')
     more = splice(more, '#define RM_NO(code, txt)', '#undef RM_NO')
     more = without_lines(more, '#undef RM_NO')
 

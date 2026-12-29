@@ -68,6 +68,17 @@ def exercise(pw, machine, proxy, profile):
         if not b:p.fill('#r0_0','2.5')
         p.click('#save')
         expect(p.locator('#editor')).to_be_hidden()
+    for tab,k,title in [('espresso','E','새벽의 커피'),('brew','B','아침 브루잉')]:
+        p.click('nav [data-tab='+tab+']')
+        p.click('#new'+k)
+        p.fill('#nm',title)
+        p.click('#save')
+        expect(p.locator('#editor')).to_be_hidden()
+        expect(p.locator('#send'+k)).to_be_disabled()
+        expect(p.locator('#saved')).to_contain_text(title)
+        p.click('#machine'+k)
+    assert p.evaluate('recipes.size===2 && !Object.keys(jobs).length')
+    assert machine.posts==0
     edit(False,'36.5')
     edit()
     edit(True,'94')
@@ -78,7 +89,7 @@ def exercise(pw, machine, proxy, profile):
      await changeJob(key,j,{...j,req:{...j.req,tg:37}})
     }''')
     p.reload()
-    wait('Object.keys(jobs).length===2')
+    wait('Object.keys(jobs).length===2 && recipes.size===2')
     wait("jobState(Object.values(jobs).find(j=>!j.b))==='review' && nextJob().b")
     expect(p.locator('#pending')).to_contain_text('자동 전송은 멈췄습니다.')
     expect(p.locator('[data-retry]')).to_have_count(0)
@@ -127,7 +138,7 @@ def exercise(pw, machine, proxy, profile):
     ctx.set_offline(True)
     p.goto(url)
     wait('!!db && !!problem')
-    assert p.evaluate('!owner && !cloud.length && !Object.keys(jobs).length')
+    assert p.evaluate('!owner && !cloud.length && !recipes.size && !Object.keys(jobs).length')
     assert not errors,errors
     ctx.close()
 

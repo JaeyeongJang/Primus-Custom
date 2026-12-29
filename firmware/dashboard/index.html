@@ -4,78 +4,106 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#234e3f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f6f4ef">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Primus">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/a/app.webmanifest">
+<link rel="icon" type="image/png" href="/a/icon-192.png">
 <link rel="apple-touch-icon" href="/a/icon-192.png">
-<title>PRIMUS · 로컬 대시보드</title>
-<style>/*style.css*/</style>
+<title>Primus · 로컬 대시보드</title>
+<style>/*base.css*/
+/*style.css*/</style>
 </head>
 <body>
 <header>
-<div class="wrap top"><strong class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#234e3f" stroke="none"/><path d="M8 14h13v3a6.5 6.5 0 0 1-13 0zM21 15h2a2.5 2.5 0 0 1-2 5M12 6q-1 1 1 3l-1 2m5-5q-1 1 1 3l-1 2" stroke="#fff" stroke-linecap="round"/></svg>PRIMUS</strong>
-<a id="status" href="/a/check.html" class="pill">연결 확인 중</a>
-</div>
-<nav class="wrap" id="tabs"><button data-tab="home">홈</button><button data-tab="espresso">에스프레소</button><button data-tab="brew">브루잉</button><button data-tab="history">추출 기록</button><button data-tab="device">머신 정보</button></nav>
+ <div class="top">
+  <button class="brand" data-home aria-label="프리머스 홈"><img src="/a/icon-192.png" alt="" width="44" height="44">Primus</button>
+  <nav id="tabs" aria-label="주 메뉴"><button data-tab="home">홈</button><button data-tab="espresso">에스프레소</button><button data-tab="brew">브루잉</button><button data-tab="history">추출 기록</button><button data-tab="device">머신 정보</button></nav>
+  <a id="status" href="/a/check.html" class="stamp" title="연결 진단 열기">연결 확인 중</a>
+ </div>
 </header>
-<main class="wrap">
-<div id="syncbar"><div><b id="syncState">연결 확인 중</b><small id="syncDetail"></small></div><button class="soft" id="syncNow">동기화</button></div>
-<p id="setupGuide" class="sub" hidden></p>
-<button type="button" class="soft" id="retryInstall" hidden>오프라인 화면 저장 다시 시도</button>
-<div id="pending" hidden></div>
-<div id="offline" class="warn" hidden role="alert"></div>
-<div id="warning" class="warn" hidden></div>
-<div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
-<article id="library" hidden>
-<h2>내 프리머스</h2><p id="libraryMsg" class="sub"></p>
-<div class="offlineLinks"><button data-tab="history">추출 기록 보기</button><button data-tab="espresso">에스프레소 수정</button><button data-tab="brew">브루잉 수정</button></div>
-</article>
-<section id="home">
-<div class="hero"><div class="flex"><span class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.21</span><span id="lcd"></span></div>
-<h1 id="state">상태 확인 중</h1><div id="reason"></div><div id="temps"></div></div>
-<div class="cols"><article><div id="scale"></div>
-<button class="action" disabled id="tare">저울 영점 조절</button>
-<p role="status" id="tareMsg"></p><small id="tareHint"></small></article><article id="selection"></article></div>
-<article><div class="flex"><h2>신호 수신 시험</h2><span class="pill">작동 안 함</span></div><p class="sub" id="permission"></p><div class="probes"><button data-probe="shot">추출</button><button data-probe="brew">브루잉</button><button data-probe="heat">가열</button><button data-probe="steam">스팀</button><button data-probe="stop">정지</button></div><p id="ack" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 버튼도 실제 동작을 멈추지 않습니다.</p></article>
-</section>
-<article id="monitor">
-<div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill" id="phase"></span></div>
-<div id="caption"></div><div id="metrics" class="metrics"></div>
-<div id="plot"></div><div id="legend" class="legend"></div>
-<div id="monitorFoot" class="flex sub"></div>
-</article>
-<section id="espresso" hidden>
-<div class="flex"><h1>에스프레소</h1><button class="soft" data-refresh="prof">다시 읽기</button></div>
-<p class="sub" id="ecount"></p><div class="split"><div class="list" id="profiles"></div><article id="detail">프로필을 읽는 중입니다.</article></div>
-<button class="action" disabled id="applyE">에스프레소 프로필 적용</button>
-<p role="status" id="msgE"></p><p class="sub" id="hintE"></p>
-<button class="soft" disabled id="editE">에스프레소 프로필 수정</button>
-</section>
-<section id="brew" hidden>
-<div class="flex"><h1>브루잉</h1><button class="soft" data-refresh="brew">다시 읽기</button></div>
-<div class="list inline" id="presets"></div><article id="preset">프리셋을 읽는 중입니다.</article>
-<button class="action" disabled id="applyB">브루잉 프리셋 적용</button>
-<p role="status" id="msgB"></p><p class="sub" id="hintB"></p>
-<button class="soft" disabled id="editB">브루잉 프리셋 수정</button>
-</section>
-<section id="history" hidden>
-<div class="flex"><h1>추출 기록</h1><button class="soft" data-refresh="history">다시 읽기</button></div>
-<div class="seg"><button data-source="local">이 브라우저</button><button data-source="machine">머신 저장 기록</button></div>
-<p class="sub" id="histMsg"></p><div class="split"><div class="list" id="records"></div><article id="record"></article></div>
-</section>
-<section id="device" hidden><div class="flex"><h1>머신 정보</h1><button class="soft" data-refresh="info">새로고침</button></div>
-<div id="deviceCards" class="cols"></div>
-<details><summary>수신 데이터 전체 보기</summary><p class="sub">현재 상태, 설정, 브루잉, 프로필 목록과 조회한 상세 정보입니다.</p><pre id="raw"></pre></details>
-</section>
-<p id="saved" role="status"></p><dialog id="editor"><form id="editForm"><div class="flex"><h2 id="editTitle"></h2><button type="button" class="soft" id="cancel">닫기</button></div><div id="fields"></div><p class="sub" id="hint"></p><p id="feedback" role="alert"></p><button class="action" id="save">머신에 저장</button></form></dialog>
-<details id="install"><summary>오프라인 사용 설정</summary>
-<p id="installMsg"></p><p>이 기기에 동기화된 기록과 프로필을 저장합니다. 자동 동기화는 앱을 열어 둔 동안 또는 다시 열었을 때 실행됩니다. 머신을 켠 뒤 LCD에서 원격 조작을 허용해야 수정본을 보낼 수 있습니다.</p>
-<button type="button" class="soft" id="eraseLocal">이 기기 저장본 삭제</button></details>
-<footer class="flex"><span id="footer">프로필과 저울 · Primus Local</span><a href="/a/check.html">연결 진단</a></footer>
+<main>
+ <div id="pending" hidden></div>
+ <div id="offline" class="warn" hidden role="alert"></div>
+ <div id="warning" class="warn" hidden role="alert"></div>
+ <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
+ <p id="saved" role="status"></p>
+ <article id="library" hidden>
+  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.21</div>
+  <h1>내 프리머스</h1><p id="libraryMsg" class="sub"></p>
+  <div class="tools"><button class="action" data-tab="history" data-icon="history">추출 기록 보기</button><button class="soft" data-tab="espresso" data-icon="cup">에스프레소</button><button class="soft" data-tab="brew" data-icon="filter">브루잉</button></div>
+ </article>
+ <section id="home" hidden>
+  <div class="intro">
+   <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.21</div>
+    <div class="titleLine"><h1 id="state">상태 확인 중</h1><span id="lcd"></span></div>
+    <p class="sub" id="reason"></p>
+   </div>
+   <div id="temps"></div>
+  </div>
+  <div class="overview">
+   <article id="monitor">
+    <div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill dot" id="phase"></span></div>
+    <p class="sub" id="caption"></p>
+    <div id="metrics" class="metrics"></div>
+    <div id="plot"></div><div id="legend" class="legend"></div>
+    <div id="monitorFoot" class="flex sub"></div>
+   </article>
+   <aside>
+    <article class="scaleBox"><div id="scale"></div>
+     <button class="soft" disabled id="tare" data-icon="tare">저울 영점 조절</button>
+     <p role="status" id="tareMsg"></p><small id="tareHint"></small>
+    </article>
+    <article class="selectionBox"><div id="selection"></div>
+     <div class="tools"><button class="soft" data-open="espresso" data-icon="cup">에스프레소</button><button class="soft" data-open="brew" data-icon="filter">브루잉</button></div>
+    </article>
+   </aside>
+  </div>
+  <article class="tests"><div class="flex"><div><h2>신호 수신 시험 <span class="tag">실제 작동 없음</span></h2><p class="sub" id="permission"></p></div>
+   <div class="probes"><button data-probe="shot" data-icon="cup">추출</button><button data-probe="brew" data-icon="filter">브루잉</button><button data-probe="heat" data-icon="heat">가열</button><button data-probe="steam" data-icon="steam">스팀</button><button data-probe="stop" data-icon="stop">정지</button></div>
+  </div><p id="ack" class="sub" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 신호도 실제 동작을 멈추지 않습니다.</p></article>
+ </section>
+ <section id="espresso" hidden></section>
+ <section id="brew" hidden></section>
+ <section id="history" hidden>
+  <div class="heading flex"><h1>추출 기록 <span id="recordCount" class="count"></span></h1><button class="soft" data-icon="refresh" data-refresh="history">다시 읽기</button></div>
+  <div class="split"><div>
+   <div class="seg"><button data-source="local">이 브라우저</button><button data-source="machine">머신 저장 기록</button></div>
+   <p class="sub" id="histMsg"></p><div class="list" id="records"></div>
+  </div><article id="record"></article></div>
+ </section>
+ <section id="device" hidden>
+  <div class="heading flex"><h1>머신 정보</h1><button class="soft" data-refresh="info" data-icon="refresh">새로고침</button></div>
+  <div id="deviceCards" class="cols"></div>
+  <details><summary>수신 데이터 전체 보기</summary><p class="sub">현재 상태, 설정, 브루잉, 프로필 목록과 조회한 상세 정보입니다.</p><pre id="raw"></pre></details>
+ </section>
+ <dialog id="editor" aria-labelledby="editTitle"><form id="editForm">
+  <div class="flex dialogHeading"><h2 id="editTitle"></h2><button type="button" class="close" id="cancel" aria-label="닫기" data-icon="close"></button></div>
+  <div id="fields"></div>
+  <div class="dialogFoot"><div><p class="sub" id="hint"></p><p id="feedback" role="alert"></p></div><button class="action" id="save">머신에 저장</button></div>
+ </form></dialog>
+ <dialog id="transfer" aria-labelledby="transferTitle"><form id="sendForm">
+  <div class="flex dialogHeading"><h2 id="transferTitle">머신으로 보내기</h2><button type="button" class="close" id="cancelSend" aria-label="닫기" data-icon="close"></button></div>
+  <div id="transferInfo"></div><label>머신에 저장할 위치<select id="targetSlot" required></select></label>
+  <div id="replaceInfo" class="sub"></div>
+  <p id="sendResult" role="alert"></p><div class="dialogFoot"><p class="sub" id="sendHint"></p><button class="action" id="sendNow" data-icon="send">전송하고 선택</button></div>
+ </form></dialog>
+ <div id="syncbar" class="flex">
+  <div><b id="syncState">연결 확인 중</b><small id="syncDetail"></small></div><button class="soft" id="syncNow" data-icon="refresh">동기화</button>
+ </div>
+ <p id="setupGuide" class="sub" hidden></p>
+ <button type="button" class="soft" id="retryInstall" hidden>오프라인 화면 저장 다시 시도</button>
+ <details id="install"><summary>오프라인 사용 설정</summary>
+  <p id="installMsg"></p><p>이 브라우저에 추출 기록과 프로필을 보관합니다. 머신에서 가져와 수정한 항목은 앱을 열고 원격 조작을 허용하면 동기화됩니다. 내 보관함의 프로필은 전송할 때만 머신에 저장됩니다.</p>
+  <button type="button" class="soft" id="eraseLocal">이 기기 저장본 삭제</button>
+ </details>
+ <footer class="flex"><span id="footer">Primus Local</span><a href="/a/check.html">연결 진단</a></footer>
 </main>
 <script>/*app.js*/
+/*collection.js*/
 /*editor.js*/
-/*sync.js*/</script></body></html>
+/*sync.js*/</script>
+</body>
+</html>

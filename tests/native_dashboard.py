@@ -129,9 +129,113 @@ def exercise(engine, browser, proc):
         assert requests.count(('/ctl',200))==2 and not errors, errors
         assert not any(path in ('/a/nk.js','/a/mobile.css','/a/tablet.css') for path,_ in requests)
         print('PASS',engine,'browser → native C assets, redirects, PIN, live telemetry, brewing + espresso edits, reload')
+        # Web recipes are private to the paired browser. Saving or editing one
+        # must never send a command, even with control enabled and live.
+        wait("dbAvailable() && !locked() && !sending")
+        original=page.evaluate("profiles.list.length")
+        selected_before=page.evaluate("profiles.cur")
+        page.click('nav [data-tab=espresso]')
+        page.click('#newE')
+        page.fill('#nm','에티오피아')
+        page.fill('#r0_0','2.5')
+        page.select_option('#r3_3','1')
+        page.fill('#tg','34')
+        page.click('#save')
+        expect(page.locator('#editor')).to_be_hidden()
+        expect(page.locator('#detail')).to_contain_text('34.0 g')
+        assert page.evaluate('profiles.cur')==selected_before
+        assert requests.count(('/ctl',200))==2
+        page.click('#sendE')
+        expect(page.locator('#replaceInfo')).to_contain_text('빈자리')
+        page.click('#sendNow')
+        expect(page.locator('#transfer')).to_be_hidden()
+        expect(page.locator('#saved')).to_contain_text('선택을 확인')
+        wait("detail?.n==='에티오피아' && profiles.cur===detail.i && detail.s[0][0]===2.5 && detail.tg===34")
+        created=page.evaluate("profiles.cur")
+        assert page.evaluate('profiles.list.length')==original+1
+        page.click('#mineE')
+        page.click('#cloneE')
+        page.fill('#nm','유량 테스트')
+        page.select_option('#kind','1')
+        page.fill('#r2_0','4')
+        page.fill('#r3_0','4')
+        page.click('#save')
+        expect(page.locator('#profiles [data-recipe]')).to_have_count(2)
+        page.fill('#findE','유량')
+        expect(page.locator('#profiles [data-recipe]')).to_have_count(1)
+        page.click('#sendE')
+        page.select_option('#targetSlot',str(created))
+        page.click('#sendNow')
+        expect(page.locator('#transfer')).to_be_hidden()
+        wait(f"detail?.n==='유량 테스트' && profiles.cur==={created} && detail.k===1 && detail.tg===34")
+        assert page.evaluate('profiles.list.length')==original+1
+        assert requests.count(('/ctl',200))==4
+        page.click('nav [data-tab=brew]')
+        original_presets=page.evaluate("br.ps")
+        page.click('#newB')
+        page.fill('#nm','아침 브루잉')
+        page.fill('#bt','95')
+        page.fill('#r0_0','50')
+        page.click('#save')
+        expect(page.locator('#preset')).to_contain_text('310 g')
+        page.click('#sendB')
+        expect(page.locator('#sendNow')).to_be_disabled()
+        page.select_option('#targetSlot','1')
+        expect(page.locator('#replaceInfo')).to_contain_text('백업')
+        page.click('#sendNow')
+        expect(page.locator('#transfer')).to_be_hidden()
+        wait("br.cur===1 && br.ps[1].t===95 && br.ps[1].g[0]===50 && !sending")
+        assert page.evaluate('[br.ps[0],br.ps[2]]')==[original_presets[0],original_presets[2]]
+        assert page.evaluate('recipeList(true).length===2 && recipeList(false).length===2')
+        assert page.evaluate('recipeList(true).find(r=>r.title.includes("백업")).d.g')==original_presets[1]['g']
+        assert requests.count(('/ctl',200))==5
+        assert page.evaluate('live.act===0 && !run')
+        # The library survives reload. It can be browsed without a network
+        # round trip or automatically reselecting anything.
+        page.reload()
+        wait("dbAvailable() && recipes.size===4 && br?.cur===1 && connected")
+        page.click('nav [data-tab=brew]')
+        page.click('#mineB')
+        expect(page.locator('#presets [data-recipe]')).to_have_count(2)
+        page.locator('#presets [data-recipe]').filter(has_text='아침 브루잉').click()
+        expect(page.locator('#preset')).to_contain_text('310 g')
+        page.click('#changeB')
+        page.fill('#bt','91')
+        page.click('#save')
+        expect(page.locator('#preset')).to_contain_text('91 °C')
+        assert page.evaluate('br.ps[1].t')==95
+        assert requests.count(('/ctl',200))==5 and not errors, errors
+        # A matching recipe can be selected without rewriting the LCD.
+        page.click('#machineB')
+        page.click('[data-preset="0"]')
+        page.click('#applyB')
+        wait("br.cur===0 && !sending")
+        page.click('#mineB')
+        page.click('#changeB')
+        page.fill('#bt','95')
+        page.click('#save')
+        page.click('#sendB')
+        page.select_option('#targetSlot','1')
+        expect(page.locator('#replaceInfo')).to_contain_text('같은 설정')
+        page.click('#sendNow')
+        expect(page.locator('#transfer')).to_be_hidden()
+        wait("br.cur===1 && !sending")
+        assert requests.count(('/ctl',200))==7
+        assert page.evaluate("recipes.size===4 && live.act===0")
+        # Already selected and unchanged is a read-only verification.
+        page.click('#mineB')
+        page.click('#sendB')
+        page.select_option('#targetSlot','1')
+        page.click('#sendNow')
+        expect(page.locator('#transfer')).to_be_hidden()
+        assert requests.count(('/ctl',200))==7 and not errors,errors
+        print('PASS',engine,'web library, add espresso, guarded replacement, brew backup, readback and selection without starting')
     except Exception:
         print('Recent routes',requests[-14:],'errors',errors)
-        print(page.locator('body').inner_text()[-480:])
+        print(page.locator('body').inner_text()[-830:])
+        if page.locator('dialog[open]').count():
+            print(page.locator('dialog[open]').inner_text()[-500:])
+        page.screenshot(path=str(root/'build'/('failed-'+engine+'.png')))
         raise
     finally:
         ctx.close()

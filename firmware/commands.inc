@@ -15,15 +15,25 @@
         Q.kind=R_CTL_DENY; strcpy(Q.c_code,"busy"); return;
     }
     if (pl==12) {
-        // Only the three canonical requests emitted by this version of the dashboard.
-        char expected[64];
-        snprintf(expected,sizeof expected,"{\"pl\":12,\"cmd\":\"%s\",\"v\":%d}",cmd,(int)v);
-        if (strcmp(expected,body) ||
-            (strcmp(cmd,"tare") && strcmp(cmd,"pick") && strcmp(cmd,"preset"))) {
+        // Legacy selectors omit the revision. New pages compare the
+        // revision under the same LCD lock as the actual selection.
+        const bool pick=!strcmp(cmd,"pick"), preset=!strcmp(cmd,"preset");
+        if ((!pick && !preset && strcmp(cmd,"tare")) ||
+            (extra && (extra!=FIELD(K_REV) || !(pick || preset)))) {
             Q.kind=R_CTL_BAD; return;
         }
-        const char *message=NULL;
-        const char *err=pl_local_action(cmd,(int)v,&message);
+        char expected[64];
+        const char *rev=extra?fields.text[K_REV-K_CMD]:NULL;
+        if (rev)
+            snprintf(expected,sizeof expected,"{\"pl\":12,\"cmd\":\"%s\",\"v\":%d,\"rev\":\"%.8s\"}",cmd,(int)v,rev);
+        else
+            snprintf(expected,sizeof expected,"{\"pl\":12,\"cmd\":\"%s\",\"v\":%d}",cmd,(int)v);
+        if (strcmp(expected,body)) { Q.kind=R_CTL_BAD; return; }
+        const char *message=NULL, *err;
+        if (rev && !pl_unchanged(pick,(int)v,rev)) {
+            message="머신 설정이 바뀌었습니다. 다시 읽어 주세요.";
+            err="conflict";
+        } else err=pl_local_action(cmd,(int)v,&message);
         Q.kind=R_CTL; Q.c_ok=!err; Q.c_v=v;
         strcpy(Q.c_cmd,cmd);
         snprintf(Q.c_code,sizeof Q.c_code,"%s",err?err:!strcmp(cmd,"tare")?"sent":"selected");
@@ -42,12 +52,21 @@
         return;
     }
     const unsigned steps = FIELD(K_K) | FIELD(K_M) | FIELD(K_SC) | FIELD(K_W) | FIELD(K_S);
-    bool espresso = !strcmp(cmd, "pset");
+    /* A library transfer supplies the complete recipe and selects it. A
+     * replacement must also identify the exact revision that was backed up. */
+    bool create = !strcmp(cmd, "padd");
+    bool espresso = create || !strcmp(cmd, "psend") || !strcmp(cmd, "pset");
+    bool transfer = create || !strcmp(cmd, "psend") || !strcmp(cmd, "bsend");
+    unsigned revision = extra & FIELD(K_REV);
+    extra &= ~FIELD(K_REV);
+    if (transfer && (create == !!revision)) { Q.kind = R_CTL_BAD; return; }
     if (espresso) {
         if (!extra || extra & ~(FIELD(K_NH) | FIELD(K_PI) | steps) ||
+            (transfer && extra != (FIELD(K_NH) | FIELD(K_PI) | steps)) ||
             ((extra & steps) && (extra & steps) != steps)) {
             Q.kind = R_CTL_BAD; return;
         }
-    } else if (strcmp(cmd, "bset") || extra != (FIELD(K_BT) | FIELD(K_BP))) {
+    } else if ((strcmp(cmd, "bset") && strcmp(cmd, "bsend")) ||
+               extra != (FIELD(K_BT) | FIELD(K_BP))) {
         Q.kind = R_CTL_BAD; return;
     }

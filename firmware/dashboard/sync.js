@@ -47,6 +47,7 @@ async function restore(){
  br=items.get('brew');preset=br?.cur
  for(const [k,v] of items){
   if(k.startsWith('profile:'))details.set(v.i,v)
+  if(k.startsWith('recipe:')&&v.owner===owner)recipes.set(v.id,v)
   if(k.startsWith('record:'))cloud.push(v)
   if(k.startsWith('job:')&&v.owner===owner)jobs[k.slice(4)]=v
  }
@@ -106,7 +107,8 @@ async function enqueue(d){
  }catch(e){text('feedback',e.message)}
  finally{sending=false;refreshControls()}
 }
-async function readIdentity(){
+function readIdentity(){return exchange(fetchIdentity)}
+async function fetchIdentity(){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),4000)
  try{
   const r=await fetch('/session',{signal:ctl.signal,cache:'no-store',redirect:'error'})
@@ -140,7 +142,7 @@ async function upload(){
  const job=nextJob(),{b,i,base,req,expected,title}=job,key=jobKey(b,i)
  if(document.hidden)return
  if(!owner||job.owner!==owner||!Number.isInteger(i)||i<0||req.v!==i||
-    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','bt','bp']:['cmd','v','pi','nh','m','sc','w','k','s']).includes(k)))return
+    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','rev','bt','bp']:['cmd','v','rev','pi','nh','m','sc','w','k','s']).includes(k)))return
  const matches=v=>v&&Object.keys(expected).every(k=>equal(expected[k],v[k]))
  const read=async()=>{
   if(b){await side('brew');return br.ps[i]}
@@ -158,13 +160,14 @@ async function upload(){
   if(await readIdentity()!==job.owner)throw Error('different')
   let value=await read()
   if(!matches(value)){
-   if(!equal(value,base))return await state('conflict')
+   if(!sameProfile(value,base))return await state('conflict')
    if(job.state==='checking')return await state('uncertain')
    if(locked()||document.hidden)return
    await state('checking')
    try{await post(req)}
    catch(e){
     if(e.code==='busy')await state('waiting')
+    else if(e.code==='conflict')await state('conflict')
     else if(e.code)await state('rejected')
     return
    }
@@ -185,7 +188,13 @@ $('pending').onclick=async e=>{
   retryAt=0;due.prof=due.brew=due.detail=0;render()
  }catch(e){text('saved',e.message)}
 }
+function skipKnownSlots(){
+ const slots=info?.slots
+ if(!Array.isArray(slots)||slots.length!==20||!slots.every(n=>Number.isInteger(n)&&n>=0))return
+ while(scan<20&&(!slots[scan]||cloud.some(r=>r.slot===scan&&r.seq===slots[scan]&&r.points)))scan++
+}
 async function archiveStep(){
+ skipKnownSlots()
  const token=generation
  if(scan<20){
   const item=await get('/history?slot='+scan)
@@ -199,7 +208,7 @@ async function archiveStep(){
     cloud.sort((a,b)=>b.seq-a.seq)
    }
   }
-  scan++;selectRecord();return
+  scan++;skipKnownSlots();selectRecord();return
  }
  const target=source==='machine'&&cloud[recIndex]
  const item=target&&!target.points?target:cloud.find(v=>!v.points)
@@ -230,22 +239,20 @@ function comparison(j){
  return diff.length?'<details><summary>차이 보기</summary>'+table(['설정','기기 수정본','머신'],diff.map(([k,label])=>[label,display(local[k]),display(actual[k])]))+'</details>':''
 }
 function syncView(){
- const count=Object.keys(jobs).length,offline=!connected
+ const count=Object.keys(jobs).length,offline=!connected,connecting=offline&&!problem
  const machineTab=['home','device'].includes(tab)
  $('library').hidden=connected||!machineTab
  for(const name of ['home','device'])$(name).hidden=offline||name!==tab
  $('monitor').hidden=offline||tab!=='home'
  $('openShot').hidden=offline||!run||tab==='home'
  for(const el of document.querySelectorAll('[data-refresh]'))el.disabled=offline
- $('status').classList.toggle('bad',offline)
- text('status',connected?'연결됨 · '+rt+' ms':'오프라인')
+ $('status').classList.toggle('bad',offline&&!connecting)
+ text('status',connected?'연결됨 · '+rt+' ms':connecting?'연결 확인 중':'오프라인')
  $('offline').hidden=connected||!problem
  html('offline',(problem==='login'?'PIN 로그인이 필요합니다.':problem==='different'?'다른 머신이 감지되어 동기화를 중지했습니다.':'머신에 자동으로 다시 연결합니다.')+' <a href="/a/check.html">연결 확인</a>')
  if(offline){
   $('warning').hidden=true
   text('footer','Primus Local')
-  if(!profiles)text('detail','처음 연결한 뒤에 프로필을 수정할 수 있습니다.')
-  if(!br)text('preset','처음 연결한 뒤에 프리셋을 수정할 수 있습니다.')
  }
  const records=cloud.filter(r=>r.points).length
  const total=profiles?.list.length||0,n=profiles?.list.filter(p=>details.has(p.i)).length||0
@@ -256,9 +263,9 @@ function syncView(){
    'Safari에서 이 대시보드를 즐겨찾기에 추가하세요. 홈 화면에 추가했다면 머신이 켜져 있을 때 앱에서도 동기화를 마치세요.':'')
  $('setupGuide').hidden=!guide
  text('setupGuide',guide)
- text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
+ text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':connecting?'연결 확인 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
- text('libraryMsg',!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
+ text('libraryMsg',connecting?'머신 연결을 확인하고 있습니다. 저장한 프로필과 추출 기록은 지금도 볼 수 있습니다.':!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
  const states={review:'이전 버전의 목표 무게가 포함된 수정본입니다. 프로필 편집에서 마지막 단계의 종료 조건과 무게를 확인한 뒤 저장하세요. 자동 전송은 멈췄습니다.',
   waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
  $('pending').hidden=!count
@@ -268,6 +275,9 @@ function syncView(){
  for(const btn of $('pending').querySelectorAll('button'))btn.disabled=sending
  $('syncNow').disabled=sending
  $('eraseLocal').disabled=sending
+}
+function startInstall(){
+ if(!installStarted&&!leaving){installStarted=true;install()}
 }
 async function install(){
  $('retryInstall').hidden=true
@@ -290,7 +300,7 @@ async function install(){
 }
 $('retryInstall').onclick=install
 $('eraseLocal').onclick=async()=>{
- if(sending||!confirm('이 기기의 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
+ if(sending||!confirm('이 브라우저의 보관함, 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
  try{
   sending=true;clearTimeout(timer)
   if(db)await transaction(s=>s.clear())
@@ -310,6 +320,17 @@ $('syncNow').onclick=()=>{
  if(db&&window.BroadcastChannel){
   channel=new BroadcastChannel('primus-profile-updates')
   channel.onmessage=async({data:key})=>{
+   if(/^recipe:[0-9a-f]{24}$/.test(key)){
+    try{
+     await transaction(s=>{s.get(key).onsuccess=e=>{
+      const v=e.target.result
+      if(v?.owner===owner)recipes.set(v.id,v)
+      else recipes.delete(key.slice(7))
+     }},'readonly')
+     render()
+    }catch{storeError()}
+    return
+   }
    if(!/^[eb]\d+$/.test(key))return
    try{
     await transaction(s=>{
@@ -324,11 +345,14 @@ $('syncNow').onclick=()=>{
   }
  }
  showTab('home')
- install()
  window.addEventListener('online',wake)
- window.addEventListener('pageshow',wake)
+ window.addEventListener('pagehide',()=>{leaving=true;clearTimeout(timer);activeRead?.abort()})
+ window.addEventListener('pageshow',e=>{
+  if(e.persisted){leaving=false;connected=false;csrf='';refreshControls()}
+  wake()
+ })
  window.addEventListener('offline',()=>{problem='network';disconnect()})
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else if(!run)clearTimeout(timer)})
  setInterval(()=>{if(connected&&Date.now()-stamp>5500){problem='timeout';disconnect()}},1000)
  wake()
 })()

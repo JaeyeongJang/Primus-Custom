@@ -79,6 +79,7 @@ int main(void) {
     call("/history","slot=11"); assert(reads==1);
     h_loaded=true; H[0].n=480; strcpy(H[0].name,"Test");
     for (int j=0;j<480;j++){H[0].t[j]=j*10;H[0].p[j]=65535;H[0].spk[j]=255;}
+    call("/info","");
     call("/history","slot=11&from=320");
     call("/history","slot=19");
     assert(reads==1);
@@ -89,7 +90,8 @@ exe = root / 'build/test-snapshots'
 subprocess.run(['gcc','-std=c11','-I',fw/'src/core','-I',fw.parent/'fw_common/src','-I',root/'firmware',p,'-o',exe],check=True)
 body = subprocess.check_output([exe]).decode()
 assert 'must-not-be-returned' not in body
-info,busy,cold,hot,empty = map(json.loads,body.splitlines())
+info,busy,cold,indexed,hot,empty = map(json.loads,body.splitlines())
+assert 'slots' not in info and indexed['slots']==[0]*11+[119]+[0]*8
 assert info['sm_goals']==1
 assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36

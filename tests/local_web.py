@@ -42,7 +42,7 @@ subprocess.run([sys.executable, FW / 'tools/embed_web.py'], cwd=FW, check=True)
 assert before == table.read_bytes(), 'Non-deterministic asset generation'
 arrays = re.findall(r'static const uint8_t file(\d+)\[\] = \{([^}]*)\};', before.decode())
 entries = re.findall(r'\{ "([^"]+)", "([^"]+)", file(\d+), sizeof file\3 \}', before.decode())
-assert len(arrays) == len(entries) == len(MIME) == 6
+assert len(arrays) == len(entries) == len(MIME) == 8
 assert {url: mime for url,mime,_ in entries} == {'/a/'+name:mime for name,mime in MIME.items()}
 assert {p.relative_to(FW / 'web').as_posix() for p in (FW / 'web').rglob('*') if p.is_file()} == set(MIME)
 raw = assets()

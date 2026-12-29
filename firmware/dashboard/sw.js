@@ -1,6 +1,6 @@
 // Public shell only. Keep session, PIN, measurements and commands network-only.
 const prefix='primus-ui-', cache=prefix+'__REVISION__'
-const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png']
+const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png','regular.woff2','bold.woff2']
 const urls=files.map(path=>new URL(path,self.location.href).href)
 async function download(c,url){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
@@ -17,12 +17,14 @@ async function fill(){
   if(await c.match(url))continue
   try{await download(c,url)}
   catch{
-   if(url.endsWith('.png'))continue // An unavailable icon must not block a bookmark.
+   if(/\.(png|woff2)$/.test(url))continue // An unavailable icon or font must not block a bookmark.
    await download(c,url)
   }
  }
 }
-self.addEventListener('install',e=>e.waitUntil(fill()))
+// Swap the complete public shell for the next navigation. Never reload an
+// open editor or a live graph, and never proxy authenticated API requests.
+self.addEventListener('install',e=>e.waitUntil(fill().then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k)
  await self.clients.claim()

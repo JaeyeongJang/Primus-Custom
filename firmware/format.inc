@@ -27,7 +27,13 @@ static void pl_format(wb_t *b)
         put(b, ",\"heap\":%u,\"heapMin\":%u,\"heapBlock\":%u,\"psram\":%u,\"psramBlock\":%u",
             (unsigned)hf,(unsigned)hm,(unsigned)hl,(unsigned)pf,(unsigned)pl);
         put(b, ",\"wifi_dbm\":%d", pl_wifi_rssi());
-        put(b, ",\"edit\":%d,\"sm_goals\":%u", x->permission, x->sm_goals);
+        put(b, ",\"edit\":%d,\"sm_goals\":%u,\"recipe_api\":1", x->permission, x->sm_goals);
+        if (x->indexed) {
+            put(b, ",\"slots\":[");
+            for (int i = 0; i < MK_HIST_MAX; i++)
+                put(b, "%s%lu", i ? "," : "", (unsigned long)x->slots[i]);
+            put(b, "]");
+        }
         int n = 0;
 #define PL_NUM(k) do { double v = x->data[n++]; \
     if (isfinite(v)) put(b, ",\"" #k "\":%.7g", v); else put(b, ",\"" #k "\":null"); } while (0);
