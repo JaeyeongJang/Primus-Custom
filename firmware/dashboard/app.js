@@ -141,12 +141,15 @@ async function finishDrive(r,l){
 }
 // Complete the existing browser record on an ordinary live poll. No
 // secondary timer, polling request, or extra shot when the scale settles.
-function updateRunoff(l){
+function updateRunoff(l,sample,received){
  if(result?.outcome?.status!=='pending')return
  // /live reports ACT_STEAM (4) when the shot stops but the wand stays on.
  if(l.shot!==result.completedShot||(l.act&&l.act!==4)||l.zero_wait||l.drive?.id!==result.driveId)
   result.outcome.status='interrupted'
- else if(!captureFinish(result,l.drive)||result.outcome.status==='pending')return
+ else{
+  recordPoll(result,l,sample,received)
+  if(!captureFinish(result,l.drive)||result.outcome.status==='pending')return
+ }
  saveHistory()
  const box=$('record')
  if(box._record===result)box._record=null
@@ -180,11 +183,46 @@ function append(a){
     point.push(null,pump,cap/10,['','before_drop','after_drop','pressure_limit','low_flow_hold'][stage])
    }
   }
+  const sensors=a.sensors?.[j]
+  if(Array.isArray(sensors)&&sensors.length===4&&sensors.every(Number.isInteger)&&
+     sensors.slice(0,3).every(v=>v>=0&&v<=255)&&sensors[3]>=-32768&&sensors[3]<=32767){
+   const [hw,gp,st,g]=sensors
+   run.sensorHz=10
+   run.temps.push([point[0],hw||null,gp||null,st||null])
+   point[6]=g===-32768?null:g/10
+  }
   run.points.push(point)
  }
  return true
 }
-async function consume(l,b){
+// Use existing /info samples only. Their timestamp and /live uptime
+// share the machine clock. Never log a device address, name or PIN.
+const lastPoll=new WeakMap()
+function recordPoll(r,l,sample,received){
+ if(!sample)return
+ const prev=lastPoll.get(r)
+ lastPoll.set(r,{received,uptime:l.uptime_ms})
+ const gap=prev?Math.round(received-prev.received):null
+ const elapsed=Number.isInteger(l.uptime_ms)&&Number.isInteger(l.drive?.origin_ms)?
+  (l.uptime_ms-l.drive.origin_ms)>>>0:null
+ const signalAge=Number.isInteger(info?.signal_ms)&&Number.isInteger(l.uptime_ms)?
+  (l.uptime_ms-info.signal_ms)>>>0:null
+ if(elapsed!=null&&signalAge!=null&&signalAge<=10000){
+  const samples=r.linkSamples??=[],ms=elapsed-signalAge
+  if(samples.length<120&&samples.at(-1)?.ms!==ms)
+   samples.push({ms,wifi_dbm:info.wifi_dbm<0?info.wifi_dbm:null,scale_stage:info.scale_stage,
+    scale_error:info.scale_error,scale_age_ms:info.age_ms??null,scale_frames:info.frames??null,
+    scale_links:info.links??null,tare_pending:info.tare_pending??null})
+ }
+ if(!missed&&!sample.retried&&sample.ms<1000&&gap<1000)return
+ const events=r.pollDelays??=[]
+ if(events.length>=60)return
+ events.push({at_s:r.mode==='brew'?br?.el:Math.max(0,l.hist_n-1)/10,
+  elapsed_ms:elapsed,gap_ms:gap,machine_gap_ms:Number.isInteger(prev?.uptime)&&Number.isInteger(l.uptime_ms)?
+   (l.uptime_ms-prev.uptime)>>>0:null,response_ms:sample.ms,lcd_wait_ms:sample.wait,work_ms:sample.work,
+  retry:sample.retried,failed_polls:missed,hidden:document.hidden})
+}
+async function consume(l,b,sample,received){
  // The native controller can report ACT_BREW and temporary samples while
  // waiting for the scale. Its 10 Hz buffer and clock restart at pump start.
  if(l.zero_wait){
@@ -219,6 +257,7 @@ async function consume(l,b){
  if(run?.mode==='espresso'&&(brewing||l.scr===3||l.hist_n<run.points.length||(espresso&&l.shot!==run.shot)))finish('이전 추출',true)
  if(brewing){
   if(!run)begin('brew',l,b)
+  recordPoll(run,l,sample,received)
   captureContext(run,l)
   captureDrive(run,l.drive)
   const last=run.points.at(-1)
@@ -235,6 +274,7 @@ async function consume(l,b){
   begin('espresso',l)
  }
  if(run?.mode!=='espresso')return
+ recordPoll(run,l,sample,received)
  // Naoken increments the shot counter at stop. Keep its last 10 Hz samples.
  captureContext(run,l)
  captureDrive(run,l.drive)
@@ -513,17 +553,17 @@ document.addEventListener('click',e=>{
  if(d.refresh==='brew'){due.brew=0}
  if(d.refresh==='info')due.info=0
  if(d.refresh||d.profile!=null)wake()
- if(d.steamJson){
-  const r=steamLog.find(w=>steamKey(w)===d.steamJson)
-  if(r)saveJSON(steamExport([r]),'steam-'+r.time)
-  return
- }
  if(d.loadWeight!=null)return $('weightFile')?.click()
  if(d.fromShot!=null)return recipeFromRecord($('record')._record)
- if(d.save){
+ if(d.save==='steam'){
+  const r=el.closest('.wandPanel')?._source
+  if(r&&!r.driveIds.length)saveJSON(steamExport([r]),'steam-'+r.time)
+  return
+ }
+ if(d.save==='json'){
   const r=source==='machine'?archive:history[recIndex]
-  if(!r)return
-  saveJSON(exportShot(r),r.time||r.seq)
+  if(r)saveJSON(exportShot(r),r.time||r.seq)
+  return
  }
  render()
  if((d.recipe||d.profile!=null||d.preset!=null||d.record!=null)&&matchMedia('(max-width:780px)').matches){
@@ -637,6 +677,7 @@ async function poll(){
   const seenDose=doseRevision,serial=++controlPoll
   const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor)+tail+'&wi='+wandNext+'&wb='+wandBoot,true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
+  const received=performance.now()
   rt=liveTiming.record(sample)
   // A delayed reply must not renew a stale permission or start ticket.
   // Use the earliest possible sampling time for motion controls.
@@ -649,7 +690,7 @@ async function poll(){
    await session()
   }
   captureSteam(l)
-  updateRunoff(l)
+  updateRunoff(l,sample,received)
   lastUptime=l.uptime_ms
   if(!live||live.prof!==l.prof)due.prof=0
   if(live&&live.scr!==l.scr)due.brew=0
@@ -665,7 +706,7 @@ async function poll(){
   // Show its controls before downloading that history or the preset.
   if(connected&&changed){stamp=sampled;machineControls()}
   await liveBrew(l)
-  await consume(l,l.scr===3||run?.mode==='brew'?br:null)
+  await consume(l,l.scr===3||run?.mode==='brew'?br:null,sample,received)
   stamp=sampled;missed=0;connected=true;problem='';markUpdate()
   render()
   // Leave room for the next sample after a slow response. Keep explicit

@@ -21,6 +21,9 @@ def controller(text, replace):
 def header(text, replace):
     anchor = 'bool ctrl_smart_start(float grams, float seconds);'
     return replace(text, anchor, anchor + '''
-typedef struct { uint8_t pump, cap10, stage; } pl_smart_sample_t;
+typedef struct {
+    uint8_t pump, cap10, stage, hw, gp, st;
+    int16_t scale10;
+} pl_smart_sample_t;
 const uint8_t *ctrl_scale_samples(void);
 pl_smart_sample_t ctrl_smart_sample(unsigned index);''')

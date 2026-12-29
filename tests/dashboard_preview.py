@@ -53,6 +53,8 @@ def exercise(pw, name, out):
         page.click("#new"+b)
         page.fill("#nm", title)
         if b=="E":
+            expect(page.locator(".stageBar")).to_have_count(1)
+            expect(page.locator("#r0_1")).to_have_value("30")
             page.fill("#r0_0", "2.5")
             check("editor")
         page.click("#save")
@@ -111,7 +113,7 @@ def exercise(pw, name, out):
         page.click("#demoShot")
         wait("run?.points.length>80")
         assert page.evaluate("""run.name==='오늘의 블렌드' && run.points[0][4]===0 &&
-            run.points[40][4]===1.25 && run.points[80][4]===2.5""")
+            run.points[30][4]===.25 && run.points[60][4]===.5""")
         check("mobile-live")
         page.click("#demoShot")
         wait("!run && live.scr===1")

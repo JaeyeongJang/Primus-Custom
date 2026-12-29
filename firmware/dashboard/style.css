@@ -312,7 +312,7 @@ legend{padding:0 6px;color:var(--coffee);font-weight:700;font-size:13px}
 .steamStats .metric:nth-child(3) small:before{background:#86508a}
 .steamStats .metric:nth-child(4) small:before{background:#327895}
 .steamFoot,.steamSave{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:10px;color:var(--secondary);font-size:12px}
-.steamFoot .soft,.steamSave .soft{margin-left:auto;min-height:40px;font-size:12px}
+.steamSave .soft{margin-left:auto;min-height:40px;font-size:12px}
 @media(max-width:540px){#steamArchive>.flex{flex-wrap:wrap;gap:12px}}
 
 .machineKeys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:16px;container-type:inline-size}

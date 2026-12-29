@@ -33,6 +33,9 @@ static void pl_write_drive(wb_t *b)
         if (d->n || Q.tail) {
             put(b,",\"finish\":[%u,%d,%lu,%d,%d,%u,%d]",f->seconds,f->goal10,
                 (unsigned long)f->stop_ms,f->stop10,f->comp100,f->state,f->settled10);
+            if (f->state!=PL_NO_SCALE)
+                put(b,",\"scale_diag\":[%u,%u,%d,%d,%d,%u,%u]",f->scale_issue,f->issue_ms,
+                    f->stop_age_ms,f->last_age_ms,f->peak_age_ms,f->missed_reads,f->clock_ahead_ms);
             if (f->n && f->state!=1) {
                 put(b,",\"tail\":[");
                 for (int i=0;i<f->n;i++)

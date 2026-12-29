@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.24 · KD360X 자동 업데이트
+## 0.25 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.25/README.md) · [BIN](firmware/v0.25/Primus-Local-v0.25-KD360X-test.bin) · [SHA-256](firmware/v0.25/Primus-Local-v0.25-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.25)
+
+**실물 검증 전 시험판입니다.** 보일러와 스팀 예열을 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.25를 승인하세요. 빌드는 **20261230_18_2_T**입니다. 0.23 이하는 먼저 0.24를 설치하세요.
+
+- 에스프레소 프로필 편집, 스팀 시간과 그래프 표시, 추출 기록의 JSON 저장을 개선했습니다.
+- 웹 응답 지연으로 빠진 온도와 무게 표본을 머신에서 보완하고 정지 직후 저울 상태와 통신 지연을 기록합니다.
+
+## 0.24 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.24/README.md) · [BIN](firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin) · [SHA-256](firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.24) · [웹 미리보기](firmware/v0.24/Dashboard.png) · [LCD 화면](firmware/v0.24/LCD.png)
 

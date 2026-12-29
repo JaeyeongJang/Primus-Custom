@@ -40,6 +40,9 @@ def parts(source, replace):
     telemetry = replace(telemetry, 'Q.rm = ui_naoken_remote_shot(); ', '')
     telemetry = splice(telemetry, '            const char *why = NULL;', '            snprintf(Q.nwhy,',
                        '            const char *why = pl_start_reason();\n            Q.rdy = !why;\n')
+    # An invalid BLE value must not turn the whole /live response into invalid JSON.
+    telemetry = replace(telemetry, 'Q.sw_ok = mk_scale_weight(&Q.sw);',
+                        'Q.sw_ok = mk_scale_weight(&Q.sw) && isfinite(Q.sw);')
     # The count is captured with hist_n under the same LCD lock. It includes
     # prewetting and soak only. A stopped shot with no main points has no edge.
     telemetry = replace(telemetry, 'Q.hist_n = s->hist_n;',
@@ -108,6 +111,14 @@ def parts(source, replace):
     # Both /shot and the /live tail use this snapshot, outside the LCD lock.
     end = '    put(b, "]");\n}\nstatic void put_pts('
     writer = replace(writer, end, r"""    put(b, "]");
+    if (Q.n) {
+        put(b, ",\"sensors\":[");
+        for (int i = 0; i < Q.n; ++i) {
+            const pl_smart_sample_t *s = &Q.smart[i];
+            put(b, "%s[%u,%u,%u,%d]", i ? "," : "", s->hw, s->gp, s->st, s->scale10);
+        }
+        put(b, "]");
+    }
     if (Q.has_smart) {
         put(b, ",\"smart\":[");
         for (int i = 0; i < Q.n; ++i) {

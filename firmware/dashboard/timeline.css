@@ -42,7 +42,17 @@
 #holdHint:empty{display:none}
 #stagePanel .inputs{grid-template-columns:repeat(6,minmax(0,1fr))}
 #stagePanel .inputs>label{grid-column:span 2}
-#stagePanel .inputs>label:nth-child(-n+2){grid-column:span 3}
+#stagePanel .stageAdjust{grid-column:span 3}
+.stageAdjust{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);grid-template-rows:26px var(--control-height) auto;--arrow-width:40px}
+.stageAdjust label{grid-area:1/1/-1/2;grid-template-rows:20px var(--control-height);line-height:20px}
+#fields .stageAdjust input{text-align:center;padding:0 var(--arrow-width);appearance:textfield;-moz-appearance:textfield}
+.stageAdjust input::-webkit-inner-spin-button,.stageAdjust input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.stageAdjust button{grid-area:2/1;z-index:1;width:var(--arrow-width);display:grid;place-items:center;color:var(--coffee);border-radius:var(--control-radius);outline-offset:-3px}
+.stageAdjust button:first-child svg{transform:rotate(180deg)}
+.stageAdjust button:last-child{justify-self:end}
+.stageAdjust button:disabled{opacity:.28}
+@media(hover:hover){.stageAdjust button:enabled:hover{background:var(--light)}}
+.stageAdjust button:enabled:active{background:var(--light);transform:none}
 @media(min-width:701px){.inputs.profileLimits{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #steps #stagePanel{padding:10px 14px 16px;margin:12px 0 0;border-radius:var(--card-radius)}
 #stagePanel legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -71,6 +81,7 @@
 @media(max-width:389px){
  #fields .timeline .stepsBar h3{gap:0 6px}
  #fields .timeline #add{padding-inline:9px}
+ #stagePanel .stageAdjust,.profileLimits .stageAdjust{grid-column:1/-1}
  #stagePanel .inputs>label{grid-column:span 3}
  #stagePanel .inputs>label:last-child{grid-column:1/-1}
  .stageToolbar .dropStep{font-size:0;gap:0;width:40px;justify-content:center}

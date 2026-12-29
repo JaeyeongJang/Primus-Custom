@@ -62,6 +62,39 @@ def exercise(pw, engine, out):
         wait("connected && info && profiles && br && result")
         page.evaluate("async()=>{await document.fonts.ready}")
         expect(page.locator("#temperaturePlot [data-line]")).to_have_count(3)
+        # A 2.7 s pause in /live must not drop controller samples. Old
+        # recordings can only show a visual guide, never synthesized values.
+        assert page.evaluate("""() => {
+          const saved=run,box=document.createElement('div')
+          const batch=(from,n)=>({from,n,p:Array(n).fill(25),f:Array(n).fill(340),
+            sp:Array(n).fill(520),spk:Array(n).fill(0),w:Array(n).fill(200),
+            sensors:Array.from({length:n},(_,i)=>[96,92,174,100+from+i])})
+          try{
+            run={mode:'espresso',points:[],temps:[]}
+            for(const [start,n,ms] of [[0,17,200],[17,27,2900]]){
+              const l={hist_n:start+n,link_ok:true,t_hw:100,sw:999}
+              if(!append(batch(start,n)))return false
+              captureEspresso(run,l,true)
+              recordPoll(run,l,{ms:140,wait:3,work:6,retried:false},ms)
+            }
+            if(run.temps.length!==44||run.temps[27][1]!==96||run.points[27][6]!==12.7||
+              run.points[27][3]!==2||run.pollDelays?.[0].gap_ms!==2700)return false
+            showTraces(box,run)
+            if(box.querySelector('[data-gap]')||box.querySelector('[data-line=scale]').getAttribute('d').includes('M',1))return false
+            const invalid=batch(44,2)
+            invalid.sensors[0]=[0,90,0,-32768]
+            append(invalid)
+            if(run.points[44][6]!==null||run.temps[44][1]!==null||run.temps[44][2]!==90)return false
+            const old={mode:'espresso',points:run.points.slice(0,44).map((v,i)=>
+              i<=16||i===43?v:v.slice(0,6)),temps:[run.temps[16],run.temps[43]]}
+            const raw=JSON.stringify(old)
+            showTraces(box,old)
+            box._traces.inspect(2.7)
+            return box.querySelectorAll('[data-gap]').length===4&&
+              box.querySelector('[data-trace=scale] b').title==='해당 시점에 측정값 없음'&&
+              JSON.stringify(old)===raw
+          }finally{run=saved}
+        }""")
         # Unit labels sit directly above their scales. The initial markers
         # coincide with the last point of the main series, not a goal.
         assert live.evaluate("""root=>{
@@ -323,8 +356,10 @@ def exercise(pw, engine, out):
         exported = json.loads(file.value.path().read_text())
         assert exported["record"]["piEnd"] == 6 and len(exported["record"]["temps"]) == 57
         assert exported["temperatureColumns"] == ["s","boiler_c","grouphead_c","steam_c"]
+        edge_height=saved.locator('.piKeys button').first.evaluate('e=>e.offsetHeight')
         page.click('[data-record="2"]')
         expect(saved.locator(".piKeys")).to_contain_text("프리인퓨전 미실시")
+        assert saved.locator('.piKeys span').first.evaluate('e=>e.offsetHeight')==edge_height==40
         assert page.evaluate("""()=>{
           const r={mode:'espresso',smart:true,points:[[0],[.1],[.2]],temps:[]}
           if(infusionNote(r,false)!=='프리인퓨전 정보 없음')return false

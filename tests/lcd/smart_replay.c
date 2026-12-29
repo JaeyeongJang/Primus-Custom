@@ -65,8 +65,15 @@ static void guards(uint32_t *now, bool *offline, const char *mode)
         pressure_reset();
         S.pressure = 9;
         assert(!pl_smart_drive(6, 9) && !ML.fail);
+        S.t_hw=96; S.t_gp=92; S.t_st=174; S.have_resp=S.link_ok=true;
         pl_capture_smart(0);
-        assert(pl_samples[0].stage == 3);
+        assert(pl_samples[0].stage == 3 && pl_samples[0].hw==96 &&
+               pl_samples[0].gp==92 && pl_samples[0].st==174);
+        S.link_ok=false; *offline=true;
+        pl_capture_smart(1);
+        assert(!pl_samples[1].hw && !pl_samples[1].gp && !pl_samples[1].st &&
+               pl_samples[1].scale10==INT16_MIN);
+        *offline=false; S.link_ok=true;
         ctrl_brew_stop(NULL);
         assert(!LF.tl && !OF.on && pl_drive_stage != PL_AT_CAP && !S.pump_out);
         return;
@@ -95,6 +102,42 @@ void smart_replay(uint32_t *now, float *grams, bool *offline)
     g_prefs.tare_start = false; /* recording begins after the tare */
     t_now = *now;
     assert(ctrl_smart_start(36,30) && sm_on && !tz_on);
+    if (getenv("SCALE_CASE")) {
+        extern void replay_frame(int,uint32_t,uint32_t);
+        int issue=atoi(getenv("SCALE_CASE"));
+        /* Model a delayed control loop reading BLE timestamps from millis().
+           Cross the 32-bit wrap during settling. */
+        *now=UINT32_MAX-8350; t_now=*now-20;
+        pl_trace_start(false);
+        S.scale=true; S.taring=false; S.act=ACT_BREW;
+        S.weight=*grams=38; w0=0; scs_link=7;
+        replay_frame(17,7,0);
+        *now+=8100; t_now=*now-20;
+        if (issue==PL_SC_BASE) *grams=42;
+        act_stop("예측 정지");
+        assert(!S.pump_out && pl_finish.stop_ms==8100 && pl_ring[0].age_ms==17);
+        if (issue!=PL_SC_BASE) {
+            assert(pl_finish.state==PL_SETTLING && pl_finish.stop10==380);
+            for (int i=1;i<=40;i++) {
+                *now+=100; t_now=*now-20;
+                *offline=issue==PL_SC_MISSING || (!issue && i==2);
+                replay_frame(issue==PL_SC_STALE?501:7,issue==PL_SC_LINK?8:7,issue==PL_SC_TARE?55:0);
+                *grams=issue==PL_SC_INVALID?NAN:38.2f;
+                pl_settle_tick();
+                assert(!S.pump_out);
+                if (i==1&&!issue) assert(pl_finish.state==PL_SETTLING);
+            }
+        }
+        assert(pl_finish.scale_issue==issue && pl_finish.stop_age_ms==17);
+        if (!issue) {
+            assert(pl_finish.state==PL_STABLE && pl_finish.settled10==382);
+            assert(pl_finish.clock_ahead_ms==13 && pl_finish.missed_reads==1);
+        } else {
+            assert(pl_finish.state==PL_LOST && pl_finish.settled10==INT16_MIN);
+            assert(pl_finish.issue_ms==(issue==PL_SC_BASE?0:issue==PL_SC_MISSING?500:100));
+        }
+        return;
+    }
     if (getenv("RUNOFF")) {
         int kind=atoi(getenv("RUNOFF"));
         for (int mode=1;mode<=4;mode++) {

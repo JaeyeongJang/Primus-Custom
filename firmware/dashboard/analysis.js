@@ -1,6 +1,6 @@
 // All comparisons use the controller's goals for this extraction. A saved
 // setting, the last plotted point and the gross BLE reading are not outcomes.
-const weightStates={pending:'저울 안정 대기 중',no_scale:'저울 측정값 없음',scale_lost:'저울 수신 중단 또는 영점 변경',
+const weightStates={pending:'저울 안정 대기 중',no_scale:'저울 측정값 없음',
  cup_moved:'컵 이동 또는 무게 급변',interrupted:'정지 후 측정 중단',unstable:'4초 후에도 무게 미안정'}
 function captureContext(r,l){
  const d=l.drive
@@ -53,7 +53,7 @@ function signed(v,unit,d=1){
 function analysisPanel(r){
  const a=smartAnalysis(r)
  if(!a)return ''
- const status=weightStates[a.weight_status]||'안정 무게 기록 없음'
+ const status=scaleIssueText(r.outcome)||weightStates[a.weight_status]||'안정 무게 기록 없음'
  const goal=(v,u,d)=>v?'목표 '+fmt(v,' '+u,d):r.outcome?'목표 꺼짐':'목표 정보 없음'
  const score=(title,value,unit,d,delta,base,precision=d)=>'<div><span>'+title+'</span><strong>'+fmt(value,'',d)+
   (num(value)?'<em>'+unit+'</em>':'')+'</strong><small>'+base+'</small>'+

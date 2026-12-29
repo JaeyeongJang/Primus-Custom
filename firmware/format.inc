@@ -26,7 +26,8 @@ static void pl_format(wb_t *b)
         hal_psram_size(&pf, &pl);
         put(b, ",\"heap\":%u,\"heapMin\":%u,\"heapBlock\":%u,\"psram\":%u,\"psramBlock\":%u",
             (unsigned)hf,(unsigned)hm,(unsigned)hl,(unsigned)pf,(unsigned)pl);
-        put(b, ",\"wifi_dbm\":%d", pl_wifi_rssi());
+        int dbm=pl_wifi_rssi();
+        put(b, ",\"wifi_dbm\":%d,\"signal_ms\":%lu", dbm, (unsigned long)hal_millis());
         put(b, ",\"edit\":%d,\"sm_goals\":%u,\"recipe_api\":1", x->permission, x->sm_goals);
         if (x->indexed) {
             put(b, ",\"slots\":[");

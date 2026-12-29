@@ -110,10 +110,14 @@ typedef struct {
 } pl_drive_row_t;
 /* Stable wire values shared with the web archive. */
 enum { PL_NO_SCALE, PL_SETTLING, PL_STABLE, PL_UNSTABLE, PL_LOST, PL_MOVED, PL_INTERRUPTED };
+/* Optional /live detail. Keep the existing finish array and on-flash ABI. */
+enum { PL_SC_OK, PL_SC_MISSING, PL_SC_LINK, PL_SC_TARE, PL_SC_STALE, PL_SC_INVALID, PL_SC_BASE };
 typedef struct {
     uint32_t stop_ms;
     int16_t stop10, comp100, settled10, goal10;
-    uint8_t seconds, state, n;
+    uint8_t seconds, state, n, scale_issue;
+    uint16_t issue_ms, missed_reads, clock_ahead_ms;
+    int16_t stop_age_ms, last_age_ms, peak_age_ms;
     uint16_t ms[40];
     int16_t grams10[40];
 } pl_finish_t;

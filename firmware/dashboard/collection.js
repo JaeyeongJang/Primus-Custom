@@ -231,8 +231,8 @@ function brewDetail(p,active){
 }
 
 function template(b){
- // Reach 3 bar at 8 s and 9 bar at 10 s, then hold through 32 s.
- if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[3,8,8,0,0,0],[9,24,2,0,0,0]]}
+ // Start with one endpoint at the end of the 30-second extraction.
+ if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[9,30,30,0,0,0]]}
  return {t:92,g:[40,100,80,80],s:[0,30,75,120],f:[4,4,4,4],ri:[0,0,0,0]}
 }
 function recipeData(b,d){

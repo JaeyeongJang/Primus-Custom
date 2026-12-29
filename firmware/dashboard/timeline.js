@@ -60,9 +60,14 @@ function moveStage(snapshot,selected,seconds,span){
  return rows
 }
 
+// Keep the arrows outside the label so taps never open the number keypad.
+function adjustField(label,id,...args){
+ const arrow=dir=>'<button type="button" data-nudge="'+dir+'">'+icon('next')+'</button>'
+ return '<div class="stageAdjust" id="'+id+'Adjust">'+arrow(-1)+field(label,id,...args)+arrow(1)+'</div>'
+}
 function timelineMarkup(d){
- const controls=field('목표 '+unit(d.k),'stageValue',0,0,d.mhi,.1)+
-  field('막대 시각 s','stageTime',1,1,120,.5)+
+ const controls=adjustField('목표 '+unit(d.k),'stageValue',0,0,d.mhi,.1)+
+  adjustField('막대 시각 s','stageTime',1,1,120,.5)+
   choice('종료 조건','stageStop',0,['없음','무게 g','압력 bar','유량 mL/s'])+
   choice('방향','stageDirection',0,['이하','이상'])+field('종료값','stageLimit',0,0,100,.1)
  return '<section class="timeline" aria-label="추출 단계 편집">'+
@@ -90,6 +95,19 @@ class StageTimeline{
   this.readout=$('stepReadout')
   this.controls=[$('stageValue'),$('stageTime'),null,$('stageStop'),$('stageDirection'),$('stageLimit')]
   this.duration=$('profileTime')
+  this.adjusters=[this.controls[0],this.controls[1],this.duration].map(input=>{
+   const box=input.closest('.stageAdjust')
+   const [less,more]=box.querySelectorAll('button')
+   for(const button of [less,more])button.onclick=()=>{
+    if(sending||this.drag||button.disabled)return
+    if(button===less)input.stepDown()
+    else input.stepUp()
+    // Reuse the typed-input path, including validation and time commit.
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+   }
+   return {input,less,more}
+  })
   for(const input of [this.duration,this.controls[1]]){
    input.onchange=()=>this.commitTimes()
    input.onkeydown=e=>{
@@ -116,6 +134,21 @@ class StageTimeline{
   this.reset(draft.base.s)
  }
  get index(){return this.rows.indexOf(this.current)}
+ syncAdjusters(){
+  // Fine adjustments leave adjacent bars in place. Drag or type to reorder.
+  const i=this.index
+  for(const {input,less,more} of this.adjusters){
+   let min=Number(input.min),max=Number(input.max)
+   if(input===this.controls[0])max=this.targetMax
+   if(input===this.controls[1]){
+    if(i)min=this.rows[i-1].end+1
+    if(this.rows[i+1])max=this.rows[i+1].end-1
+   }
+   const v=input.valueAsNumber
+   less.disabled=!(v>min)
+   more.disabled=!(v<max)
+  }
+ }
  newRow(values,end){
   const button=document.createElement('button')
   button.type='button'
@@ -172,6 +205,12 @@ class StageTimeline{
   const [value,,,,direction,limit]=this.controls
   value.parentElement.firstChild.nodeValue='목표 '+unit(k)
   value.max=draft.base.mhi
+  for(const {input,less,more} of this.adjusters){
+   const name=input===value?(k?'목표 유량':'목표 압력'):input===this.duration?'추출 시간':'막대 시각'
+   const step=input.step+' '+(input===value?unit(k):'초')
+   less.setAttribute('aria-label',name+' '+step+' 줄이기')
+   more.setAttribute('aria-label',name+' '+step+' 늘리기')
+  }
   limit.parentElement.firstChild.nodeValue=last&&c===1?'목표 무게 g':['종료값','종료 무게 g','종료 압력 bar','종료 유량 mL/s'][c]
   limit.disabled=!c
   limit.step=c===1?.5:.1
@@ -210,6 +249,7 @@ class StageTimeline{
  }
  update(field){
   const i=this.controls.indexOf(field)
+  if(i===1||field===this.duration||field.id==='top')this.syncAdjusters()
   if(i===1){
    this.current.pending=field.value
    return
@@ -417,6 +457,7 @@ class StageTimeline{
   row.button.focus({preventScroll:true})
  }
  draw(valueOnly=false){
+  this.syncAdjusters()
   const w=this.plot.clientWidth,h=this.plot.clientHeight
   if(!w||!h)return
   const ends=stageTimes(this.rows),i=this.index,total=ends.at(-1)

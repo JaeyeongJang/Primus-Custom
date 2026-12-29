@@ -226,7 +226,7 @@ enum {
 };
 #define PJS_N 8192
 #define SHOT_MAX 200
-#define LIVE_PTS 40
+#define LIVE_PTS 32  /* Reserve space for sensors alongside drive and wand batches. */
 #define RM_GAP_MS 700u
 static char *pjs;
 static void prof_json(int i, bool ctl_ok);

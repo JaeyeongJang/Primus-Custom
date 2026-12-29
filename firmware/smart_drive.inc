@@ -59,7 +59,17 @@ static void pl_capture_smart(unsigned index)
     const uint8_t mask=(uint8_t)(1u<<(index%8));
     if(S.scale && !S.taring && isfinite(S.weight)) pl_scale_valid[index/8]|=mask;
     else pl_scale_valid[index/8]&=(uint8_t)~mask;
-    pl_smart_sample_t sample = {0};
+    /* Keep raw BLE mass separate from the shot's net mass. Sample the
+       three whole-degree board bytes on the same clock as hist_p. */
+    pl_smart_sample_t sample = { .scale10=INT16_MIN };
+    if (S.have_resp && S.link_ok) {
+        if (!(S.err&E_NTC_HW) && S.t_hw>0 && S.t_hw<=255) sample.hw=(uint8_t)S.t_hw;
+        if (!(S.err&E_NTC_GP) && S.t_gp>0 && S.t_gp<=255) sample.gp=(uint8_t)S.t_gp;
+        if (!(S.err&E_NTC_ST) && S.t_st>0 && S.t_st<=255) sample.st=(uint8_t)S.t_st;
+    }
+    hal_scale_sample_t sc;
+    if (!S.taring && hal_scale_sample(&sc) && !sc.tare_pending && hal_millis()-sc.t<=500u)
+        sample.scale10=pl_fixed(sc.g,10);
     if (sm_on && !tz_on) {
         sample.pump = S.pump_out;
         sample.cap10 = (uint8_t)(SM.cap * 10 + 0.5f);

@@ -35,6 +35,14 @@ def run(**flags):
     return test.stdout.splitlines()
 
 
+for issue in range(7):
+    lines=run(SCALE_CASE=str(issue),PL_WEB="1")
+    drive=json.loads(next(s[5:] for s in lines if s.startswith('TAIL ')))['drive']
+    assert drive['scale_diag'][0]==issue and drive['scale_diag'][2]==17
+    assert drive['finish'][5]==(4 if issue else 2)
+    if not issue:
+        assert drive['scale_diag'][5:]==[1,13] and drive['finish'][6]==382
+print("PASS BLE clock skew, timer wrap, single missed read, persistent loss, reconnect, tare, stale, invalid and offset")
 for kind in (0,2,3,4,5,6):
     if kind != 2:
         run(RUNOFF=str(kind))
@@ -46,6 +54,7 @@ for kind in (0,2,3,4,5,6):
     full, late = [json.loads(next(line[len(tag):] for line in lines if line.startswith(tag)))['drive']
                   for tag in ('DETAIL ', 'LATE ')]
     assert len(full['detail']) == len(full['rows']) == 48 and full['detail'][0][0:3] == [345,0,750]
+    assert full['scale_diag']==late['scale_diag']==[0,0,0,0,0,0,0]
     assert late['rows'] == [] and 'detail' not in late
     assert full['local']==late['local']==VERSION and not full.get('smart')
     assert full['finish'] == late['finish'] and late['finish'][3:] == [345,150,2,360]
@@ -83,6 +92,9 @@ assert all(row[1]==1 and row[4]==model[i][4] and row[11]==round(points[i][2]*100
            for i,row in enumerate(diag['rows']))
 assert live['pts']['from'] == 150 and live['pts']['smart'] == shot['smart'][150:]
 assert len(shot['smart']) == len(points)
+assert live['pts']['sensors'] == shot['sensors'][150:]
+assert len(shot['sensors']) == len(points)
+assert all(row[3] == round(points[i][3]*10) for i,row in enumerate(shot['sensors']))
 for i,(pump,cap10,stage) in enumerate(shot['smart']):
     assert pump == model[i][4] and stage == model[i][5] and abs(cap10/10-model[i][2]) <= .051
 assert live['stop_reason'] == capture['record']['end'] == '화면 정지'

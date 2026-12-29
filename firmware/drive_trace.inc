@@ -16,9 +16,9 @@ static int16_t pl_fixed(float n, int factor)
 {
     return isfinite(n) && fabsf(n)*factor < 32767 ? (int16_t)lroundf(n*factor) : INT16_MIN;
 }
-static int pl_age(uint32_t then)
+static int pl_age(uint32_t now, uint32_t then)
 {
-    uint32_t age = t_now - then;
+    uint32_t age = now - then;
     return age > 32767 ? 32767 : (int)age;
 }
 /* Only the smart planner gets this correction. No change to pump feedback,
@@ -83,10 +83,12 @@ static void pl_trace_tick(bool stop)
     if (!pl_pours) {
         hal_scale_sample_t sc;
         if (S.scale && hal_scale_sample(&sc) && !sc.tare_pending) {
-            sample.age_ms=pl_age(sc.t);
+            /* BLE timestamps are wall-clock millis. A catch-up step's t_now
+               can precede the frame, even though we have already read it. */
+            sample.age_ms=pl_age(hal_millis(),sc.t);
             if (sample.age_ms<=500 && !S.taring) sample.net10=pl_fixed(S.weight,10);
         }
-        if (fd.init) sample.pulse_age_ms=pl_age(fd.t_pulse);
+        if (fd.init) sample.pulse_age_ms=pl_age(t_now,fd.t_pulse);
         sample.paddle10=pl_fixed(S.paddle,1000);
         sample.phase=S.phase;
         if (on && sample.mode==2 && S.phase==PH_MAIN && g_profiles[g_prefs.profile].type==PROF_AUTO &&
@@ -101,6 +103,31 @@ static void pl_trace_tick(bool stop)
     }
     pl_ring[pl_count++ % PL_RING] = sample;
 }
+/* Sample the same clock as the BLE driver, after reading its timestamp.
+ * The controller's scheduled clock is still used for shot and pump timing. */
+static unsigned pl_check_scale(hal_scale_sample_t *sc, uint32_t *now, bool tail)
+{
+    bool present=hal_scale_sample(sc);
+    *now=hal_millis();
+    pl_finish.last_age_ms=present ? pl_age(*now,sc->t) : -1;
+    if (!tail) pl_finish.stop_age_ms=pl_finish.last_age_ms;
+    if (!present) { ++pl_finish.missed_reads; return PL_SC_MISSING; }
+    if (pl_finish.last_age_ms>pl_finish.peak_age_ms) pl_finish.peak_age_ms=pl_finish.last_age_ms;
+    int32_t ahead=(int32_t)(sc->t-t_now);
+    if (ahead>pl_finish.clock_ahead_ms) pl_finish.clock_ahead_ms=ahead>65535?65535:ahead;
+    if (sc->link!=(tail?pl_tail.link:scs_link)) return PL_SC_LINK;
+    if (sc->tare_pending || (tail && sc->tare_t!=pl_tail.tare)) return PL_SC_TARE;
+    if (*now-sc->t>500u) return PL_SC_STALE;
+    if (!isfinite(sc->g)) return PL_SC_INVALID;
+    if (!tail && fabsf(sc->g-w0-S.weight)>1.5f) return PL_SC_BASE;
+    return PL_SC_OK;
+}
+static void pl_scale_failure(unsigned issue, uint32_t elapsed)
+{
+    pl_finish.state=PL_LOST;
+    pl_finish.scale_issue=issue;
+    pl_finish.issue_ms=elapsed>65535u?65535u:elapsed;
+}
 static void pl_trace_stop(bool more)
 {
     pl_trace_tick(true);
@@ -110,14 +137,12 @@ static void pl_trace_stop(bool more)
     if (sm_on && SM.state==2) pl_finish.comp100=pl_fixed(SM.stop_comp,100);
     if (!S.scale || S.taring || !isfinite(S.weight)) return;
     hal_scale_sample_t sc;
-    if (!hal_scale_sample(&sc) || pl_age(sc.t)>500 || sc.tare_pending ||
-        sc.link!=scs_link || !isfinite(sc.g) || fabsf(sc.g-w0-S.weight)>1.5f) {
-        pl_finish.state=PL_LOST;
-        return;
-    }
+    uint32_t now;
+    unsigned issue=pl_check_scale(&sc,&now,false);
+    if (issue) { pl_scale_failure(issue,0); return; }
     pl_finish.stop10=pl_fixed(S.weight,10);
     pl_finish.state=PL_SETTLING;
-    pl_tail.t=t_now; pl_tail.last=sc.t; pl_tail.link=sc.link; pl_tail.tare=sc.tare_t;
+    pl_tail.t=now; pl_tail.last=sc.t; pl_tail.link=sc.link; pl_tail.tare=sc.tare_t;
     pl_tail.previous=S.weight; pl_tail.base=w0;
 }
 /* Passive only. Never delay a stop, command the scale, update learning,
@@ -127,12 +152,18 @@ static void pl_settle_tick(void)
     pl_finish_t *f=&pl_finish;
     if (f->state!=PL_SETTLING) return;
     if (S.act!=ACT_NONE) { f->state=PL_INTERRUPTED; return; }
-    uint32_t age=t_now-pl_tail.t;
+    uint32_t age=hal_millis()-pl_tail.t;
     if (age<4000 && (age<100 || (f->n && age-f->ms[f->n-1]<100))) return;
     hal_scale_sample_t sc;
-    if (!hal_scale_sample(&sc) || sc.link!=pl_tail.link || pl_age(sc.t)>500 ||
-        sc.tare_pending || sc.tare_t!=pl_tail.tare || !isfinite(sc.g)) {
-        f->state=PL_LOST; return;
+    uint32_t now;
+    unsigned issue=pl_check_scale(&sc,&now,true);
+    age=now-pl_tail.t;
+    if (issue) {
+        /* A single empty read is inconclusive. Never carry a value across
+           a reconnect or tare, extend the window, or accept stale data. */
+        if (issue==PL_SC_MISSING && age<4000 && now-pl_tail.last<500u) return;
+        pl_scale_failure(issue,age);
+        return;
     }
     float grams=sc.g-pl_tail.base;
     if (grams<pl_tail.previous-.8f || grams<f->stop10*.1f-.8f ||

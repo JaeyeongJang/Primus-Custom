@@ -153,14 +153,49 @@ def exercise(engine, out):
     check(0)
     expect(page.locator('#stagePanel input, #stagePanel select')).to_have_count(5)
     expect(page.locator('#editor')).not_to_contain_text('램프')
+    assert times()==[30] and data()==[[9,30,30,0,0,0]]
+    expect(page.locator('#stepCount')).to_have_text('1개 · 30초')
+    expect(page.locator('.dropStep')).to_be_disabled()
+    expect(page.locator('#profileTime')).to_have_value('30')
+    assert page.evaluate("Math.abs(draft.timeline.current.x-($('stepPlot').clientWidth-22))<1")
     snap('new')
     page.select_option('#kind','1')
-    assert data()==[[3,8,8,0,0,0],[6,24,2,0,0,0]]
+    assert data()==[[6,30,30,0,0,0]]
     expect(page.locator('#top')).to_have_value('6')
     page.select_option('#kind','0')
-    assert data()==[[3,8,8,0,0,0],[9,24,2,0,0,0]]
+    assert data()==[[9,30,30,0,0,0]]
+    def arrow(field,direction):
+        return page.locator(f'#{field}Adjust [data-nudge="{direction}"]')
+    expect(arrow('stageValue',1)).to_be_disabled()
+    expect(arrow('stageTime',1)).to_be_disabled()
+    arrow('stageValue',-1).tap()
+    assert data()[0][0]==8.9
+    arrow('stageTime',-1).tap()
+    assert times()==[29.5] and data()[0]==[8.9,30,29.5,0,0,0]
+    expect(page.locator('#holdHint')).to_contain_text('29.5–30초')
+    arrow('stageTime',1).tap()
+    assert times()==[30]
     page.tap('#stageOptions summary')
-    expect(page.locator('#profileTime')).to_have_value('32')
+    arrow('profileTime',1).tap()
+    expect(page.locator('#stepCount')).to_contain_text('30.5초')
+    arrow('profileTime',-1).tap()
+    assert times()==[30]
+    page.fill('#r0_1','8.5')
+    arrow('stageTime',-1).tap()
+    assert times()==[8]
+    page.click('#add')
+    enter('#r1_0',9)
+    enter('#r1_1',10)
+    page.click('#previousStage')
+    enter('#r0_0',2.9)
+    arrow('stageValue',1).tap()
+    assert data()==[[3,8,8,0,0,0],[9,22,2,0,0,0]]
+    arrow('stageTime',1).tap()
+    arrow('stageTime',1).tap()
+    assert times()==[9,10]
+    expect(arrow('stageTime',1)).to_be_disabled()
+    enter('#r0_1',8)
+    enter('#profileTime',32)
     page.fill('#profileTime','')
     page.locator('#profileTime').press_sequentially('30')
     page.press('#profileTime','Enter')
@@ -308,6 +343,11 @@ def exercise(engine, out):
     # 9 bar now falls beyond the flow axis, so drag from the visible
     # marker at 8, without keeping the extra unit of hidden offset.
     point(2,4,dx=-96,capture='flow')
+    expect(arrow('stageValue',1)).to_have_attribute('aria-label','목표 유량 0.1 mL/s 늘리기')
+    arrow('stageValue',1).tap()
+    assert data()[2][0]==4.1
+    arrow('stageValue',-1).tap()
+    assert data()[2][0]==4
     page.click('#stageOptions summary')
     enter('#top',5.5)
     point(2,7)

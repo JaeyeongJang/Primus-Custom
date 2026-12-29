@@ -203,6 +203,7 @@ print('PASS consecutive shots, stalled result, slot reuse and smart shot without
 print('PASS stored smart summary, deferred settling, metadata integrity and interruption isolation')
 assert 'slots' not in info and indexed['slots']==[0]*11+[119]+[0]*8
 assert info['sm_goals']==1
+assert info['signal_ms']==159 and info['wifi_dbm']==-58
 assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36
 assert busy['err']=='busy' and cold['seq']==118 and hot['seq']==119 and len(hot['points'])==160

@@ -45,6 +45,31 @@ def exercise(browser, out, traces):
         if(shotWeight(bad)!==o.stop_g||a.weight_error_g!=null||a.runoff_g!=null||a.prediction_error_g!=null||
            a.settled_g!=null||analysisPanel(bad).includes('36.2'))return false
       }
+      const prev=info
+      try{
+        const finish=[0,360,8100,380,200,4,-32768]
+        const x={mode:'espresso',points:[[0,0,0,0]],driveId:2,completedShot:1}
+        const poll={wait:4,work:5,ms:120,retried:false}
+        const l={hist_n:80,drive:{id:2,origin_ms:10000},uptime_ms:18100}
+        info={signal_ms:17900,wifi_dbm:-62,scale_stage:6,scale_error:0,frames:89,links:3,
+              age_ms:17,registered:'private'}
+        recordPoll(x,l,poll,100)
+        recordPoll(x,{...l,uptime_ms:18800},poll,2800)
+        if(x.linkSamples.length!==1||x.linkSamples[0].ms!==7900||
+           x.linkSamples[0].wifi_dbm!==-62||x.pollDelays[0].machine_gap_ms!==700||
+           x.pollDelays[0].gap_ms!==2700||JSON.stringify(x).includes('private'))return false
+        const issues=['missing_sample','link_changed','tare_changed','stale_sample','invalid_weight','weight_mismatch']
+        for(const [i,issue] of issues.entries()){
+          x.outcome=readFinish({finish,scale_diag:[i+1,150,17,21,54,1,13]})
+          const o=exportShot(x).record.outcome
+          if(o.scale_diag.issue!==issue||o.scale_diag.clock_ahead_ms!==13||
+            o.scale_diag.issue_ms!==150||o.settled_g!=null||shotWeight(x)!==38||
+            !analysisPanel({...x,smart:true}).includes(scaleIssueText(o))||
+            finishRows(x).at(-1)[1]!==scaleIssueText(o))return false
+        }
+        if(!scaleIssueText(readFinish({finish})).includes('원인 미기록')||
+           readFinish({finish,scale_diag:[99,0,0,0,0,0,0]}).scale_diag)return false
+      }finally{info=prev}
       for(const mask of [0,1,2,3]){
         const a=smartAnalysis({...r,outcome:{...o,target_s:mask&1?25:null,target_g:mask&2?36:null}})
         if(num(a.weight_error_g)!==!!(mask&2)||num(a.time_error_s)!==!!(mask&1))return false

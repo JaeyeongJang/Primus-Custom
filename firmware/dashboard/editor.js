@@ -485,7 +485,7 @@ function showEditor(data){
   if(editable){
    s='<div class="profileMeta">'+name+(library?choice('제어 방식','kind',d.k,['압력','유량']):'')+'</div>'+
     timelineMarkup(d)+'<details id="stageOptions"><summary>추출 설정 <span id="limitLabel" class="sub"></span></summary><div class="inputs profileLimits">'+
-    field('추출 시간 s','profileTime',1,1,120,.5)+field('최대 '+unit(d.k),'top',d.m,d.mlo,d.mhi,.5)+choice('저울','useScale',d.sc,['사용 안 함','사용'])+
+    adjustField('추출 시간 s','profileTime',1,1,120,.5)+field('최대 '+unit(d.k),'top',d.m,d.mlo,d.mhi,.5)+choice('저울','useScale',d.sc,['사용 안 함','사용'])+
     field('최대 무게 g','wmax',d.w,10,100)+'</div></details>'
   }
   s+='<details '+(p[0]||!editable?'open':'')+'><summary>프리인퓨전 <span id="piLabel" class="sub"></span></summary><div class="inputs">'+

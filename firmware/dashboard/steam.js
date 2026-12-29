@@ -99,7 +99,9 @@ function steamSeries(r){
   if(points.length)points.push([seconds(w.points[0][0]),null,null,null])
   const first=points.length
   for(const [ms,temp,goal,duty] of w.points)points.push([seconds(ms),temp,goal,duty])
-  spans.push({source:w,first,start:points[first][0],stop:num(w.duration_ms)?seconds(w.duration_ms):null,
+  // A late reader can miss early temperature samples. The valve clock
+  // still gives the real start, even if it precedes the extraction.
+  spans.push({source:w,first,opened:seconds(0),start:points[first][0],stop:num(w.duration_ms)?seconds(w.duration_ms):null,
     last:points.at(-1)[0]})
  }
  const data={cursor:wandNext,boot:wandBoot,drive:r.driveId,origin:r.origin_ms,revision,points,spans,active:steamOpen(sessions.at(-1))}
@@ -126,18 +128,18 @@ function steamTemperature(r){
  data.count=base.length
  return data.temperature=merged.concat(base.slice(i))
 }
+const steamElapsed=w=>w.duration_ms??(w.status==='running'?w.points.at(-1)[0]:NaN)
 function steamSummary(w,solo){
  const last=w.points.at(-1)
- const elapsed=w.duration_ms??(w.status==='running'?last[0]:NaN)
+ const elapsed=steamElapsed(w)
  const recovery=num(w.recovery_ms)?fmt(w.recovery_ms/1000,'초'):w.status==='timeout'?'60초 초과':w.status==='recovering'?'측정 중':'—'
  const status=esc(steamLabels[w.status])+(w.partial?' · 일부 수신':'')
  const note=steamUsageLabel(w)
- const button='<button class="soft" type="button" data-steam-json="'+steamKey(w)+'">스팀 JSON 저장</button>'
  if(solo)return head('스팀 모니터',status)+'<p class="sub">'+note+' · '+new Date(w.time).toLocaleString('ko-KR')+'</p>'+
   '<div class="metrics steamStats"><div class="metric"><small>스팀 시간</small><strong>'+clock(elapsed/1000)+'</strong></div>'+
    metric('스팀 세기',last[4],'단',0)+metric('최저 온도',w.min_c,'°C',0)+metric('회복 시간',w.recovery_ms==null?null:w.recovery_ms/1000,'s')+'</div>'
  return '<div class="steamFoot"><span>'+status+' · '+clock(elapsed/1000)+' · '+last[4]+'단</span>'+
-  '<span>최저 '+fmt(w.min_c,'°C',0)+' · 175°C 회복 '+recovery+'</span>'+button+'</div>'
+  '<span>최저 '+fmt(w.min_c,'°C',0)+' · 175°C 회복 '+recovery+'</span></div>'
 }
 function drawSteam(el,r){
  el.hidden=!r
@@ -161,7 +163,7 @@ function drawSteam(el,r){
  if(!plot.hidden)showTraces(plot,el._steamRecord)
  const footer=el.lastElementChild
  const message=plot.hidden?'3초 이상 분사하면 처음부터 그래프로 표시됩니다':r.status==='timeout'?'175°C 회복에 60초 이상 소요':r.status==='recovering'?'175°C까지 회복 중':'회복 기준 175°C'
- const actions='<small>'+esc(wandError||message)+'</small><button type="button" class="soft" data-steam-json="'+steamKey(r)+'">스팀 JSON 저장</button>'
+ const actions='<small>'+esc(wandError||message)+'</small>'+(r.driveIds.length?'':measurementButton('steam'))
  if(footer._html!==actions){footer.innerHTML=actions;footer._html=actions}
 }
 function showShotSteam(r){

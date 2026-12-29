@@ -75,10 +75,16 @@ static uint16_t fake_flow[CTRL_HIST];
 const uint16_t *__wrap_ctrl_flow_disp_hist(void){return fake_flow;}
 float __wrap_ctrl_flow_disp(void){return fake_flow[150]*.01f;}
 static int tares,sample_age;
-static uint32_t scale_tare_at;
+static uint32_t scale_tare_at,scale_link;
+#ifdef PL_SMART_REPLAY
+void replay_frame(int age, uint32_t link, uint32_t tare)
+{
+ sample_age=age;scale_link=link;scale_tare_at=tare;
+}
+#endif
 static bool no_sample,pending;
 static bool sample(void *s){
- *(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts-sample_age,.g=fake_g,.seq=ts,.tare_pending=pending,.tare_t=scale_tare_at};
+ *(hal_scale_sample_t*)s=(hal_scale_sample_t){.t=ts-sample_age,.g=fake_g,.seq=ts,.link=scale_link,.tare_pending=pending,.tare_t=scale_tare_at};
  return !no_sample;
 }
 static bool send_scale(int cmd){

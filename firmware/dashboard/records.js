@@ -390,6 +390,9 @@ async function restoreWeight(r,input){
   if(same()){$('record')._record=null;render()}
  }catch(e){if(same())notice.textContent=e.message}
 }
+function measurementButton(kind,disabled=false){
+ return '<button type="button" class="soft" data-save="'+kind+'"'+(disabled?' disabled':'')+'>측정 데이터 저장</button>'
+}
 function recordActions(r,incomplete){
  const mass=r.seq!=null&&archiveWeight(r)
  const canImport=!incomplete&&mass?.source==='final'&&r.final>0&&r.points.length>=10
@@ -401,7 +404,7 @@ function recordActions(r,incomplete){
   r.final>0?'이 기록에는 최종 무게만 남아 있습니다.':'이 기록에는 저울 측정값이 없습니다.'
  return (note?'<p class="sub">'+note+'</p>':'')+
   '<div class="detailActions"><button type="button" class="action" data-from-shot '+(incomplete?'disabled':'')+'>'+icon('plus')+'프로필로 만들기</button>'+
-  '<button type="button" class="soft" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>'+
+  measurementButton('json',incomplete)+
   (canImport?'<button type="button" class="soft" data-load-weight>무게 곡선 불러오기</button><input id="weightFile" type="file" hidden accept=".json,application/json">':'')+
   '</div><p id="recordNotice" role="status"></p>'
 }

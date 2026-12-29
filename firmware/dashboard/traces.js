@@ -1,5 +1,4 @@
-// Temperatures and BLE readings arrive with /live, at a lower rate than the
-// shot buffer. Keep their own timestamps. Do not interpolate missing samples.
+// Older controllers and brewing send only the current temperature in /live.
 function captureTemperature(r,l,t){
  if(!l.link_ok||!num(t)||t<0||r.temps.at(-1)?.[0]>=t)return
  const temp=[l.t_hw,l.t_gp,l.t_st].map(v=>num(v)?v:null)
@@ -8,7 +7,7 @@ function captureTemperature(r,l,t){
 const lastInfusionPoint=new WeakMap()
 function captureEspresso(r,l,running){
  const t=(l.hist_n-1)/10
- if(running&&t>=0){
+ if(running&&t>=0&&!r.sensorHz){
   captureTemperature(r,l,t)
   const point=r.points[l.hist_n-1]
   if(point&&l.link_ok&&num(l.sw))point[6]=l.sw
@@ -59,6 +58,19 @@ const driveModes=['idle','smart','profile','paddle_pressure','paddle_flow','brew
 const diagnosticColumns=['ms','net_g','scale_age_ms','paddle_pct','pulse_age_ms',
  'target_g','phase','profile_step','pressure_cap_bar']
 const runoffStates=['no_scale','pending','stable','unstable','scale_lost','cup_moved','interrupted']
+const scaleIssues=[null,'missing_sample','link_changed','tare_changed','stale_sample','invalid_weight','weight_mismatch']
+function scaleDiagnostic(a){
+ if(!Array.isArray(a)||a.length!==7||!a.every(Number.isInteger))return
+ const [why,at,stop,last,peak,missed,ahead]=a
+ if(why<0||why>=scaleIssues.length||stop< -1||last< -1||Math.min(at,peak,missed,ahead)<0)return
+ return {issue:scaleIssues[why],issue_ms:why?at:null,stop_age_ms:stop<0?null:stop,
+  last_age_ms:last<0?null:last,peak_age_ms:peak,missed_reads:missed,clock_ahead_ms:ahead}
+}
+function scaleIssueText(o){
+ if(o?.status!=='scale_lost')return ''
+ return ({missing_sample:'저울값 수신 중단',link_changed:'저울 재연결',tare_changed:'영점 조절 감지',
+  stale_sample:'저울값 갱신 지연',invalid_weight:'저울값 오류',weight_mismatch:'정지 시 무게 불일치'})[o.scale_diag?.issue]||'저울 측정 중단 · 원인 미기록'
+}
 const phaseNames=['idle','fill','soak','main','done']
 function captureDetail(r,d,i,ms){
  const a=d.detail?.[i]
@@ -87,7 +99,7 @@ function readFinish(d){
  return {target_s:seconds||null,target_g:goal>0?goal/10:null,stop_ms:stop,
   stop_g:net===-32768?null:net/10,predicted_extra_g:comp===-32768?null:comp/100,
   status:runoffStates[state],settled_g:state===2&&settled!==-32768?settled/10:null,
-  runoff:tail.map(([ms,g])=>[ms,g/10])}
+  scale_diag:scaleDiagnostic(d.scale_diag),runoff:tail.map(([ms,g])=>[ms,g/10])}
 }
 const stableWeight=o=>o?.status==='stable'&&num(o.settled_g)?o.settled_g:null
 const shotWeight=r=>r?.outcome ? stableWeight(r.outcome)??r.outcome.stop_g : r?.points?.at(-1)?.[3]
@@ -95,7 +107,7 @@ function finishRows(r){
  const o=r.outcome
  if(!o)return []
  if(isSmart(r))return num(o.stop_g)?[['정지 시 무게',fmt(o.stop_g,' g')]]:[]
- const status={pending:'측정 중',no_scale:'저울값 없음',scale_lost:'저울 수신 중단 또는 영점 변경',
+ const status={pending:'측정 중',no_scale:'저울값 없음',scale_lost:scaleIssueText(o),
   cup_moved:'무게 급변',interrupted:'측정 중단',unstable:'무게 미안정'}
  const out=[]
  if(o.target_s)out.push(['목표 시간',fmt(o.target_s,' s',0)])
@@ -288,7 +300,7 @@ const showTraces=(()=>{
   if(d.wand&&!steamSeries(r)?.spans.some(s=>t>=s.start-.001&&t<=s.last+.001))return null
   if(t<0&&t<a[0][0]-.001)return null
   const i=lowerBound(a,t)
-  const slow=d.temp||r.mode==='brew'||d.key==='scale'
+  const slow=d.wand||d.key==='steam'||r.mode==='brew'||(!r.sensorHz&&(d.temp||d.key==='scale'))
   const limit=slow ? .75 : r.flags?.length ? .25 : .051
   let best=null,dist=limit+.00001
   // The raw BLE column can be sparse even when the pressure trace is dense.
@@ -297,7 +309,7 @@ const showTraces=(()=>{
     const diff=Math.abs(t-a[j][0])
     if(diff>dist)break
     if(num(a[j][d.col])){best=a[j];dist=diff;break}
-    if(d.key!=='scale')break
+    if(d.key!=='scale'||r.sensorHz)break
    }
   }
   return best
@@ -330,7 +342,10 @@ const showTraces=(()=>{
  const prefixes=new WeakMap()
  function paths(line,view,y,scales,dynamic){
   const {def:d,points:a,ref}=line,{x,from,to}=view
-  let path='',last=null,tip=null
+  const record=view.records[+ref]
+  const sparse=record.mode==='espresso'&&!record.sensorHz&&!record.seq&&
+    (d.key==='scale'||d.temp&&!d.wand)
+  let path='',last=null,tip=null,bridges=''
   const first=Math.max(0,lowerBound(a,from)-1),stop=Math.min(a.length,lowerBound(a,to)+1)
   let byColumn=prefixes.get(a)
   if(!byColumn)prefixes.set(a,byColumn=new Map())
@@ -338,13 +353,17 @@ const showTraces=(()=>{
   const saved=byColumn.get(d.key)
   let begin=first
   if(saved&&saved.scale===scale&&saved.count<=stop-1&&saved.tail===a[saved.count-1]){
-   begin=saved.count;path=saved.path;last=saved.last;tip=saved.tip
+   begin=saved.count;path=saved.path;last=saved.last;tip=saved.tip;bridges=saved.bridges
   }
   for(let j=begin;j<stop;j++){
-   if(j===stop-1)byColumn.set(d.key,{scale,count:j,tail:a[j-1],path,last,tip})
+   if(j===stop-1)byColumn.set(d.key,{scale,count:j,tail:a[j-1],path,last,tip,bridges})
    const p=a[j],t=p[0],v=p[d.col]
-   if(!num(v)){if(d.key!=='scale')last=null;continue}
+   if(!num(v)){if(d.key!=='scale'||record.sensorHz)last=null;continue}
    const xy=x(t).toFixed(1)+' '+y(v,d.axis).toFixed(1)
+   // A legacy /live pause is visible as a faint guide only. Never add
+   // inferred rows to the cursor, measurements, analysis or export.
+   if(sparse&&last!=null&&tip&&t-last>maxGap&&t-last<=4)
+    bridges+='M'+tip+'L'+xy
    path+=((last==null||t-last>maxGap)?'M':'L')+xy
    last=t
    if(t<=to&&t>=from)tip=xy
@@ -356,13 +375,18 @@ const showTraces=(()=>{
    const [cx,cy]=tip.split(' ')
    return `<circle data-final="${+ref}" cx="${cx}" cy="${cy}" r="4" fill="${ref?'#fffefa':d.color}" stroke="${d.color}"/>`
   }
+  let guide=''
+  if(bridges){
+   dynamic.push({d:bridges})
+   guide=`<path data-gap="${d.key}" data-moving stroke="${d.color}" stroke-width="1.5" stroke-dasharray="5 4" opacity=".48" fill="none"/>`
+  }
   dynamic.push({d:path})
   const showTip=tip&&!ref&&!d.target
   if(showTip){
    const [cx,cy]=tip.split(' ')
    dynamic.push({cx,cy})
   }
-  return `<path data-line="${d.key}" data-ref="${+ref}" data-moving stroke="${d.color}" stroke-width="${ref||d.target?1.6:d.key==='weight'?3:d.key==='scale'?2.7:2.1}" ${dash?'stroke-dasharray="'+dash+'"':''} opacity="${ref ? .72 : 1}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`+
+  return guide+`<path data-line="${d.key}" data-ref="${+ref}" data-moving stroke="${d.color}" stroke-width="${ref||d.target?1.6:d.key==='weight'?3:d.key==='scale'?2.7:2.1}" ${dash?'stroke-dasharray="'+dash+'"':''} opacity="${ref ? .72 : 1}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`+
    (showTip?'<circle data-moving r="2.8" fill="'+d.color+'" stroke="#fffefa" stroke-width="1"/>':'')
  }
  function graphSVG(view,temp,lines,uid){
@@ -389,9 +413,16 @@ const showTraces=(()=>{
   const clip='clip-'+uid
   let svg=`<svg class="traceSvg" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${temp==='wand'?'시간별 스팀 온도와 히터 출력':temp?'시간별 온도':'시간별 추출'} 그래프">
    <defs><clipPath id="${clip}"><rect x="${left-1}" y="${top-3}" width="${right-left+2}" height="${bottom-top+6}"/></clipPath></defs>`
-  const solo=temp==='wand'
+  const solo=temp==='wand',dynamic=[]
+  const steamSpans=temp?steamSeries(records[0])?.spans||[]:[]
   const pi=solo?null:infusionEnd(records[0])
-  if(num(pi)&&pi>from)svg+=`<rect x="${x(0)}" y="${top}" width="${x(Math.min(pi,to))-x(0)}" height="${bottom-top}" fill="#f5ede2"/>`
+  if(num(pi)&&pi>from)svg+=`<rect x="${x(0)}" y="${top}" width="${x(Math.min(pi,to))-x(0)}" height="${bottom-top}" fill="#f5ede2" fill-opacity=".65"/>`
+  // Tint valve-open time only. Recovery readings extend the curve
+  // beyond the stop line. Update just the width during live steaming.
+  for(const {opened,stop,last} of steamSpans){
+   svg+=`<rect data-wand-active data-moving x="${x(opened)}" y="${top}" height="${bottom-top}" fill="#b78ad8" fill-opacity=".13"/>`
+   dynamic.push({width:Math.max(0,x(stop??last)-x(opened))})
+  }
   for(let j=0;j<=4;j++){
    const yy=bottom-j*(bottom-top)/4
    svg+=`<path d="M${left} ${yy}H${right}" stroke="#e2dfd5" ${j?'stroke-dasharray="4 4"':''}/>`
@@ -407,20 +438,18 @@ const showTraces=(()=>{
   }
   svg+=`</g><g clip-path="url(#${clip})">`
   if(from<0)svg+='<path d="M'+x(0)+' '+top+'V'+bottom+'" stroke="#938d81" stroke-dasharray="3 3"/>'
-  for(const {stop,last} of steamSeries(records[0])?.spans||[]){
-   if(stop==null)continue
-   if(temp)svg+='<rect x="'+x(stop)+'" y="'+top+'" width="'+(x(last)-x(stop))+'" height="'+(bottom-top)+'" fill="#86508a" opacity=".06"/>'
-   svg+='<path data-wand-stop="'+stop+'" d="M'+x(stop)+' '+top+'V'+bottom+'" stroke="#86508a" stroke-dasharray="5 4"/>'
+  for(const {opened,stop} of steamSpans){
+   svg+=`<path data-wand-start="${opened}" d="M${x(opened)} ${top}V${bottom}" stroke="#86508a" stroke-width="1.1" stroke-dasharray="5 4"><title>스팀 시작 ${timeLabel(opened)}</title></path>`
+   if(num(stop))svg+=`<path data-wand-stop="${stop}" d="M${x(stop)} ${top}V${bottom}" stroke="#86508a" stroke-width="1.1" stroke-dasharray="5 4"><title>스팀 종료 ${timeLabel(stop)}</title></path>`
   }
   if(!solo)for(const t of records[0]?.plan?.s||[])if(t>from&&t<to)
    svg+=`<path d="M${x(t)} ${top}V${bottom}" stroke="#d0cabc" stroke-dasharray="3 4"/>`
-  const dynamic=[]
   for(const line of lines)svg+=paths(line,view,y,scales,dynamic)
   if(!solo)for(let i=0;i<records.length;i++){
    const edge=infusionEnd(records[i])
    if(num(edge)&&edge>=from&&edge<=to){
     const xx=x(edge),color=i?'#515c73':'#966030'
-    svg+=`<g data-edge="${i}" data-time="${edge}"><title>${i?'비교 · ':''}프리인퓨전 종료 ${timeLabel(edge)}</title><path d="M${xx} ${top}V${bottom}" stroke="${color}" stroke-width="1.5" stroke-dasharray="${i?'2 3':'6 3'}"/><circle cx="${xx}" cy="${i?bottom:top}" r="3" fill="${color}"/></g>`
+    svg+=`<g data-edge="${i}" data-time="${edge}"><title>${i?'비교 · ':''}프리인퓨전 종료 ${timeLabel(edge)}</title><path d="M${xx} ${top}V${bottom}" stroke="${color}" stroke-width="1.1" stroke-dasharray="${i?'2 3':'6 3'}"/><circle cx="${xx}" cy="${i?bottom:top}" r="3" fill="${color}"/></g>`
    }
   }
   svg+='</g>'
@@ -444,7 +473,7 @@ const showTraces=(()=>{
   const records=compare?[r,compare]:[r]
   const duration=Math.max(...records.map(end))
   const step=duration>180?30:duration>60?10:duration>15?5:1
-  const from=Math.min(0,...records.map(row=>Math.floor(steamSeries(row)?.points[0]?.[0]||0)))
+  const from=Math.min(0,...records.map(row=>Math.floor(steamSeries(row)?.spans[0]?.opened||0)))
   const to=Math.max(r===run||!duration?30:5,Math.ceil(duration/step)*step)
   const span=to-from
   // Align time coordinates across the two graphs, even when a line is hidden.
@@ -512,11 +541,6 @@ const showTraces=(()=>{
    this.content.onclick=e=>{
     const button=e.target.closest('button')
     if(!button)return
-    if(button.dataset.steamJson){
-     const row=steamLog.find(w=>steamKey(w)===button.dataset.steamJson)
-     if(row)saveJSON(steamExport([row]),'steam-'+row.time)
-     return
-    }
     const {tool,trace,edge}=button.dataset
     if(tool==='wide')this.expand()
     if(tool==='uncompare'){this.picker.value='';this.picker.onchange()}
@@ -633,11 +657,18 @@ const showTraces=(()=>{
      const label=prefix+'프리인퓨전 종료 '+(row.piApprox?'약 ':'')+timeLabel(edge)
      tags.push(`<button type="button" data-edge="${edge}" class="${i?'ref':''}">${label}</button>`)
     }
-    if(!i&&!solo)for(const {stop} of series?.spans||[]){
-     if(num(stop))tags.push(`<button type="button" data-edge="${stop}" class="wandEnd">${prefix}스팀 종료 ${timeLabel(stop)}</button>`)
+    if(!i&&!solo&&series)for(const j of series.spans.keys()){
+     const title=series.spans.length>1?(j+1)+'차 스팀':'스팀'
+     tags.push(`<span class="wandDuration">${prefix}${title}<b></b></span>`)
     }
    })
    pi.hidden=!tags.length;htmlEl(pi,tags.join(''))
+   // Keep the buttons focused while the live duration changes. Use the
+   // valve clock directly, even for accelerated brewing previews.
+   if(!solo&&series)pi.querySelectorAll('.wandDuration b').forEach((el,j)=>{
+    const label=timeLabel(steamElapsed(series.spans[j].source)/1000)
+    if(el.textContent!==label)el.textContent=label
+   })
    const missing=this.find('.missingTemp')
    this.scrub.setAttribute('aria-label',solo?'스팀 그래프 시점 이동':'그래프 시점 이동')
    const gaps=v.records.map((row,i)=>row?.temps?.length?'':ref?i?'비교':'기준':'이')
@@ -688,6 +719,8 @@ const showTraces=(()=>{
    // A steam valve edge or brew sample may fall between 100 ms ticks.
    this.scrub.max=Math.ceil(v.duration*10)/10
    this.find('.traceHelp').hidden=!hasData
+   this.find('.traceHelp span').textContent=this.find('[data-gap]')?
+    '옅은 점선은 측정값이 없는 구간을 이은 선입니다.':'그래프를 눌러 시점을 확인하세요.'
    this.find('.scrubber').hidden=!hasData
    this.renderCursor()
   }
