@@ -220,19 +220,22 @@ const face=(()=>{
   scaleIcon(x-width/2+21,y)
   text(off?'꺼짐':linked?f(s[6])+' g':'미연결',x+13,y,small?15:17,off?sub:linked?ink:hot,width-42)
  }
+ const etaText=t=>t<0?'--:--':[Math.floor(t/60),t%60].map(x=>String(x).padStart(2,'0')).join(':')
  function home(){
   if(showGuide(press)){guide(press);return}
   const temp=n(2),steam=n(3),limit=n(4),target=n(5)
-  const weightGoal=target||n(125),weightOn=target>0&&!s[20]
+  const weightGoal=target||n(125),weightOn=target>0&&s[19]>0&&!s[20]
   gauge(184,266,28,4,(temp-70)/28,s[23]?accent:mutedSetting(),s[23]?n(7):null)
   steamGauge(steam)
   gauge(90,180,s[16]?90:12,s[16]?10:1,limit/(s[16]?9:12),pressureColor)
   gauge(86,4,100,10,weightGoal>0?weightGoal/100:null,weightOn?gold:mutedSetting())
   const ok=n(6)
   font(15)
-  const status=w(0),statusWidth=Math.min(194,ctx.measureText(status).width)
-  dot(234-statusWidth/2,65,3,ok?accent:hot)
-  text(status,247,65,15,ok?accent:hot,194)
+  const eta=n(131),status=w(0),max=eta?136:194,x=eta?220:247
+  const statusWidth=Math.min(max,ctx.measureText(status).width)
+  dot(x-13-statusWidth/2,65,3,ok?accent:hot)
+  text(status,x,65,15,ok?accent:hot,max)
+  if(eta)text(etaText(eta),x+statusWidth/2+31,65,14,sub)
   const name=n(9)?w(2):w(1),profile=!!n(19)
   // Reserve the chevron space only for profiles. Fit the font uniformly,
   // so longer messages never need canvas's horizontal text compression.
@@ -249,7 +252,13 @@ const face=(()=>{
    font(16)
    icon(ic,x-ctx.measureText(title).width/2-4,y,18,color)
    text(title,x+12,y,16,color,104)
-   if(on)value(x,y+32,val,unit,c,34,132)
+   if(ic==='steam'&&n(134)>=0){
+    value(323,y+32,val,unit,c,27,51)
+    text(etaText(n(134)),388,y+32,22,s[14]?hot:sub)
+   }else if(on&&ic==='steam'&&n(132)){
+    value(337,y+32,val,unit,c,34,54)
+    text(etaText(n(132)),389,199,14,sub)
+   }else if(on)value(x,y+32,val,unit,c,34,132)
    else text('꺼짐',x,y+32,24,sub,132,'center',700)
   }
   block(116,162,'heat','목표 온도',temp,'°C',accent,s[23])
@@ -267,6 +276,15 @@ const face=(()=>{
   const at=(u=x,v=y,hold=0)=>({x,y,u:x,v:y,mode,dx:u-x,dy:v-y,hold,start:performance.now()})
   const action=(name,hold=0)=>({...at(x,y,hold),action:name})
   const near=(u,v,r)=>Math.hypot(x-u,y-v)<r
+  if(n(134)>=0&&(
+     (mode==='Shot'&&Math.abs(x-326)<62&&Math.abs(y-123)<24)||
+     (mode==='Brewing'&&preset<0&&Math.abs(x-366)<56&&Math.abs(y-123)<36)))
+   return action('hideSteam')
+  if(mode==='Number'&&[2,6].includes(n(14))&&
+      (y<100||y>=306&&y<355||y>=151&&y<236&&Math.abs(x-240)<=104||n(14)===6&&y<150))
+   return action('steamPage')
+  // Both App keys now have native back and home targets at these positions.
+  if(mode==='App'&&y>=354)return at()
   const nav=navigation()
   if(nav){
    if(near(240,395,40))return action('settingsHome')
@@ -278,7 +296,16 @@ const face=(()=>{
    if(y>=354)return {ignore:true}
   }
   if(mode==='Themes'){
-   if(Math.abs(y-115)<=22&&Math.abs(x-240)<143)return at(x<240?170:310,115)
+   if(Math.abs(y-115)<=24&&Math.abs(x-240)<156){
+    if(x>=292)return action('startupTab')
+    startupTab=false
+    return at(x<188?170:310,115)
+   }
+   if(startupTab){
+    const i=Math.round((x-118)/122)
+    if(i>=0&&i<3&&Math.abs(x-118-122*i)<=56&&Math.abs(y-225)<=72)return {...action('startupStyle'),i}
+    return {ignore:true}
+   }
    if(n(18)){
     const i=Math.round((y-212)/45)
     if(i>=0&&i<3&&Math.abs(x-240)<169&&Math.abs(y-212-45*i)<=20)return {...action('sensor'),i}
@@ -411,9 +438,14 @@ const face=(()=>{
   const k=n(14),bit=n(98),active=n(10),lo=n(11),hi=n(12)
   const v=k===5&&!active?n(125):active
   const muted=k===5?!active:k===1||k===2?!s[22+k]:false
-  const c=bit===2?gold:[accent,accent,hot,pressureColor,pressureColor,gold][k]
+  const c=bit===2?gold:[accent,accent,hot,pressureColor,pressureColor,gold,hot][k]
   header(bit?bit===1?'목표 시간':'목표 무게':k===3||k===4?'패들 설정':w(3))
-  if(bit){
+  if(k===2||k===6){
+   box(231,89,k===2?16:6,6,3,k===2?hot:dim)
+   box(249,89,k===6?16:6,6,3,k===6?hot:dim)
+  }
+  if(k===6)text('웹에서 짧은 스팀을 누르면 적용됩니다',240,125,16,sub,318)
+  else if(bit){
    const on=goals&bit
    box(240,125,190,44,22,card,on?c:edge)
    text(on?'사용 중':'사용 안 함',213,125,17,on?c:sub)
@@ -438,7 +470,8 @@ const face=(()=>{
    const labels=Array.from({length:n(104)},(_,j)=>w(52,j))
    track(72,408,266,(v-lo)/(hi-lo||1),c,labels)
   }else rangeTrack(v,lo,hi,muted?mutedSetting():c,time)
-  if(k===1||k===2)text(k===1?'보일러 '+w(33,0)+'°  ·  그룹 '+w(33,1)+'°':'스팀 온도  '+w(33,2)+'°C',240,337,18,sub)
+  if(k===2)text('스팀 온도  '+w(33,2)+'°C',240,334,18,sub)
+  else if(k===1)text('보일러 '+w(33,0)+'°  ·  그룹 '+w(33,1)+'°',240,337,18,sub)
   else if(w(71))text(w(71),240,337,16,sub,305)
   else if(n(16))text('기본값 '+w(7),240,337,17,accent,146)
   else if(bit)text(goals&bit?'스마트 추출에 적용':'값만 저장하고 추출에 사용하지 않음',240,337,15,sub,290)
@@ -463,9 +496,79 @@ const face=(()=>{
  }
  const swatch=i=>[111+86*(i%4),194+88*Math.floor(i/4)]
  function settingRow(y,height=40){box(240,y,338,height,14,card)}
+ let startupTab=false
+ const startupStyle=()=>{
+  const index=store.get('pl-boot-ui')?.[0]
+  return index<3?index:0
+ }
+ function startupCards(){
+  const names=['A 시그니처','B 에스프레소','C 다이얼']
+  names.forEach((label,i)=>{
+   const x=118+122*i,on=i===startupStyle()
+   box(x,225,112,144,19,on?accent+'27':card,on?accent:edge)
+   dot(x,209,44,bg)
+   if(i===0){
+    ctx.save();ctx.translate(x-240,209-240);arc(39,-90,168,accent,2);ctx.restore()
+    text('WPM',x,204,19);line(x-16,220,x+16,220,accent,2)
+   }else if(i===1){
+    icon('cup',x,207,48);line(x-13,212,x+2,212,accent,5)
+   }else{
+    for(let j=-10;j<=10;j++){
+     const dx=Math.sin(j*.23),dy=-Math.cos(j*.23)
+     line(x+31*dx,209+31*dy,x+36*dx,209+36*dy,j<5?accent:edge,2)
+    }
+    text('72%',x,211,18)
+   }
+   text(label,x,273,15,on?accent:ink,104)
+  })
+  text('다음 부팅부터 적용됩니다',240,326,17,sub)
+ }
+ function startup(progress){
+  surface()
+  const index=startupStyle(),pct=Math.floor(progress*100)
+  arc(223,0,360,edge,index===0?3:1)
+  if(index===0){
+   const angle=360*progress-90
+   arc(223,-90,angle,accent,3)
+   dot(240+223*Math.cos(angle*rad),240+223*Math.sin(angle*rad),5,accent)
+   text('WPM',240,220,88,ink,360,'center',900)
+   text('P R I M U S',240,297,29,accent)
+  }else if(index===1){
+   for(let i=-1;i<=1;i++){
+    const x=241+32*i,y=i?86:66,h=i?62:80
+    ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x-20,y+h*.4,x+20,y+h*.6,x,y+h)
+    ctx.lineWidth=5;ctx.strokeStyle=i?accent+'a4':accent;ctx.stroke()
+   }
+   const cup=new Path2D('M142 173H326C326 245 300 270 260 291H208C168 270 142 245 142 173Z')
+   ctx.lineWidth=6;ctx.strokeStyle=ink;ctx.stroke(cup)
+   ctx.stroke(new Path2D('M323 184C381 160 383 240 307 245'))
+   ctx.save()
+   ctx.clip(new Path2D('M152 185H316C313 241 291 266 258 284H210C177 266 155 241 152 185Z'))
+   ctx.fillStyle=accent+'8e';ctx.fillRect(150,285-pct,170,pct)
+   ctx.fillStyle=accent;ctx.fillRect(150,285-pct,170,10)
+   ctx.restore()
+   ctx.lineWidth=5;ctx.stroke(new Path2D('M108 289Q234 321 360 289M195 308H273'))
+   text('P R I M U S',240,365,26)
+  }else{
+   arc(184,134,406,edge,2)
+   for(let j=0;j<=80;j++){
+    const angle=(134+j*3.4)*rad,x=Math.cos(angle),y=Math.sin(angle),r=j%10?200:191
+    line(240+r*x,240+r*y,240+210*x,240+210*y,pct&&j*100<=pct*80?accent:edge,j%10?2:4)
+   }
+   const a=(134+pct*2.72)*rad
+   dot(240+184*Math.cos(a),240+184*Math.sin(a),6,hot)
+   text('P R I M U S',240,142,21,accent)
+   text(String(pct),218,231,75,ink,270,'center',900)
+   font(75,900);text('%',241+ctx.measureText(String(pct)).width/2,245,29,accent)
+   text('시스템 시작 중',240,304,19,sub)
+   line(163,374,193,374,edge,2);line(287,374,317,374,edge,2)
+   text('KD360X',240,374,17)
+  }
+ }
  function themes(){
   header('커스터마이즈')
-  tabs(240,115,menuTabsWidth,['테마 색상','화면 구성'],n(18))
+  tabs(240,115,312,['테마 색상','화면 구성','시작 화면'],startupTab?2:n(18))
+  if(startupTab){startupCards();back();return}
   if(!n(18))palettes.forEach(([title,base,c],i)=>{
    const [x,y]=swatch(i),active=i===n(0)
    box(x,y,80,80,17,active?accent+'18':card,active?accent:edge)
@@ -593,14 +696,32 @@ const face=(()=>{
    text('가상 머신  ·  '+w(43),240,190,17,sub,340)
    text('PIN   '+w(44),240,226,24,accent)
    ;['인증서','웹 QR','새 PIN'].forEach((l,i)=>option(132+108*i,268,103,l,false))
-   option(240,312,128,'원격 조작',n(64))
+   option(166,315,140,'원격 조작',n(64))
+   option(314,315,140,'허용된 기기',false)
   }else{
    icon('wifi',240,237,47,sub)
-   text('가상 머신 · 외부 연결 없음',240,305,17,sub)
+   text('가상 머신 · 외부 연결 없음',240,n(135)?280:305,17,sub)
+   if(n(135))option(314,315,140,'허용된 기기',false)
   }
   cap('back',159,383);cap('home',240,395,38,accent)
  }
  function pairing(){
+  if(n(138)){
+   text(w(45),240,49,21,ink,260,'center',800)
+   text(w(72),240,85,17,sub,310)
+   if(!n(140)){
+    text('등록된 기기가 없습니다.',240,175,19,ink)
+    text('가상 기기에서 조작을 요청하세요.',240,208,17,sub,320)
+   }
+   ctx.save();ctx.beginPath();ctx.rect(87,108,306,234);ctx.clip()
+   for(let i=0;n(140,i);i++){
+    const y=130+47*i-n(139),pending=n(140,i)===1
+    box(239,y,294,41,12,pending?accent:card)
+    text(w(73,i),108,y,18,pending?bg:ink,190,'left',700)
+    text(pending?'허용':'삭제',370,y,17,pending?bg:hot,65,'right',700)
+   }
+   ctx.restore();back();return
+  }
   header(n(96)?'인증서':'웹 QR',w(45))
   icon('wifi',240,189,55,accent)
   text('시뮬레이션 전용',240,256,24)
@@ -767,7 +888,7 @@ const face=(()=>{
  // reads its curve. Selection is committed once, when the finger lifts.
  let preset=-1,slide=null
  const spacing=276
- function reset(){preset=-1;slide=null}
+ function reset(){startupTab=false;preset=-1;slide=null}
  function carousel(){
   return preset>=0?{count:3,index:preset}:{count:n(37),index:n(36)}
  }
@@ -791,6 +912,11 @@ const face=(()=>{
  function release(p){
   if(p.mode!==m.str(m.c.view())||p.mode!==mode)return
   const dx=p.u-p.x,dy=p.v-p.y
+  if(p.action==='steamPage'){
+   if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.5)m.c.steamPage()
+   return
+  }
+  if(p.action==='hideSteam'){if(!p.moved)m.c.hideSteam();return}
   if(p.action==='settingsHome'){if(!p.moved)m.c.settingsHome();return}
   if(p.action==='timerStep'){
    if(!p.moved)m.c.adjust(2,timerMinutes.indexOf(n(82))+(p.x<240?-1:1))
@@ -804,6 +930,11 @@ const face=(()=>{
    return
   }
   if(p.action==='increment'){if(!p.moved)m.c.adjust(1,p.x<240?-1:1);return}
+  if(p.action==='startupTab'){if(!p.moved)startupTab=true;return}
+  if(p.action==='startupStyle'){
+   if(!p.moved)store.set('pl-boot-ui',Uint8Array.of(p.i))
+   return
+  }
   if(p.action==='sensor'){if(!p.moved)m.c.layoutSensor(p.i);return}
   if(p.action==='goalToggle'){
    if(!p.moved){
@@ -944,8 +1075,8 @@ const face=(()=>{
   const live=n(38),mask=m.c.smartMask(),goal=n(94)
   const grams=n(39)?parseFloat(w(22))||0:0
   const weightMax=goal>0?goal:Math.max(40,Math.ceil(grams/40)*40)
+  if((live||s[14])&&s[24])steamGauge(s[29])
   if(live){
-   if(s[24])steamGauge(s[29])
    // Both quadrants originate at six o'clock. The right arc is reversed.
    function meter(r,left,ratio,color){
     const start=left?95:85,span=left?84:-84,t=clamp(ratio)
@@ -958,7 +1089,13 @@ const face=(()=>{
   }
   text(w(17),240,44,17,live?accent:gold,194)
   text(w(16),240,80,24,ink,300)
-  value(240,123,w(19),'s',accent,37,270)
+  const elapsed=n(134)
+  if(elapsed>=0){
+   value(157,123,w(19),'s',accent,37,132)
+   line(240,110,240,136,edge)
+   icon('steam',285,123,20,hot)
+   text(etaText(elapsed),338,123,26,s[14]?hot:sub)
+  }else value(240,123,w(19),'s',accent,37,270)
   const info=live&&mask>=0?goalSummary(mask):w(18)
   if(info)text(info,240,155,15,sub,271)
   graph(info?184:163,264,live)
@@ -1148,8 +1285,13 @@ const face=(()=>{
    if(ratio)line(89,174,89+302*ratio,174,color,6)
    dot(89+302*ratio,174,5,color)
   }
-  text('그룹헤드',366,100,15,sub)
-  value(366,131,w(33,1),'°C',pressureColor,24,99)
+  if(n(134)>=0){
+   text('스팀',366,100,15,hot)
+   text(etaText(n(134)),366,131,24,s[14]?hot:sub)
+  }else{
+   text('그룹헤드',366,100,15,sub)
+   value(366,131,w(33,1),'°C',pressureColor,24,99)
+  }
  }
  function brewing(){
   if(preset>=0){
@@ -1201,10 +1343,7 @@ const face=(()=>{
   if(n(0)===6)ctx.filter='sepia(.17)'
   ctx.drawImage(panel,0,0);ctx.restore()
  }
- function draw(){
-  mode=m.str(m.c.view())
-  if(mode!=='Brewing'||s[27])preset=-1
-  if(mode!=='Profiles'&&preset<0)slide=null
+ function surface(){
   const index=n(0)
   ;[,bg,accent]=palettes[index]||palettes[6]
   light=index===3
@@ -1214,6 +1353,13 @@ const face=(()=>{
   ctx.setTransform(2,0,0,2,0,0)
   ctx.lineCap=ctx.lineJoin='round'
   ctx.fillStyle=bg;ctx.fillRect(0,0,480,480)
+ }
+ function draw(){
+  mode=m.str(m.c.view())
+  if(mode!=='Brewing'||s[27])preset=-1
+  if(mode!=='Profiles'&&preset<0)slide=null
+  if(mode!=='Themes')startupTab=false
+  surface()
   const views={Home:home,Number:number,Temperature:temperature,Themes:themes,
    Clock:sleepClock,Run:maintenance,Info:info,List:list,AutoOff:autoOff,ScheduleEdit:schedule,Mirror:web,App:pairing,
    Preinfusion:pi,ProfilePreinfusion:pi,Menu:menu,Question:question,TextInput:keyboard,
@@ -1235,13 +1381,16 @@ const face=(()=>{
    if(w(63))return n(106)===2?'오른쪽 버튼을 누르면 배수를 종료해요.':'오른쪽 버튼으로 헹굼 단계로 이동해요.'
   }
   if(mode==='Smart')return '목표 시간이나 목표 무게를 누르면 값과 사용 여부를 바꿀 수 있어요.'
-  if(mode==='Mirror'||mode==='App')return '가상 웹 연결 화면이에요. 실제 기기 연결이나 인증서 발급은 진행되지 않아요.'
+  if(mode==='Mirror'&&!n(63))return '웹 연결을 켜면 가상 기기로 조작 요청을 보낼 수 있어요.'
+  if(mode==='Mirror'||n(136))return '가상 머신의 조작 요청 버튼으로 기기 등록을 체험하세요. 실제 네트워크 연결은 없어요.'
+  if(mode==='App')return '가상 웹 연결 화면이에요. 실제 연결과 인증서 발급은 진행되지 않아요.'
   if(mode==='Editor')return '그래프에서 단계를 고른 다음 값을 누르거나 위아래로 미세요. 오른쪽 물방울은 프리인퓨전 설정이에요.'
   if(n(99))return '화면이 꺼졌어요. LCD를 빠르게 두 번 눌러 깨우세요.'
   if(mode==='Clock')return '가열을 끈 대기 시계예요. 화면을 누르면 홈으로 돌아가요.'
   if(mode==='AutoOff')return '시간을 정하고 가열만 끄기를 선택하면 대기 화면을 바로 체험할 수 있어요.'
   if(mode==='ScheduleEdit')return '시와 분을 눌러 시간을 조절하세요. 확인은 예약을 저장하고 홈은 편집을 취소해요.'
   if(mode==='BrewStep')return '위쪽 화살표로 차수를 바꾸고 값을 누르거나 위아래로 미세요. ✓는 저장, 뒤로 가기는 변경 취소예요.'
+  if(mode==='Number'&&[2,6].includes(n(14)))return '숫자나 제목을 좌우로 밀어 스팀 단계와 짧은 스팀 시간을 설정하세요.'
   if(mode==='Number'&&n(102)&&w(3)==='예약 시각')return '왼쪽 화살표로 예약 편집을 계속하거나 홈으로 돌아가 편집을 취소하세요.'
   if(mode==='Number')return '슬라이더로 값을 바꾸고 숫자 옆의 −와 +로 미세 조절하세요.'
   if(preset>=0)return '좌우로 넘기고 중앙 카드나 확인을 누르면 프리셋이 바뀌어요.'
@@ -1252,5 +1401,5 @@ const face=(()=>{
   if(mode==='Brewing'&&s[27]<2)return s[27]===1?'브루잉을 멈추려면 시작 후 0.5초가 지난 뒤 정지를 꾹 누르세요.':'카드를 위아래로 밀어 주입량을 조절하고 좌우로 밀어 다른 차수를 확인하세요.'
   if(mode==='Profiles')return '좌우로 밀거나 옆 카드를 눌러 선택하세요. 카드의 이름을 누르면 관리 메뉴가 열려요.'
  }
- return {draw,hit,hint,move,release,reset,restore,animating:()=>!!slide}
+ return {draw,hit,hint,move,release,reset,restore,startup,animating:()=>!!slide}
 })()

@@ -32,8 +32,35 @@
   profile('S Shot',3),profile('Lever Machine',4,1,8),profile('Turbo Shot',5,1,6),
   profile('에티오피아 구지',6,0),profile('콜롬비아 디카페인',7,0,8)]
  const brewing=[brew(92,[45,80,80,95],[0,35,70,105],[4,4.5,4.5,4.5]),brew(93,[50,100,100],[0,30,70],[4,5,5]),brew(91,[35,65,70,70,60],[0,30,60,90,120],[3.5,4,4,4,4])]
- const state={selected:6,preset:0,espresso,brewing,autoTare:1}
+ const state={selected:6,preset:0,espresso,brewing,autoTare:1,client:4821}
  try{Object.assign(state,JSON.parse(localStorage.getItem('primus-preview-machine')||'{}'))}catch{}
+ const persist=()=>{try{localStorage.setItem('primus-preview-machine',JSON.stringify(state))}catch{}}
+ // The standalone preview has no actual LCD or credentials. Its simulated
+ // list is never bundled into the machine's HTTPS assets.
+ let pendingCode=0,expires=0
+ const devices=el('demoDevices'),change=el('demoChange')
+ function deviceList(){
+  if(Date.now()>=expires)pendingCode=0
+  const code=state.client||pendingCode
+  el('demoAccess').classList.toggle('waiting',!!pendingCode)
+  el('demoAccess').textContent=pendingCode?'가상 LCD · 승인 대기':'가상 LCD · 허용된 기기'
+  el('demoDeviceRow').hidden=!code
+  el('demoDeviceName').textContent='이 브라우저 · '+code
+  change.textContent=state.client?'삭제':'허용'
+  change.classList.toggle('bad',!!state.client)
+  el('demoGuide').textContent=state.client?'삭제하면 이 브라우저에서는 머신 상태만 확인할 수 있어요.':
+   pendingCode?'웹에 표시된 승인 번호와 같은지 확인하고 허용하세요.':
+   '등록된 기기가 없습니다. 창을 닫고 홈의 머신 제어에서 조작 요청을 누르세요.'
+ }
+ el('demoAccess').onclick=()=>{deviceList();showDialog(devices)}
+ el('demoClose').onclick=()=>closeDialog(devices)
+ change.onclick=()=>{
+  deviceList()
+  if(!state.client&&!pendingCode)return
+  state.client=pendingCode
+  pendingCode=0
+  persist();deviceList();closeDialog(devices);wake()
+ }
  const emptyCup=126.4
  let cup=true,zeroTimer
  let online=true,seq=0,frames=40,weight=emptyCup,tare=0,shot=42,active='',started=0,brewMode=false
@@ -51,7 +78,7 @@
   const dip=Math.exp(-(((t-9-i*1.5)/5)**2))
   const boiler=base+.35-1.55*dip+.23*Math.sin(t*.45+i)+.12*Math.sin(t*.9)
   const group=base-.35-1.12*Math.exp(-(((t-13-i*1.3)/7)**2))+.16*Math.sin(t*.37)
-  const steam=148.6+1.6*Math.sin(t*.33+.2*i)-.45*Math.sin(t*.69+i)-.6*i
+  const steam=174.6+1.6*Math.sin(t*.33+.2*i)-.45*Math.sin(t*.69+i)-.6*i
   return [tenth(t),tenth(boiler),tenth(group),tenth(steam)]
  }
  function sample(i,k,duration,pi){
@@ -100,11 +127,11 @@
   return points
  }
  let trace=[],endAt=0,frozen=0,wetEnd=0,piEnd=0
- const records=['에티오피아 구지','Classic Espresso','콜롬비아 디카페인']
+ const records=['에티오피아 구지','Classic Espresso','스마트 추출']
  const shots=records.map((name,i)=>{
   const seconds=[28,32,24][i],pi=[6,4,0][i]
   return {name,time:Date.now()-1000*(180+i*86400),mode:'espresso',temp:93-i,end:'목표 무게 도달',
-   piEnd:pi||null,points:range(seconds*10+1,j=>sample(j,i,seconds,pi)),
+   piEnd:pi||null,piSamples:pi*10,points:range(seconds*10+1,j=>sample(j,i,seconds,pi)),
    temps:range(seconds*2+1,j=>temperatures(j/2,i,93-i))}
  })
  function brewExample(p,i){
@@ -118,8 +145,14 @@
    })}
  }
  const examples=[...shots,...brewing.slice(0,2).map(brewExample)]
- try{if(!localStorage.getItem('primus-preview-shots'))localStorage.setItem('primus-preview-shots',JSON.stringify(examples))}catch{}
- const info=()=>({edit:1,recipe_api:1,scale_link:2,scale_kind:'BOOKOO',model:1,registered:'BOOKOO Mini',battery:86,scale_stage:6,scale_error:0,links:1,
+ window.restorePreview=async()=>{
+  if(!history.length){
+   history=examples
+   await saveHistory()
+  }else await loadGraphs(neededGraphs(history[0]))
+  if(history[0].points)result=history[0]
+ }
+ const info=()=>({edit:+!!state.client,recipe_api:1,scale_link:2,scale_kind:'BOOKOO',model:1,registered:'BOOKOO Mini',battery:86,scale_stage:6,scale_error:0,links:1,
   viewers:1,wifi_dbm:-48,age_ms:24,frames:++frames,tare_g:0,tare_ms:tare,tare_start:state.autoTare,slots:[3,2,1,...Array(17).fill(0)],
   mb_err:0,err_unacked:0,stat_steams:21,stat_cleans:3,stat_steam_cleans:13,stat_water_ml:3240,water_l:3.24,clean_alarm_l:25,clean_left_s:0,
   steam_power:5,brightness:80,auto_off_min:30,auto_off_heat:1,flush_s:4,hot_water_ml:150,pump_react:1,sm_goals:3,sm_s:30,sm_g:36,
@@ -129,7 +162,7 @@
   if(!online||active==='ended')return
   if(zeroing()){
    clearTimeout(zeroTimer)
-   active='';el('demoCup').disabled=false
+   active='';el('demoShot').textContent='추출 시연';el('demoHeat').disabled=el('demoCup').disabled=false
    wake();return
   }
   if(active==='running'){finishDemo();wake();return}
@@ -143,8 +176,9 @@
   }
   // Simulate a steady cup, one tare, then the machine's clock reset. The
   // scale reports gross mass if automatic zero is disabled. Shot mass is net.
-  el('demoCup').disabled=true
+  el('demoHeat').disabled=el('demoCup').disabled=true
   const wait=state.autoTare&&(brewMode||activeE().sc)
+  demoDrive++
   started=Date.now()+(wait?1600:0)
   active='running'
   if(wait)zeroTimer=setTimeout(()=>{
@@ -162,7 +196,7 @@
   setTimeout(()=>{
    weight+=brewMode?brewData().got:trace[Math.floor(frozen*10)]?.[3]||0
    active=''
-   el('demoCup').disabled=!online
+   el('demoHeat').disabled=el('demoCup').disabled=!online
    el('demoShot').disabled=!online
    el('demoShot').textContent=tab==='brew'?'브루잉 시연':'추출 시연'
    wake()
@@ -178,6 +212,123 @@
   raw.spk=rows.map(p=>p[5])
   return raw
  }
+ let warmStart=0,boilerOn=true,steamOn=true,boilerStart=0,steamStart=0
+ let water=0,waterTimer=0,waterStartMs=0,waterId=0
+ function waterEnd(){
+  clearTimeout(waterTimer)
+  water=0
+  el('demoFlush').textContent='물흘리기 시연'
+  el('demoHot').textContent='온수 시연'
+  wake()
+ }
+ function waterStart(hot){
+  water=hot?3:2
+  waterStartMs=Date.now()
+  waterId++
+  el(hot?'demoHot':'demoFlush').textContent=hot?'온수 종료':'물흘리기 종료'
+  const cfg=info()
+  waterTimer=setTimeout(waterEnd,hot?(cfg.hot_water_ml||400)*100:cfg.flush_s*1000)
+ }
+ // These are local machine inputs, independent of the dashboard POST path.
+ for(const hot of [false,true])el(hot?'demoHot':'demoFlush').onclick=()=>{
+  if(!online)return
+  if(water===(hot?3:2))return waterEnd()
+  if(machineOps()&(hot?64:32)){waterStart(hot);wake()}
+ }
+ function doseData(){
+  const purge=timed&&wandTimer&&!closedAt
+  if(!water&&!purge)return
+  const hot=water===3,ms=Date.now()-(purge?openAt:waterStartMs)
+  return {kind:purge?'purge':hot?'hot':'flush',id:(purge?session:waterId).toString(16).padStart(8,'0'),
+   ms,limit:purge?purgeDs*100:hot?0:info().flush_s*1000,
+   ml:hot?Math.floor(ms/100):0,target:hot?info().hot_water_ml:0}
+ }
+ function warmState(l){
+  const now=Date.now()
+  if(!boilerOn)Object.assign(l,{state:2,t_hw:26,t_gp:26,tgt_hw:0,preheat_pct:0})
+  else if(boilerStart){
+   const f=Math.min(1,(now-boilerStart)/6000)
+   if(f===1)boilerStart=0
+   else Object.assign(l,{state:2,t_hw:26+f*73,t_gp:26+f*67,tgt_hw:99,preheat_pct:f*100})
+  }
+  if(!steamOn)Object.assign(l,{t_st:26,tgt_st:0})
+  else if(steamStart){
+   const f=Math.min(1,(now-steamStart)/9000)
+   if(f===1)steamStart=0
+   else Object.assign(l,{t_st:26+f*149,tgt_st:175})
+  }
+  l.heat=+boilerOn;l.steam=+steamOn
+  if(water){l.act=water;l.flow=water===2?4:10}
+ }
+ function heatDemo(){
+  if(!warmStart)return {}
+  const seconds=(Date.now()-warmStart)/1000
+  if(seconds>=60){warmStart=0;el('demoHeat').textContent='예열 시연';return {}}
+  return {state:2,rdy:0,t_hw:Math.min(99,63+.72*seconds),t_gp:69+.4*seconds,tgt_hw:99,preheat_pct:Math.floor(seconds*100/60)}
+ }
+ // Synthetic temperature dip and recovery. Use the same paged stream as /live.
+ const boot=Date.now()>>>0,steamRows=[]
+ let demoDrive=0,session=0,openAt=0,closedAt=0,wandTimer=0,timed=false
+ const purgeDs=15
+ function machineOps(){
+  const steaming=wandTimer&&!closedAt
+  let bits=(active==='running'?2:0)|(steaming?18:0)
+  if(water)return 2
+  if(!steaming&&!active){
+   if(!boilerOn)return 128
+   bits|=512|(steamOn?1024:256)
+  }
+  if(!warmStart&&!boilerStart&&!steaming&&boilerOn){
+   if(steamOn&&!steamStart&&!zeroing()&&(!active||!brewMode))bits|=12
+   if(!active)bits|=1|32|64
+  }
+  return bits
+ }
+ function sampleWand(end=false){
+  const now=Date.now(),ms=steamRows.at(-1)?.[0]===session?now-openAt:0
+  if(end||ms>=119975&&!closedAt)closedAt=now
+  const off=closedAt?(now-closedAt)/1000:0
+  const temp=Math.min(175,175-Math.min(19,Math.floor(((closedAt||now)-openAt)/650))+Math.floor(3*off))
+  const state=closedAt?(temp>=175?3:2):1
+  const drive=state===1&&active==='running'&&!zeroing()?demoDrive:0
+  steamRows.push([session,1450000+openAt-uptime,ms,temp,state===1?190:175,
+   Math.min(1000,Math.round((state===1?690:260)+(175-temp)*25+85*Math.sin(ms/850))),5,state+(timed?8:0),drive])
+  if(closedAt)el('demoSteam').textContent='스팀 시연'
+  if(state===3){clearInterval(wandTimer);wandTimer=0}
+ }
+ el('demoSteam').onclick=()=>toggleWand(false)
+ function toggleWand(short){
+  if(!online||water||!steamOn||steamStart||boilerStart)return
+  if(wandTimer&&!closedAt)sampleWand(true)
+  else{
+   if(wandTimer){clearInterval(wandTimer);sampleWand();steamRows.at(-1)[7]=5}
+   session++;openAt=Date.now();closedAt=0;timed=short
+   const id=session
+   if(timed)setTimeout(()=>{if(id===session&&!closedAt){sampleWand(true);wake()}},purgeDs*100)
+   el('demoSteam').textContent='스팀 종료'
+   sampleWand();wandTimer=setInterval(sampleWand,250)
+  }
+  wake()
+ }
+ function steamData(l,q){
+  const from=+q.get('wb')===boot?+q.get('wi'):0
+  warmState(l)
+  l.aux=doseData()
+  if(pendingCode&&Date.now()>=expires)deviceList()
+  l.client=state.client;l.pair=pendingCode||undefined
+  l.ctl=+!!state.client;l.ops=l.ctl?machineOps():0;l.rdy=!!(machineOps()&1);l.ticket='00000001';l.purge_ds=purgeDs
+  l.wand={boot,from,total:steamRows.length,ok:1,rows:steamRows.slice(from,from+20)}
+  if(active)l.drive={id:demoDrive,origin_ms:1450000+started-uptime,previewRate:brewMode?4:1,from:0,total:0,ok:1,rows:[],brew:+brewMode,running:+(active==='running')}
+  if(wandTimer){
+   const point=steamRows.at(-1)
+   l.t_st=point[3];l.tgt_st=point[4]
+   if(!closedAt){
+    l.steam_elapsed_s=Math.floor(point[2]/1000)
+    if(!l.act)l.act=4
+   }
+  }
+  return l
+ }
  function liveData(from){
   const time=elapsed()
   if(active==='running'&&time>=endAt)finishDemo()
@@ -189,10 +340,11 @@
   const [,hw,gp,st]=temperatures(time,0,brew?activeB().t:93)
   const phase=going&&!zeroing()?(brew?3:time<wetEnd?1:time<piEnd?2:3):0
   return {seq:++seq,zero_wait:+zeroing(),tare_start:state.autoTare,heat:1,steam:1,so:0,scale:isShot?activeE().sc:1,sw:last,state:3,link_ok:1,phase,act:going?1:0,scr:active?brewMode?3:2:1,
-   bt:93,prof:activeE().n,rdy:!going,slp:0,err:0,sc:'1;31,7,30,93,5',t_hw:hw,t_gp:gp,t_st:st,tgt_hw:93,tgt_gp:93,tgt_st:150,
+   brief:brew?{...brew,ps:undefined,rev:brew.ps[brew.cur].rev}:undefined,
+   bt:93,prof:activeE().n,rdy:!going,slp:0,err:0,sc:'1;31,7,30,93,5',t_hw:hw,t_gp:gp,t_st:st,tgt_hw:93,tgt_gp:93,tgt_st:175,
    hist_n:n,pi_n:isShot?Math.min(n,Math.round(piEnd*10)):0,shot,pts:pointData(from,Math.min(n-from,40)),pressure:going&&!zeroing()&&isShot?p[1]:0,flow:going&&!zeroing()?(isShot?p[2]:set):0,weight:isShot?p[3]:0,setpoint:set,
    brew_s:going?Math.max(0,time-(isShot?piEnd:0)):0,stop_reason:active==='ended'?'시연 종료':'',mp:9,mf:8,level:98,hb:93,preheat_pct:100,fill_pct:100,
-   uptime_ms:1450000+Date.now()-uptime,pm:0,adc_bad_total:0}
+   uptime_ms:1450000+Date.now()-uptime,pm:0,adc_bad_total:0,...heatDemo()}
  }
  function brewData(){
   const p=activeB(),st=brewMode&&active?active==='running'?1:2:0,t=st?elapsed():0
@@ -203,8 +355,40 @@
  }
  function command(req){
   const {cmd,v}=req
-  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg})
+  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg,aux:['purge','flush','hot'].includes(cmd)?doseData():undefined})
   const bad=()=>json({ok:false,code:'conflict',msg:'가상 머신의 프로필을 확인하세요.'})
+  if(req.pl===24&&cmd==='pair'&&!state.client&&!pendingCode){
+   pendingCode=1000+Math.floor(Math.random()*9000)
+   expires=Date.now()+120000
+   deviceList()
+   return ok('pending')
+  }
+  if(!state.client)return json({ok:false,code:'off'})
+  if(req.pl===23){
+   const bits=machineOps()
+   if(cmd.startsWith('end')){
+    const dose=doseData()
+    if(!dose||cmd!=='end'+dose.kind||req.rev!==dose.id)return json({ok:false,code:'changed'})
+    if(dose.kind==='purge')sampleWand(true)
+    else waterEnd()
+   }else if(cmd==='stop'||cmd==='soff'){
+    if(wandTimer&&!closedAt)sampleWand(true)
+    if(cmd==='stop'&&water)waterEnd()
+    if(cmd==='stop'&&active==='running')start()
+   }else if(cmd==='shot'&&(bits&1))start()
+   else if(cmd==='flush'&&(bits&32))waterStart(false)
+   else if(cmd==='hot'&&(bits&64))waterStart(true)
+   else if(cmd==='heat'&&(bits&128)){boilerOn=true;boilerStart=Date.now()}
+   else if(cmd==='sheat'&&(bits&256)){steamOn=true;steamStart=Date.now()}
+   else if(cmd==='hoff'&&(bits&512)){
+    boilerOn=steamOn=false
+    warmStart=boilerStart=steamStart=0
+    el('demoHeat').textContent='예열 시연'
+   }else if(cmd==='shoff'&&(bits&1024)){steamOn=false;steamStart=0}
+   else if((cmd==='steam'||cmd==='purge')&&(bits&4))toggleWand(cmd==='purge')
+   else return bad()
+   wake();return ok('accepted')
+  }
   if(active)return bad()
   if(cmd==='probe')return ok('rx',req.key)
   if(cmd==='tare'){weight=0;tare=++frames;return ok('sent')}
@@ -240,7 +424,7 @@
    d.rev=rev()
    if(cmd!=='pset')state.selected=v
   }
-  try{localStorage.setItem('primus-preview-machine',JSON.stringify(state))}catch{}
+  persist()
   return ok(cmd==='atare'?'saved':req.pl===12?'selected':'ok')
  }
  window.fetch=async(url,init={})=>{
@@ -251,7 +435,7 @@
   switch(path){
    case '/session':return json({dev:'0000000000000001',fw:'Primus 미리보기',csrf:'x'.repeat(32)})
    case '/info':return json(info())
-   case '/live':return json(liveData(from))
+   case '/live':return json(steamData(liveData(from),q))
    case '/brew':return json(brewData())
    case '/prof':return json(q.has('i')?detail(state.espresso.find(p=>p.i===Number(q.get('i')))):desc())
    case '/history':{
@@ -266,7 +450,17 @@
    default:throw Error('미리보기 전용')
   }
  }
- el('demoShot').onclick=start
+ el('demoHeat').onclick=()=>{
+  if(active||water||!online)return
+  boilerOn=steamOn=true;boilerStart=steamStart=0
+  warmStart=warmStart?0:Date.now()
+  el('demoHeat').textContent=warmStart?'예열 종료':'예열 시연'
+  wake()
+ }
+ el('demoShot').onclick=()=>{
+  if(water||!boilerOn||boilerStart)return
+  warmStart=0;el('demoHeat').textContent='예열 시연';start()
+ }
  el('demoCup').onclick=()=>{
   if(active||!online)return
   cup=!cup;weight=cup?emptyCup:0
@@ -275,15 +469,12 @@
  }
  el('demoOnline').onclick=()=>{
   online=!online
-  el('demoCup').disabled=!online||!!active
+  el('demoHeat').disabled=el('demoCup').disabled=!online||!!active
   el('demoShot').disabled=!online||active==='ended'
   el('demoOnline').textContent=online?'연결 끊기':'다시 연결'
   window.dispatchEvent(new Event(online?'online':'offline'))
  }
  window.addEventListener('DOMContentLoaded',()=>{
-  // Keep older local trials accessible and include thermal examples on upgrade.
-  if(!history.some(r=>r.temps?.length))history=[...examples,...history].slice(0,20)
-  result=history[0]
   const select=()=>{el('demoShot').textContent=active==='running'?'시연 종료':tab==='brew'?'브루잉 시연':'추출 시연'}
   document.addEventListener('click',select)
  })

@@ -107,6 +107,19 @@ def exercise(engine):
         assert server.pin_requests==1
         p.click('#app')
         expect(p.locator('#syncState')).to_have_text('오프라인 사용 가능',timeout=25000)
+        # Browser-supplied startup copies must match the original public
+        # files byte for byte, even after a PIN and session have been used.
+        actual=p.evaluate("""async()=>{
+          const c=await caches.open((await caches.keys())[0]),out={}
+          for(const req of await c.keys()){
+            const bytes=await (await c.match(req)).arrayBuffer()
+            const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+            out[req.url]=btoa(String.fromCharCode(...digest))
+          }
+          return out
+        }""")
+        assert actual=={origin+'/a/'+k:base64.b64encode(hashlib.sha256(v).digest()).decode()
+                        for k,v in files.items() if k!='sw.js'},actual.keys()
         assert p.evaluate('cloud.length===2 && cloud.every(x=>x.points) && br!=null')
         server.expired=True
         expect(p.locator('#offline')).to_be_visible()

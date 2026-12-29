@@ -11,7 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/a/app.webmanifest">
 <link rel="icon" type="image/png" href="/a/icon-192.png">
-<link rel="apple-touch-icon" href="/a/icon-192.png">
+<link rel="apple-touch-icon" sizes="167x167" type="image/png" href="/a/apple-touch-icon-167x167.png">
+<link rel="apple-touch-icon" sizes="180x180" type="image/png" href="/a/apple-touch-icon.png">
 <title>Primus · 로컬 대시보드</title>
 <style>/*base.css*/
 /*style.css*/
@@ -29,17 +30,20 @@
  <div id="pending" hidden></div>
  <div id="offline" class="warn" hidden role="alert"></div>
  <div id="warning" class="warn" hidden role="alert"></div>
+ <div id="recordAlert" class="warn" hidden role="alert"><span id="recordIssue"></span>
+  <div class="tools"><button type="button" class="soft" id="backupGraphs">미저장 기록 JSON 저장</button><button type="button" class="soft" id="retryGraphs">저장 다시 시도</button></div>
+ </div>
  <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
  <p id="saved" role="status"></p>
  <article id="library" hidden>
-  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.22</div>
+  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.23</div>
   <h1>내 프리머스</h1><p id="libraryMsg" class="sub"></p>
   <div class="tools"><button class="action" data-tab="history" data-icon="history">추출 기록 보기</button><button class="soft" data-tab="espresso" data-icon="cup">에스프레소</button><button class="soft" data-tab="brew" data-icon="filter">브루잉</button></div>
  </article>
  <section id="home" hidden>
   <div class="intro">
-   <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.22</div>
-    <div class="titleLine"><h1 id="state">상태 확인 중</h1><span id="lcd"></span></div>
+   <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.23</div>
+    <div class="titleLine"><h1 id="state">상태 확인 중</h1><span id="eta"></span><span id="lcd"></span></div>
     <p class="sub" id="reason"></p>
    </div>
    <div id="temps"></div>
@@ -50,9 +54,30 @@
     <p class="sub" id="caption"></p>
     <div id="metrics" class="metrics"></div>
     <div id="liveTraces" class="traces"></div>
+    <div class="wandPanel" id="liveSteam" hidden></div>
     <div id="monitorFoot" class="flex sub"></div>
    </article>
    <aside>
+    <article class="machineBox">
+     <div class="flex"><h2>머신 제어</h2><span class="pill" id="motionState">연결 대기</span>
+      <button type="button" class="action" id="pairButton" hidden>조작 요청</button>
+     </div>
+     <div id="pairNotice" hidden role="status">
+      <div class="flex">기기 승인 번호 <b id="pairCode"></b></div>
+      <p class="sub">2분 안에 LCD의 설정 → 웹 연결 → 허용된 기기에서 같은 번호를 확인하고 허용하세요.</p>
+     </div>
+     <small id="motionResult" role="alert"></small>
+     <div class="machineKeys">
+      <button type="button" disabled data-motion="heat" class="preheat" title="0.5초 길게 누르기" data-icon="heat"><span>보일러 예열</span><small id="heatHint">—</small><i aria-hidden="true"></i></button>
+      <button type="button" disabled data-motion="sheat" class="preheat" title="0.5초 길게 누르기" data-icon="steam"><span>스팀 예열</span><small id="steamHint">—</small><i aria-hidden="true"></i></button>
+      <button type="button" disabled data-motion="shot" data-icon="cup"><span id="shotLabel">추출</span><small id="shotTime"></small></button>
+      <button type="button" disabled data-motion="stop" data-icon="stop" aria-label="추출, 스팀, 출수 모두 정지"><span>정지</span></button>
+      <button type="button" disabled data-motion="steam" data-icon="steam"><span id="steamLabel">스팀</span><small id="steamTime"></small></button>
+      <button type="button" disabled data-motion="purge" data-icon="history"><span>짧은 스팀</span><small id="purgeTime"></small></button>
+      <button type="button" disabled data-motion="flush" data-icon="flush"><span>물흘리기</span><small id="flushTime"></small></button>
+      <button type="button" disabled data-motion="hot" data-icon="hot"><span>온수</span><small id="hotDose"></small></button>
+     </div>
+    </article>
     <article class="scaleBox"><div id="scale"></div>
      <button type="button" id="autoTare" role="switch" aria-checked="false" aria-describedby="autoHint" disabled>
       <span>추출 시작 시 자동 영점</span><i aria-hidden="true"></i>
@@ -66,9 +91,6 @@
     </article>
    </aside>
   </div>
-  <article class="tests"><div class="flex"><div><h2>신호 수신 시험 <span class="tag">실제 작동 없음</span></h2><p class="sub" id="permission"></p></div>
-   <div class="probes"><button data-probe="shot" data-icon="cup">추출</button><button data-probe="brew" data-icon="filter">브루잉</button><button data-probe="heat" data-icon="heat">가열</button><button data-probe="steam" data-icon="steam">스팀</button><button data-probe="stop" data-icon="stop">정지</button></div>
-  </div><p id="ack" class="sub" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 신호도 실제 동작을 멈추지 않습니다.</p></article>
  </section>
  <section id="espresso" hidden></section>
  <section id="brew" hidden></section>
@@ -77,11 +99,36 @@
   <div class="split"><div>
    <div class="seg"><button data-source="local">이 브라우저</button><button data-source="machine">머신 저장 기록</button></div>
    <p class="sub" id="histMsg"></p><div class="list" id="records"></div>
+   <button type="button" class="soft" id="moreRecords" hidden>이전 기록 더 보기</button>
   </div><article id="record"></article></div>
+  <article id="steamArchive" hidden>
+   <div class="flex"><h2>스팀 기록</h2><select id="steamList" aria-label="이 브라우저에 저장된 스팀 기록"></select></div>
+   <div class="wandPanel" id="savedSteam"></div>
+  </article>
  </section>
  <section id="device" hidden>
-  <div class="heading flex"><h1>머신 정보</h1><button class="soft" data-refresh="info" data-icon="refresh">새로고침</button></div>
+  <div class="heading flex"><h1>머신 정보</h1><button class="soft" data-refresh="info" data-icon="refresh">다시 읽기</button></div>
   <div id="deviceCards" class="cols"></div>
+  <details class="tests" id="signalTests">
+   <summary>신호 수신 시험 <span class="tag">실제 작동 없음</span></summary>
+   <p id="permission" class="sub"></p>
+   <div class="probes">
+    <button disabled data-probe="shot" data-icon="cup">추출</button>
+    <button disabled data-probe="stop" data-icon="stop">정지</button>
+    <button disabled data-probe="steam" data-icon="steam">스팀</button>
+    <button disabled data-probe="soff" data-icon="stop">스팀 정지</button>
+    <button disabled data-probe="purge" data-icon="history">짧은 스팀</button>
+    <button disabled data-probe="flush" data-icon="flush">물흘리기</button>
+    <button disabled data-probe="hot" data-icon="hot">온수</button>
+    <button disabled data-probe="heat" data-icon="heat">보일러 예열 켜기</button>
+    <button disabled data-probe="hoff" data-icon="heat">보일러 예열 끄기</button>
+    <button disabled data-probe="sheat" data-icon="steam">스팀 예열 켜기</button>
+    <button disabled data-probe="shoff" data-icon="steam">스팀 예열 끄기</button>
+    <button disabled data-probe="brew" data-icon="filter">브루잉</button>
+    <button disabled data-probe="tare" data-icon="tare">저울 영점</button>
+   </div>
+   <p id="ack" class="sub" role="status">LCD의 WEB TEST 번호와 비교하세요. 정지 신호도 실제 동작을 멈추지 않습니다.</p>
+  </details>
   <details><summary>수신 데이터 전체 보기</summary><p class="sub">현재 상태, 설정, 브루잉, 프로필 목록과 조회한 상세 정보입니다.</p><pre id="raw"></pre></details>
  </section>
  <dialog id="wideTraces" aria-labelledby="wideTitle">
@@ -110,10 +157,20 @@
  </details>
  <footer class="flex"><span id="footer">Primus Local</span><a href="/a/check.html">연결 진단</a></footer>
 </main>
+<div id="stopDock" hidden role="region" aria-label="작동 중인 머신 정지">
+ <div class="stopRow">
+  <div class="stopReadout"><small id="stopState"></small><b id="stopValues"></b></div>
+  <button type="button" disabled data-stop="soff" hidden>스팀 정지</button>
+  <button type="button" disabled data-stop="stop" data-icon="stop">전체 정지</button>
+ </div>
+ <p id="stopAlert" role="alert"></p>
+</div>
 <script>/*app.js*/
+/*steam.js*/
 /*traces.js*/
 /*collection.js*/
 /*editor.js*/
+/*records.js*/
 /*sync.js*/</script>
 </body>
 </html>

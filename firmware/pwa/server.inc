@@ -74,6 +74,10 @@ static int failStart(const char *message) {
 
 extern "C" const char *pl_https_status(void) { return primus::status; }
 extern "C" const char *pl_https_host(void) { return primus::host; }
+// A read-only identity lookup must never open the certificate download port.
+extern "C" const char *pl_https_root_id(void) {
+    return primus::phase.load()==primus::Ready ? primus::fingerprint : nullptr;
+}
 extern "C" bool pl_https_prepare(const char *owner) { return primus::identityReady(owner); }
 extern "C" bool pl_https_expired(void) {
     using namespace primus;

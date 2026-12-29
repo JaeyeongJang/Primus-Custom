@@ -64,15 +64,60 @@ def install(name, text, replace):
     if name == 'ctrl.h':
         anchor = 'pl_smart_sample_t ctrl_smart_sample(unsigned index);'
         return replace(text,anchor,anchor+'''
+/* Negative when the steam valve is inactive, including preheat. */
+int ctrl_steam_elapsed_s(void);
+int ctrl_steam_display_s(void);
+bool ctrl_dismiss_steam(void);
+bool ctrl_repeat_smart(void);
+int ctrl_purge_ds(void);
+bool ctrl_purge_save(int ds);
+bool ctrl_web_water_ready(void);
+bool ctrl_web_shot_ready(void);
+uint32_t ctrl_web_water_start(bool hot);
+void ctrl_web_water_live(uint32_t id);
+void ctrl_web_water_end(void);
+typedef struct {
+    uint32_t id, elapsed_ms, limit_ms;
+    unsigned op, ml, target_ml;
+} pl_aux_t;
+void ctrl_web_aux(pl_aux_t *a);
+bool ctrl_web_end_aux(const pl_aux_t *request);
+bool ctrl_web_steam_ready(void);
+uint32_t ctrl_web_steam(bool purge);
+void ctrl_web_steam_live(uint32_t id);
+void ctrl_web_steam_end(void);
+#define PL_WAND_BATCH 20
+typedef struct {
+    uint32_t session,start,ms,drive;
+    int16_t temp,target,duty10;
+    uint8_t power,state,purge;
+} pl_wand_row_t;
+typedef struct {
+    uint32_t boot,from,total;
+    unsigned n,ok;
+    pl_wand_row_t rows[PL_WAND_BATCH];
+} pl_wand_batch_t;
+void ctrl_wand_read(pl_wand_batch_t *b,uint32_t boot,uint32_t from);
 #define PL_BATCH 48
 typedef struct {
     uint32_t ms;
     int16_t bar, rate, raw_p, board_f, disp_p, disp_f, control_f;
     uint16_t adc, pulses;
     uint8_t pump, mode, adc_stale, link;
+    int16_t net10, age_ms, paddle10, pulse_age_ms, target10;
+    uint8_t phase, step, cap10;
+
 } pl_drive_row_t;
 typedef struct {
-    uint32_t id, from, total;
+    uint32_t stop_ms;
+    int16_t stop10, comp100, settled10, goal10;
+    uint8_t seconds, state, n;
+    uint16_t ms[40];
+    int16_t grams10[40];
+} pl_finish_t;
+typedef struct {
+    pl_finish_t finish;
+    uint32_t id, from, total, origin_ms;
     uint8_t n, brew, available, running;
     pl_drive_row_t rows[PL_BATCH];
 } pl_drive_batch_t;
@@ -83,20 +128,40 @@ void ctrl_drive_read(pl_drive_batch_t *batch, uint32_t id, uint32_t from);''')
     def edit(a,b):
         nonlocal text
         text = replace(text,a,b)
-    edit('void ctrl_init(lcdlink_t *link)\n{','''static void pl_trace_init(void);
+    inc += (Path(__file__).resolve().parents[1]/'firmware/steam_trace.inc').read_text()
+    inc += (Path(__file__).resolve().parents[1]/'firmware/web_water.inc').read_text()
+    edit('static void act_stop(const char *why)\n{','static void act_stop(const char *why)\n{\n    web_water_id=0;')
+    edit('    st_run = false; S.steam_left_s', '    pl_wand_stop();\n    st_run = false; S.steam_left_s')
+    edit('    S.steam_left_s = STEAM_CAP_S;', '    S.steam_left_s = STEAM_CAP_S;\n    pl_wand_start();')
+    steam = 'bool ctrl_steam_running(void) { return st_run; }'
+    edit(steam, steam + """
+int ctrl_steam_elapsed_s(void) {
+    return st_run ? (int)((t_now - t_st0) / 1000u) : -1;
+}""")
+    edit('void ctrl_init(lcdlink_t *link)\n{','''static uint32_t web_water_id;
+static bool pl_smart_origin;
+bool ctrl_repeat_smart(void){return pl_smart_origin && !S.paddle_mode;}
+static void pl_wand_init(void);
+static void pl_wand_start(void);
+static void pl_wand_stop(void);
+static void pl_trace_init(void);
 static void pl_trace_start(bool pours);
 static void pl_trace_stop(bool more);
 void ctrl_init(lcdlink_t *link)
 {
 ''')
-    edit('    S.boots = ++boot_n;', '    S.boots = ++boot_n;\n    pl_trace_init();')
+    edit('    br_on = true; sm_on = true;', '    pl_smart_origin=true; br_on = true; sm_on = true;')
+    edit('    S.boots = ++boot_n;', '    S.boots = ++boot_n;\n    pl_smart_origin=false; web_water_id=0; pl_trace_init(); pl_wand_init();')
     edit('    if (sm_on) pl_smart_reset();', '''    if (S.act == ACT_BREW) pl_trace_stop(pour_done);
     if (sm_on) pl_smart_reset();''')
-    edit('    act_start(ACT_BREW);','    act_start(ACT_BREW);\n    if (!br_pour) pl_trace_start(false);')
+    edit('    act_start(ACT_BREW);','    act_start(ACT_BREW);\n    pl_smart_origin=false; if (!br_pour) pl_trace_start(false);')
     edit('    br_on = true; br_flow = NK_IS_FMAX(flow)', '''    if (first) pl_trace_start(true);
     br_on = true; br_flow = NK_IS_FMAX(flow)''')
     edit('void ctrl_brewing_session_end(void) {',inc+'''
 void ctrl_brewing_session_end(void) { if (pl_pours) pl_running = false;''')
     edit('static void tz_done_restart(void)\n{','static void tz_done_restart(void)\n{\n    pl_origin = pl_last = t_now;')
-    edit('    act_step(dt);','    act_step(dt);\n    pl_trace_tick(false);')
+    edit('    act_step(dt);','    act_step(dt);\n    pl_trace_tick(false);\n    pl_settle_tick(); pl_wand_tick(); web_water_tick();')
+    edit('if (S.weight + corr >= tw) { wl_note', 'if (S.weight + corr >= tw) { pl_finish.comp100 = pl_fixed(corr,100); wl_note')
+    edit('S.weight, clampf(S.pressure, 0, 15), fmaxf(S.flow, 0)', 'S.weight, clampf(S.pressure, 0, 15), pl_model_flow()')
+    edit('    if (S.bloom) { S.pump_out = 0;', '    pl_active_cap = maxp;\n    if (S.bloom) { S.pump_out = 0;')
     return text

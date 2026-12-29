@@ -20,7 +20,7 @@ if source_mode:
     pages = {'/a/'+name: gzip.compress((web/name).read_bytes(),mtime=0)
              for name in ('check.html','primus.html')}
 else:
-    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release22').glob('*.bin')).read_bytes()
+    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release23').glob('*.bin')).read_bytes()
     version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
     pages = {}
     for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -198,8 +198,7 @@ def run(browser, origin, server):
         page.fill('#pin',code)
         page.click('#submit')
     expect(page.locator('#login')).to_be_visible()
-    if source_mode:
-        expect(page.locator('#diagnostics')).to_be_hidden()
+    expect(page.locator('#diagnostics')).to_be_hidden()
     login('123456')
     expect(page.locator('#msg')).to_contain_text('PIN을 확인')
     login('012345')
@@ -223,7 +222,7 @@ def run(browser, origin, server):
     expect(page).to_have_url(origin+'/a/primus.html')
     expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.22')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.23')
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
@@ -237,6 +236,8 @@ def run(browser, origin, server):
     expect(page.locator('#grams')).to_contain_text('0.0')
     assert server.posts==1
     page.locator('#home').screenshot(path=str(ROOT/'build/tare12.png'))
+    page.click('nav [data-tab=device]')
+    page.click('#signalTests summary')
     for key in ('shot','stop','heat','steam','brew'):
         page.click('[data-probe='+key+']')
         expect(page.locator('#ack')).to_contain_text('수신 확인')
@@ -282,6 +283,9 @@ def run(browser, origin, server):
     expect(page.locator('#selection')).to_contain_text('클래식')
     expect(page.locator('#selection')).to_contain_text('프리셋 3')
     tab('device')
+    expect(page.locator('#deviceCards details[open]')).to_have_count(0)
+    page.locator('#deviceCards summary').nth(1).click()
+    expect(page.locator('#deviceCards .scaleBattery')).to_have_text('76%')
     expect(page.locator('#deviceCards')).to_contain_text('BOOKOO Mini')
     server.ble=False
     expect(page.locator('#deviceCards')).not_to_contain_text('76%')
@@ -291,23 +295,28 @@ def run(browser, origin, server):
     expect(page.locator('#monitorFoot')).to_contain_text('260개')
     expect(page.locator('#tare')).to_be_disabled()
     assert server.backfill>=2
-    if source_mode:
-        expect(page.locator('#liveTraces .piKeys')).to_contain_text('4.5초')
-        expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
-        assert page.evaluate("run.temps[0].join(',')==='25.9,96.6,94.3,129'")
+    expect(page.locator('#liveTraces .piKeys')).to_contain_text('4.5초')
+    expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
+    assert page.evaluate("run.temps[0].join(',')==='25.9,96.6,94.3,129'")
     page.locator('#monitor').screenshot(path=str(ROOT/'build/espresso12.png'))
     server.n=265;server.shot+=1;server.mode='stop'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
     expect(page.locator('#monitorFoot')).to_contain_text('265개')
     page.wait_for_timeout(600)
-    assert page.evaluate("JSON.parse(localStorage['primus08.shots']).length")==1
-    if source_mode:
-        assert page.evaluate("JSON.parse(localStorage['primus08.shots'])[0].piEnd===4.5")
+    assert page.evaluate("""async()=>{
+        let rows,shot
+        await transaction(s=>{
+            s.get('recent:shot').onsuccess=e=>{
+                rows=e.target.result
+                if(rows?.length)s.get(rows[0].key).onsuccess=e=>shot=e.target.result
+            }
+        },'readonly')
+        return rows?.length===1&&shot?.points.length===265&&shot.piEnd===4.5
+    }""")
     server.mode='b'
     expect(page.locator("#phase")).to_have_text("주입 중")
-    if source_mode:
-        expect(page.locator('#liveTraces .piKeys')).to_be_hidden()
-        expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
+    expect(page.locator('#liveTraces .piKeys')).to_be_hidden()
+    expect(page.locator('#temperaturePlot [data-line]')).to_have_count(3)
     page.wait_for_timeout(1250)
     server.mode='done'
     expect(page.locator('#title')).to_have_text('최근 추출 결과')
@@ -338,7 +347,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS', 'prepared pages' if source_mode else 'v0.22 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS', 'prepared pages' if source_mode else 'v0.23 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 def init_mock(server):
     server.dev='ffeeddcc99887766'
     server.selected=8;server.preset=1;server.tared=False;server.tare_start=1

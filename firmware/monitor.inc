@@ -40,7 +40,7 @@ typedef struct {
 } pl_entry_t;
 _Static_assert(sizeof(pl_info_t) <= PJS_N && sizeof(pl_entry_t) <= PJS_N, "snapshot size");
 
-static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s)
+static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s, bool allowed)
 {
     if (!pjs) pjs = (char *)hal_psram_alloc(PJS_N);
     if (!pjs) { Q.kind = R_404; return; }
@@ -54,7 +54,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s)
 #undef PL_S
 #undef PL_P
         x->indexed = pl_history_index(x->slots);
-        x->permission = nk_mirror_ctl();
+        x->permission = allowed;
         x->sm_goals = pl_smart_targets();
         x->model = mk_scale_registered() ? g_scale_rec.model : 0;
         snprintf(x->registered, sizeof x->registered, "%s", x->model ? g_scale_rec.name : "");

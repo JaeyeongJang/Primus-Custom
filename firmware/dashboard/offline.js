@@ -1,3 +1,15 @@
+// Take this once, synchronously before any session, data binding, PIN
+// interaction or editor setup. The worker only accepts the exact bytes of
+// one of its two build-time public HTML files. Never reconstruct on retry.
+let initialShell=''
+try{
+ if(isSecureContext&&navigator.serviceWorker&&!navigator.serviceWorker.controller){
+  initialShell='<!doctype html>\n'+document.documentElement.outerHTML
+   .replace('<html lang="ko"><head>','<html lang="ko">\n<head>')
+   .replace(/ (hidden|disabled|required|data-home)=""/g,' $1')
+   .replace(/<\/body><\/html>$/,'\n</body>\n</html>\n')
+ }
+}catch{} // The browser may deny storage access. Keep the online UI usable.
 // Both the QR page and dashboard can be a user's first or bookmarked visit.
 // Never hold up rendering IndexedDB records for a network update or install.
 async function prepareOffline(){
@@ -14,6 +26,8 @@ async function prepareOffline(){
    // ready alone may never settle if the first install failed.
    const worker=reg.installing||reg.waiting||reg.active
    if(!worker)throw Error('install')
+   if(initialShell&&reg.installing)worker.postMessage({type:'initial-shell',body:initialShell})
+   initialShell=''
    await new Promise((resolve,reject)=>{
     const check=()=>{
      if(worker.state==='activated')resolve()
@@ -36,5 +50,5 @@ async function prepareOffline(){
   await Promise.race([verify(),new Promise((_,reject)=>{
    timer=setTimeout(()=>reject(Error('timeout')),20000)
   })])
- }finally{clearTimeout(timer);port?.close();document.documentElement.classList.add('neo')}
+ }finally{initialShell='';clearTimeout(timer);port?.close();document.documentElement.classList.add('neo')}
 }

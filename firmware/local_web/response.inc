@@ -77,16 +77,20 @@ size_t fw_mirror_format(char *out, size_t cap, fw_mresp_t *rs)
         break;
 #include "native/live.inc"
     case R_CTL:
+        if(Q.pcookie[0]&&!strcmp(Q.c_cmd,"pair"))
+            snprintf(rs->set_cookie,sizeof rs->set_cookie,
+                     PL_CLIENT_COOKIE "%s; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=34560000",Q.pcookie);
         put(&b, "{\"ok\":%s,\"cmd\":\"%s\",\"code\":\"%s\",\"v\":%.0f,\"msg\":",
             Q.c_ok ? "true" : "false", Q.c_cmd, Q.c_code, (double)Q.c_v);
         put_js(&b, Q.c_msg);
+        pl_write_aux(&b);
         put(&b, "}");
         break;
     case R_CTL_DENY:
         rs->status = 403;
         put(&b, "{\"ok\":false,\"code\":\"%s\",\"msg\":", Q.c_code);
         put_js(&b, !strcmp(Q.c_code, "off") ?
-               (Q.lang == 1 ? "Local control is off." : "머신의 설정 > 웹 연결에서 원격 조작을 허용하세요.") :
+               (Q.lang == 1 ? "Browser not approved." : "설정 → 웹 연결 → 허용된 기기를 확인하세요.") :
                !strcmp(Q.c_code, "auth") ? (Q.lang == 1 ? "The session ended." : "접속이 끝났습니다.") :
                (Q.lang == 1 ? "Refused." : "거절되었습니다."));
         put(&b, "}");

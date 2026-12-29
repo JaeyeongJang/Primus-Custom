@@ -32,8 +32,57 @@ static void check_brew_editor_idle(void){
  puts("PASS idle brew editor 100 refreshes without redraw, preset change repaints");
 }
 
+static void check_eta(ctrl_status_t *st){
+ ctrl_status_t orig=*st;
+ st->state=MS_PREHEAT;st->tgt_st=175;st->tgt_gp=96;st->tgt_hw=98;
+ st->t_hw=st->t_gp=st->t_st=26;
+ g_prefs.steam_power=5;
+ show(M_HOME);
+ for(int i=0;i<=10;i++){
+  st->t_hw=26+i*2;st->t_gp=26+i;st->t_st=26+3*i;
+  if(i)ts+=1000;
+  page_values(cur);
+  if(i<8)assert(pl_coffee_eta.seconds<0&&pl_steam_eta.seconds<0);
+  if(i==1)capture_live("heat-start");
+ }
+ assert(pl_coffee_eta.seconds==56&&pl_steam_eta.seconds==40);
+ capture_live("heat-both");check_brew_pixels();
+ st->state=MS_READY;st->t_gp=92;st->t_hw=98;st->t_st=59;
+ ts+=1000;page_values(cur);
+ assert(!pl_coffee_eta.seconds&&pl_steam_eta.seconds==39);
+ capture_live("heat-steam");check_brew_pixels();
+ st->t_st=175;ts+=1000;page_values(cur);assert(!pl_steam_eta.seconds);
+ st->t_st=155;ts+=1000;page_values(cur);assert(!pl_steam_eta.seconds);
+ st->t_st=145;ts+=1000;page_values(cur);assert(pl_steam_eta.seconds<0);
+ st->link_ok=0;page_values(cur);assert(!pl_steam_eta.seconds);
+ *st=orig;page_values(cur);
+ puts("PASS independent brew and steam ETA, latch, partial redraw and link loss");
+}
+static void check_startup(void){
+ assert(pl_boot_style==PL_SIGNATURE);
+ show(M_BOOT);
+ static uint16_t partial[480*480];
+ for(int style=0;style<3;style++){
+  pl_boot_style=style;
+  pl_boot_pm=0;
+  lv_obj_invalidate(bt_gauge);
+  lv_refr_now(NULL);
+  const int steps[]={10,50,90,100,160,205,245,260,450,500,560,601,660,720,750,790,900,960,990,1000};
+  for(unsigned i=0;i<sizeof steps/sizeof *steps;i++){
+   pl_boot_refresh(steps[i]);lv_refr_now(NULL);
+   memcpy(partial,rgb,sizeof rgb);
+   lv_obj_invalidate(bt_gauge);lv_refr_now(NULL);
+   assert(!memcmp(partial,rgb,sizeof rgb));
+   if(steps[i]==720)capture_live((const char*[]){"startup-a","startup-b","startup-c"}[style]);
+  }
+ }
+ pl_boot_style=PL_SIGNATURE;
+ puts("PASS startup progress repaints match full frames");
+}
 static void caramel_test(ctrl_status_t *st){
+ check_eta(st);
  check_ticks();
+ check_startup();
  #define TAP(x,y,page) do{finger(x,y,0,0,60);assert(cur==page);}while(0)
  #define FRAME(name) do{ts+=650;page_values(cur);capture_live(name);}while(0)
  st->t_hw=98;st->t_gp=96;st->t_st=175;g_prefs.steam_power=5;
@@ -43,6 +92,9 @@ static void caramel_test(ctrl_status_t *st){
  TAP(240,209,M_PLSET);FRAME("menu");
  TAP(240,395,M_HOME);
  TAP(355,181,M_NUM);assert(N.set==set_steam);FRAME("steam");
+ finger(330,199,-190,0,120);assert(N.set==pl_purge_edit);FRAME("purge");
+ TAP(408,266,M_NUM);assert(fabsf(N.v-3)<0.01f);
+ finger(140,196,200,0,100);assert(N.set==set_steam&&ctrl_purge_ds()==30);
  TAP(72,266,M_NUM);assert(g_prefs.steam_power==1);
  assert(scene_ok(M_NUM));
  uint16_t *drag=malloc(480*480*2);assert(drag);
@@ -65,6 +117,10 @@ static void caramel_test(ctrl_status_t *st){
     card_curve_t ref={0};card_snapshot(&ref,shown[(first+j-1+total)%total],false,j==1);
     assert(!memcmp(&ref,&cards.line[j],sizeof ref));
  }
+ finger(290,220,-120,0,200);assert(p_k!=first);
+ lv_anim_delete(&cards,pl_card_offset);pl_card_offset(NULL,0);
+ finger(170,220,120,0,200);assert(p_k==first);
+ lv_anim_delete(&cards,pl_card_offset);pl_card_offset(NULL,0);
  TAP(240,145,M_PROF);FRAME("manage");ask_close();
  TAP(112,87,M_PROF);assert(p_tab==TAB_FAV);TAP(369,87,M_PROF);assert(p_tab==TAB_HIST);
  TAP(159,383,M_HOME);
@@ -85,7 +141,14 @@ static void caramel_test(ctrl_status_t *st){
  TAP(240,400,M_BRSTEP);TAP(240,417,M_BREWING);
  assert(st->act==ACT_NONE);
  show(M_PLSET);gl[M_PLSET].offset=180;TAP(200,223,M_PLTHEME);FRAME("themes");
- TAP(310,115,M_PLTHEME);FRAME("layout");
+ TAP(344,115,M_PLTHEME);assert(pl_layout_tab==PL_STARTUP);FRAME("startup-selection");
+ for(int i=1;i<=3;i++){
+  uint8_t value=255;
+  TAP(118+122*(i%3),225,M_PLTHEME);
+  assert(pl_boot_style==i%3&&load_item(PL_BOOT_KEY,&value,1)&&value==i%3);
+  assert(pl_sensors==7&&nk_th()==6);
+ }
+ TAP(240,115,M_PLTHEME);FRAME("layout");
  TAP(364,302,M_PLTHEME);assert(pl_sensors==3);TAP(364,302,M_PLTHEME);assert(pl_sensors==7);
  TAP(240,395,M_HOME);
  show(M_SMART);FRAME("smart");
@@ -208,6 +271,20 @@ static void caramel_test(ctrl_status_t *st){
  for(int i=0;i<8;i++){
     pl_theme_open(M_PLSET);finger(111+86*(i%4),194+88*(i/4),0,0,60);ts+=120;lv_timer_handler();
     assert(nk_th()==i&&!rb_note);
+    assert(cur==M_PLTHEME&&pl_boot_style==PL_SIGNATURE);
+    TAP(344,115,M_PLTHEME);
+    sprintf(frame,"startup-%d-3",i);FRAME(frame);
+    show(M_BOOT);pl_boot_pm=720;
+    for(int style=0;style<3;style++){
+        pl_boot_style=style;
+        sprintf(frame,"startup-%d-%d",i,style);capture_live(frame);
+        assert(rgb[150*480+100]==lv_color_to_u16(lv_color_hex(NIGHT)));
+        uint16_t color=lv_color_to_u16(lv_color_hex(GOLD));
+        int count=0;
+        for(int j=0;j<480*480;j++)count+=rgb[j]==color;
+        assert(count>100);
+    }
+    pl_boot_style=PL_SIGNATURE;
     show(M_WATER);sprintf(frame,"water-%d",i);FRAME(frame);
     assert(rgb[190*480+52]==lv_color_to_u16(lv_color_hex(NIGHT)));
     show(M_CLEAN);sprintf(frame,"clean-%d",i);FRAME(frame);

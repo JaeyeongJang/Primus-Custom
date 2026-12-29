@@ -1,15 +1,317 @@
 let csrf='',sending=false,cooldown=0,draft
 const probes=document.querySelectorAll('[data-probe]')
+const hasControl=()=>live?.ticket&&live.ctl!=null?!!live.ctl:!!info?.edit
 function locked(){
  if(!csrf||!connected||!live||Date.now()-stamp>2600)return '연결과 로그인을 확인해 주세요.'
- if(!info?.edit)return '머신 설정 → 웹 연결 → 원격 조작 허용을 켠 뒤 홈으로 돌아오세요.'
+ if(!hasControl())return live.client?'LCD의 웹 연결에서 원격 조작을 켜세요.':'홈에서 조작을 요청한 뒤 LCD의 허용된 기기에서 승인하세요.'
+ if(!info)return '머신 정보를 확인하고 있어요.'
  if(!live.link_ok||live.scr!==1||live.act||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
  return ''
 }
 function selectionLock(){
  return locked()||(![2,3].includes(live.state)?'예열 또는 준비 상태에서 사용할 수 있습니다.':'')
 }
+// Only heater changes require a timed hold. Never queue a start or retry a command.
+const machineKeys=[...document.querySelectorAll('[data-motion],[data-stop]')]
+const cancelMotion=new WeakMap()
+const operationBits={shot:1,stop:2,steam:4,purge:8,soff:16,flush:32,hot:64,heat:128,sheat:256,hoff:512,shoff:1024}
+const motionNames={shot:'추출',stop:'전체 정지',steam:'스팀',soff:'스팀 정지',purge:'짧은 스팀',flush:'물흘리기',hot:'온수',heat:'보일러 예열 켜기',sheat:'스팀 예열 켜기',hoff:'보일러 예열 끄기',shoff:'스팀 예열 끄기'}
+let motionPending='',motionSequence=0,motionExpiry
+const doseFields={purge:'purgeTime',flush:'flushTime',hot:'hotDose'}
+let dose=null,doseAt=0,doseRevision=0,doseTimer
+function setDose(value){
+ clearTimeout(doseTimer)
+ const prev=dose
+ dose=value&&Object.hasOwn(doseFields,value.kind)&&/^[0-9a-f]{8}$/.test(value.id)&&
+  [value.ms,value.limit,value.ml,value.target].every(v=>Number.isFinite(v)&&v>=0)?value:null
+ if(prev&&(!dose||prev.kind!==dose.kind||prev.id!==dose.id)){
+  const button=$(doseFields[prev.kind]).parentElement
+  cancelMotion.get(button)?.()
+  button.style.removeProperty('--progress')
+ }
+ doseAt=performance.now()
+ if(dose)paintDose()
+}
+// Interpolate only elapsed time, briefly, between machine samples. The meter,
+// the end of dispensing and all cutoffs remain controller-owned.
+function paintDose(){
+ if(!dose)return
+ const {kind,ms,limit,ml,target}=dose,age=performance.now()-doseAt
+ const elapsed=ms+Math.min(age,500)
+ const seconds=n=>(kind==='purge'||limit%1000?Math.floor(n/100)/10:Math.floor(n/1000))+'초'
+ const value=kind==='hot'?(target?ml+'/'+target+' mL':ml+' mL · '+seconds(elapsed)):
+  limit?seconds(Math.min(elapsed,limit))+'/'+seconds(limit):seconds(elapsed)
+ const f=target?ml/target:limit?elapsed/limit:0
+ const id=doseFields[kind]
+ text(id,value)
+ $(id).parentElement.style.setProperty('--progress',Math.min(1,f).toFixed(3))
+ if(!run&&connected&&Date.now()-stamp<2500)text('stopValues',value+(kind==='hot'&&target?' · '+seconds(elapsed):''))
+ if(!document.hidden&&age<500)doseTimer=setTimeout(paintDose,100)
+}
+// Status and permission are separate: a local button or paddle can run the
+// machine while all remote operations are disabled. Never infer a command
+// from a status change. Only user input calls operate().
+function motionAccess(){
+ return !!(connected&&csrf&&!leaving&&live?.ticket&&hasControl())
+}
+// The model is only a label to help identify the request on the LCD.
+// Authorization is bound to a separate Secure, HttpOnly cookie.
+function deviceModel(){
+ const ua=navigator.userAgent
+ if(/iPad/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return 1
+ if(/iPhone|iPod/.test(ua))return 2
+ if(/Android/.test(ua))return 3
+ if(/Windows/.test(ua))return 4
+ if(/Macintosh/.test(ua))return 5
+ return /Linux/.test(ua)?6:7
+}
+let pairing=false,pairTimer
+function mayRequest(){
+ return connected&&!leaving&&csrf&&live?.client===0&&!live.pair&&!hasControl()&&Date.now()-stamp<2500
+}
+$('pairButton').onclick=async()=>{
+ if(!mayRequest()||pairing)return
+ pairing=true
+ $('pairButton').disabled=true
+ text('motionResult','')
+ try{
+  const a=await exchange(()=>writeOnce({pl:24,cmd:'pair',v:deviceModel()}))
+  if(a.code!=='pending')throw Error('기기 승인 요청을 확인해 주세요.')
+  // Display the code only once /live confirms receipt of the new cookie.
+  pairTimer=setTimeout(()=>{
+   pairing=false
+   if(connected&&!live?.pair&&!live?.client)text('motionResult','승인 번호를 확인할 수 없습니다. 쿠키 설정을 확인해 주세요.')
+   machineControls()
+  },5000)
+  wake()
+ }catch(e){pairing=false;text('motionResult',e.message)}
+ machineControls()
+}
+function motionAvailable(op){
+ if(!motionAccess())return false
+ if(dose&&op==='end'+dose.kind)return motionPending!=='stop'&&motionPending!==op
+ if(op==='stop'||op==='soff')return motionPending!=='stop'&&(op==='stop'||motionPending!=='soff'&&!!(live.ops&16))
+ if(dose)return false
+ return !document.hidden&&tab==='home'&&Date.now()-stamp<2500&&!sending&&
+  !motionPending&&Date.now()>=cooldown&&!!(live.ops&operationBits[op])
+}
+function machineActivity(){
+ const brew=live?.scr===3?(live.brief??br):null
+ // During the gap between two pours ACT_BREW can be idle. The preset
+ // clock still runs. The steam valve has a separate clock even during a shot.
+ const brewing=brew?.st===1
+ const shot=!!(live?.zero_wait||live?.act===1||brewing)
+ const water=live?.act===2?'flush':live?.act===3?'hot':''
+ const aux=dose?.kind||water
+ const steam=!!(aux==='purge'||live?.act===4||live?.ops&16||
+  num(live?.steam_elapsed_s)&&live.steam_elapsed_s>=0)
+ const active=!!(shot||steam||aux||live?.ops&2)
+ const elapsed=brewing?brew.el:live?.hist_n>0?(live.hist_n-1)/10:live?.brew_s
+ const label=live?.zero_wait?'영점 조정 중':brewing?'브루잉 중':'추출 중'
+ const state=shot&&steam?'추출 · 스팀 중':shot?label:aux?motionNames[aux]+' 중':steam?'스팀 중':''
+ return {active,shot,steam,aux,elapsed,label,state}
+}
+// Only stop commands can appear here. Keep the same controls and permission
+// checks in the modal top layer, even when a saved graph is being viewed.
+function stopDock(activity,access,fresh){
+ const dock=$('stopDock'),wide=$('wideTraces')
+ const parent=wide.open?wide:document.body
+ if(dock.parentNode!==parent)parent.append(dock)
+ const {steam,shot,state}=activity
+ const active=activity.active||!!run
+ const show=active&&(access||!connected||!!$('stopAlert').textContent)
+ dock.hidden=!show
+ document.documentElement.classList.toggle('withStop',show)
+ if(!show){
+  if(!active)text('stopAlert','')
+  return
+ }
+ const point=shot&&!live.zero_wait?run?.points.at(-1):null
+ dock.querySelector('[data-stop=soff]').hidden=!steam||!shot
+ text('stopState',!access||fresh<=0?'머신에서 직접 정지':motionPending==='stop'?'정지 요청 중':
+  state||'상태 확인 중')
+ if(!dose||point||!access||fresh<=0)text('stopValues',!access||fresh<=0?'상태 미확인':point?fmt(point[0],' s')+(num(point[3])?' · '+fmt(point[3],' g'):''):
+  steam&&live.steam_elapsed_s>=0?clock(live.steam_elapsed_s):'')
+}
+$('wideTraces').addEventListener('close',()=>machineControls())
+function machineControls(){
+ const enabled=motionAccess(),activity=machineActivity()
+ const {shot,steam,aux}=activity
+ const fresh=2500-(Date.now()-stamp)
+ const known=connected&&fresh>0
+ stopDock(activity,enabled,fresh)
+ clearTimeout(motionExpiry)
+ if(known)motionExpiry=setTimeout(machineControls,fresh+1)
+ const fullSteam=steam&&aux!=='purge'
+ if(pairing&&(live?.pair||live?.client)){clearTimeout(pairTimer);pairing=false}
+ const request=mayRequest()
+ $('pairButton').hidden=!request
+ $('pairButton').disabled=!!pairing
+ $('motionState').hidden=!!request
+ $('pairNotice').hidden=!known||!live?.pair
+ text('pairCode',known&&live?.pair?String(live.pair):'')
+ text('shotLabel',known&&shot?activity.label:'추출')
+ text('shotTime',known&&shot&&!live.zero_wait?clock(activity.elapsed):'')
+ text('steamTime',known&&fullSteam&&live.steam_elapsed_s>=0?clock(live.steam_elapsed_s):'')
+ if(dose?.kind!=='purge')text('purgeTime',num(live?.purge_ds)?(live.purge_ds/10).toFixed(1)+'초':'')
+ if(dose?.kind!=='flush')text('flushTime',aux==='flush'?'':num(info?.flush_s)?info.flush_s+'초':'')
+ if(dose?.kind!=='hot')text('hotDose',aux==='hot'?'':num(info?.hot_water_ml)?info.hot_water_ml?info.hot_water_ml+' mL':'수동':'')
+ for(const [id,on] of [['heatHint',live?.heat],['steamHint',live?.steam]]){
+  const b=$(id).closest('button'),known=connected&&fresh>0&&on!=null
+  text(id,known?(on?'ON':'OFF'):'—')
+  b.classList.toggle('heated',known&&!!on)
+  b.setAttribute('aria-pressed',known?String(!!on):'mixed')
+ }
+ text('motionState',motionPending?(motionNames[motionPending]||'정지')+' 요청 중':!connected?'연결 대기':fresh<=0?'상태 확인 중':
+  live.pair?'승인 대기':!enabled?(live.paused&&live.client?'조작 일시 중지':'읽기 전용'):
+  activity.state?activity.state:
+  !live.heat?'가열 꺼짐':live.state===2?'예열 중':live.ops&1?'추출 준비':live.ops&4?'스팀 준비':'대기')
+ for(const b of machineKeys){
+  const key=b.dataset.motion||b.dataset.stop
+  const ending=dose?.kind===key
+  const op=ending||key==='soff'&&dose?.kind==='purge'?'end'+dose.kind:key==='steam'&&fullSteam?'soff':key==='heat'&&live?.heat?'hoff':
+   key==='sheat'&&live?.steam?'shoff':key
+  const stopping=enabled&&(ending||key==='steam'&&op==='soff'&&!!(live.ops&16))
+  const running=stopping||known&&(key==='shot'?shot:key==='steam'?fullSteam:aux===key)
+  if(b.dataset.motion&&(key==='steam'||key in doseFields)){
+   const title=motionNames[key]+(stopping?' 정지':running?' 중':'')
+   const label=b.querySelector('span')
+   if(label.textContent!==title)label.textContent=title
+   if(stopping!==b.classList.contains('stopping'))
+    b.querySelector('path').setAttribute('d',paths[stopping?'stop':b.dataset.icon])
+   b.classList.toggle('stopping',stopping)
+   b.classList.toggle('doseActive',running&&ending)
+  }
+  b.classList.toggle('running',running)
+  b.classList.toggle('stopReady',key==='stop'&&activity.active&&enabled)
+  const disabled=running&&!stopping||!motionAvailable(op)||!!b.dataset.stop&&(b.hidden||$('stopDock').hidden)
+  if(disabled||op!==b.dataset.op)cancelMotion.get(b)?.()
+  b.dataset.op=op
+  b.disabled=disabled
+ }
+}
+async function operate(op){
+ if(!motionAvailable(op))return
+ const ending=op.startsWith('end')
+ const stop=op==='stop'||op==='soff'||ending,seq=++motionSequence
+ const rev=ending?dose.id:stop?'00000000':live.ticket
+ motionPending=op
+ text('stopAlert','')
+ machineControls()
+ text('motionResult','')
+ try{
+  const a=await writeOnce({pl:23,cmd:op,v:0,rev})
+  if(seq===motionSequence){
+   if(a.code==='accepted'&&(a.aux||ending||op==='stop'||op==='soff'&&dose?.kind==='purge')){
+    doseRevision++
+    setDose(a.aux)
+    // Keep the same tap target reachable if the dock just covered it.
+    if(a.aux&&dose)requestAnimationFrame(()=>{
+     if(dose?.id!==a.aux.id||dose.kind!==op||tab!=='home'||modalScroll)return
+     const rect=$(doseFields[op]).parentElement.getBoundingClientRect()
+     const edge=$('stopDock').getBoundingClientRect().top
+     if(rect.top>0&&rect.top<innerHeight&&rect.bottom>edge)window.scrollBy(0,rect.bottom-edge+10)
+    })
+   }
+   text('motionResult',a.code==='accepted'?'':'머신 상태를 확인하세요.')
+   if(stop&&a.code!=='accepted')text('stopAlert','정지 미확인 · 즉시 머신에서 직접 정지하세요.')
+  }
+ }catch(e){
+  if(seq===motionSequence&&ending&&e.code==='changed'){
+   text('motionResult','이미 끝났거나 다른 동작으로 바뀌었습니다.')
+   return
+  }
+  if(seq===motionSequence&&stop)text('stopAlert','정지 미확인 · 즉시 머신에서 직접 정지하세요.')
+  if(seq===motionSequence)text('motionResult',stop?'정지 미확인 · 즉시 머신에서 직접 정지하세요.':e.code==='busy'?'머신 상태가 바뀌었어요. LCD와 연결을 확인하세요.':e.message)
+ }finally{
+  if(seq===motionSequence){
+   motionPending='';cooldown=Date.now()+750
+   machineControls();setTimeout(machineControls,770)
+   clearTimeout(timer);timer=setTimeout(poll,10)
+  }
+ }
+}
+function bindPreheat(b){
+ let pending=null
+ function cancel(){
+  if(pending)clearTimeout(pending.timer)
+  pending=null
+  b.classList.remove('holding')
+ }
+ function begin(){
+  if(pending||!motionAvailable(b.dataset.op))return
+  const op=b.dataset.op
+  b.classList.add('holding')
+  pending={timer:setTimeout(()=>{
+   cancel()
+   operate(op)
+  },500)}
+ }
+ cancelMotion.set(b,cancel)
+ b.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary){cancel();return}
+  b.setPointerCapture(e.pointerId)
+  begin()
+ }
+ b.onpointermove=e=>{
+  if(pending&&!b.contains(document.elementFromPoint(e.clientX,e.clientY)))cancel()
+ }
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=b.onblur=cancel
+ b.oncontextmenu=e=>e.preventDefault()
+ b.onkeydown=e=>{
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)begin()}
+  if(e.key==='Escape')cancel()
+ }
+ b.onkeyup=e=>{if(e.key==='Enter'||e.key===' ')cancel()}
+ window.addEventListener('blur',cancel)
+ document.addEventListener('visibilitychange',cancel)
+}
+for(const b of machineKeys){
+ if(b.classList.contains('preheat')){bindPreheat(b);continue}
+ // Retain the initial action so a status change under the finger or a held
+ // space key cannot convert a dose stop into a new start.
+ let tap=null,space=null
+ const cancel=()=>{tap=space=null}
+ const intent=()=>({op:b.dataset.op,doseId:dose?.id,profile:live.prof,duration:live.purge_ds})
+ function commit(start){
+  if(!start||start.op!==b.dataset.op)return
+  if(start.op.startsWith('end')&&start.doseId!==dose?.id)return
+  if(start.op==='shot'&&start.profile!==live?.prof)return
+  if(start.op==='purge'&&start.duration!==live?.purge_ds)return
+  operate(start.op)
+ }
+ cancelMotion.set(b,cancel)
+ b.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary||!motionAvailable(b.dataset.op)){cancel();return}
+  tap={...intent(),x:e.clientX,y:e.clientY}
+ }
+ b.onpointermove=e=>{
+  if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>12)cancel()
+ }
+ b.onpointercancel=b.onblur=cancel
+ b.oncontextmenu=e=>{cancel();e.preventDefault()}
+ b.onkeydown=e=>{
+  if(e.key==='Escape')cancel()
+  if(e.key===' '){
+   e.preventDefault()
+   if(!e.repeat&&motionAvailable(b.dataset.op))space=intent()
+  }else if(e.repeat)e.preventDefault()
+ }
+ b.onkeyup=e=>{
+  if(e.key!==' ')return
+  e.preventDefault()
+  const start=space;cancel();commit(start)
+ }
+ b.onclick=e=>{
+  const start=tap;cancel()
+  if(e.detail)commit(start)
+  else operate(b.dataset.op) // Enter and assistive technology.
+ }
+ window.addEventListener('blur',cancel)
+ document.addEventListener('visibilitychange',cancel)
+}
 function refreshControls(){
+ machineControls()
  const reason=locked(),blocked=!!reason||sending||Date.now()<cooldown,wait=selectionLock(),transferWait=transferLock()
  text('permission',reason||'머신 화면을 터치한 뒤에는 3초간 기다려 주세요.')
  const scaleWait=wait||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
@@ -64,7 +366,7 @@ async function command(out,task){
 function post(data){return exchange(()=>writeOnce(data))}
 async function writeOnce(data){
  const body=JSON.stringify({pl:9,...data})
- if(locked())throw Error(locked())
+ if(data.pl!==23&&data.pl!==24&&locked())throw Error(locked())
  if(body.length>4096)throw Error('단계 데이터가 너무 큽니다.')
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),4500)
  let a
@@ -98,7 +400,7 @@ function addRow(row){
   field('주입량 g',id+0,x,5,500,5)+field('시작 시각 s',id+1,t,0,n?600:0,5)+field('유량 mL/s',id+2,r,.5,10,.5)+field('램프업 s',id+3,c,0,600,.5):
   field('목표 '+unit(draft.base.k),id+0,x,0,draft.base.mhi,.1)+field('시간 s',id+1,t,1,120,.5)+field('램프 s',id+2,r,0,120,.5)+
   choice('종료 조건',id+3,c,['없음','무게 g','압력 bar','유량 mL/s'])+choice('방향',id+4,h,['이하','이상'])+field('종료값',id+5,e,0,100,.1)
- list.insertAdjacentHTML('beforeend','<fieldset><legend>'+(b?n?n+'차 주입':'적심':(n+1)+'단계')+'</legend><div class="inputs'+(b?' brewFields':'')+'">'+contents+'</div></fieldset>')
+ list.insertAdjacentHTML('beforeend','<fieldset><legend></legend><button type="button" class="dropStep">'+icon('trash')+'삭제</button><div class="inputs'+(b?' brewFields':'')+'">'+contents+'</div></fieldset>')
  if(b&&!n)$(id+1).readOnly=true
 }
 function labelGoal(){
@@ -106,7 +408,19 @@ function labelGoal(){
  if(!list)return
  const n=list.children.length
  $('add').disabled=n>=stepLimit()
- $('drop').disabled=n<=1
+ // Re-index in place so deleting a middle step keeps unsaved values and selections.
+ Array.from(list.children).forEach((row,j)=>{
+  const label=draft.b?j?j+'차 주입':'적심':(j+1)+'단계'
+  row.querySelector('legend').textContent=label
+  const remove=row.querySelector('.dropStep')
+  remove.setAttribute('aria-label',label+' 삭제')
+  remove.disabled=n===1
+  const inputs=row.querySelectorAll('input,select')
+  inputs.forEach((input,i)=>input.id='r'+j+'_'+i)
+  if(draft.b&&!j){
+   inputs[1].value=0;inputs[1].max=0;inputs[1].readOnly=true
+  }
+ })
  text('stepCount',n+' / '+stepLimit())
  if(draft.b)return
  for(const [j,row] of Array.from(list.children).entries()){
@@ -146,7 +460,7 @@ function showEditor(data){
   choice('종료 기준','pi0',p[0],['꺼짐','시간','부피'])+choice('방식','pi1',p[1],['압력','유량'])+
   field('압력 bar','pi2',p[2],0,6,.1)+field('유량 mL/s','pi3',p[3],0,6,.1)+field('시간 s','pi4',p[4],0,30)+field('부피 mL','pi5',p[5],0,60)+field('대기 s','pi6',p[6],0,30)+'</div></details>'
  $('fields').innerHTML=s+(editable?
-  '<div class="stepsBar"><h3>'+(b?'주입 순서':'추출 단계')+' <span class="sub" id="stepCount"></span></h3><button type="button" id="drop">마지막 삭제</button></div><p class="sub">'+
+  '<div class="stepsBar"><h3>'+(b?'주입 순서':'추출 단계')+' <span class="sub" id="stepCount"></span></h3><small>최소 1개</small></div><p class="sub">'+
   (b?'적심은 0초에 시작합니다. 유량은 0.5~9 mL/s이고 10을 입력하면 최대 유량을 사용합니다.':'단계 시간은 1~120초입니다. 마지막 단계의 종료 조건을 무게로 설정하면 목표 무게로 사용합니다.')+
   '</p><div id="steps"></div><button type="button" id="add" class="soft">'+icon('plus')+(b?'주입 추가':'단계 추가')+'</button>':
   '<p class="sub">기본 프로필의 단계는 보관함에 복사한 뒤 수정할 수 있습니다.</p>')
@@ -163,7 +477,13 @@ function showEditor(data){
    addRow();labelGoal()
    $('steps').lastElementChild.scrollIntoView({block:'center'})
   }
-  $('drop').onclick=()=>{if($('steps').children.length>1)$('steps').lastElementChild.remove();labelGoal()}
+  $('steps').onclick=e=>{
+   const button=e.target.closest('.dropStep')
+   if(!button||sending||$('steps').children.length<=1)return
+   const row=button.closest('fieldset'),next=row.nextElementSibling||row.previousElementSibling
+   row.remove();labelGoal()
+   next.tabIndex=-1;next.focus({preventScroll:true})
+  }
   if($('kind'))$('kind').onchange=()=>{
    const k=val('kind'),hi=k?8:12
    draft.base={...draft.base,k,mhi:hi}
@@ -178,11 +498,11 @@ function showEditor(data){
    }
   }
  }
- refreshControls();$('editor').showModal();$('editor').scrollTop=0
+ refreshControls();showDialog($('editor'));$('editor').scrollTop=0
 }
 $('editE').onclick=()=>openEdit(false)
 $('editB').onclick=()=>openEdit(true)
-$('cancel').onclick=()=>$('editor').close()
+$('cancel').onclick=()=>closeDialog($('editor'))
 $('editor').oncancel=e=>{if(sending)e.preventDefault()}
 function encodedName(name){
  const bytes=new TextEncoder().encode(name)
@@ -190,6 +510,76 @@ function encodedName(name){
   throw Error('이름은 한글 10자 또는 영문 24자 이내로 입력하세요. 혼합 시 최대 32바이트입니다.')
  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
 }
+let errorId=0
+function fieldMessage(input,commit){
+ input.setCustomValidity('')
+ if(!input.willValidate)return ''
+ if(input.id==='nm'){
+  const title=input.value.trim()
+  if(!title)return commit?'프로필 이름을 입력하세요.':''
+  if(!draft.b)try{encodedName(title)}catch(e){return e.message}
+  if(draft.library&&recipeList(draft.b).some(r=>r.id!==draft.item?.id&&r.title===title))
+   return '내 보관함에 같은 이름이 있습니다.'
+ }
+ if(draft.b&&/^r\d+_2$/.test(input.id)&&input.valueAsNumber===9.5)
+  return '9.5 mL/s는 지원되지 않습니다. 9 또는 10(최대)을 선택하세요.'
+ if(!commit&&!input.value)return ''
+ if(!input.validity.valid){
+  if(input.validity.badInput||input.validity.valueMissing)return '값을 입력하세요.'
+  if(input.type==='number')return input.min+'~'+input.max+' 범위에서 '+input.step+' 단위로 입력하세요.'
+  return input.validationMessage
+ }
+ return ''
+}
+function markField(input,message){
+ input.setCustomValidity(message)
+ let note=input.nextElementSibling
+ if(!message){
+  input.removeAttribute('aria-invalid')
+  input.removeAttribute('aria-describedby')
+  note?.remove()
+  return
+ }
+ if(!note){
+  note=document.createElement('small')
+  note.className='fieldError';note.id='error'+(++errorId)
+  input.after(note)
+ }
+ input.setAttribute('aria-invalid','true')
+ input.setAttribute('aria-describedby',note.id)
+ note.textContent=message
+}
+function revealField(input,message){
+ const dlg=$('editor'),details=input.closest('details')
+ if(details)details.open=true
+ markField(input,message)
+ text('feedback','표시한 항목을 확인하세요.')
+ input.focus({preventScroll:true})
+ centerField(dlg,input)
+}
+function centerField(dlg,input){
+ // Move only the editor, keeping the field between its sticky controls.
+ const top=dlg.querySelector('.dialogHeading').getBoundingClientRect().bottom
+ const bottom=dlg.querySelector('.dialogFoot').getBoundingClientRect().top
+ const box=input.parentElement.getBoundingClientRect()
+ dlg.scrollTop+=box.top-top-Math.max(0,(bottom-top-box.height)/2)
+}
+window.addEventListener('resize',()=>{
+ const field=document.activeElement
+ if($('editor').open&&field.matches('#fields [aria-invalid=true]'))centerField($('editor'),field)
+})
+function rejectField(id,message){
+ revealField($(id),message)
+ throw Error('표시한 항목을 확인하세요.')
+}
+$('fields').oninput=e=>{
+ const field=e.target
+ if(!field.matches('input,select')||e.isComposing)return
+ markField(field,fieldMessage(field,false))
+ if($('feedback').textContent==='표시한 항목을 확인하세요.')text('feedback','')
+}
+$('fields').oncompositionend=e=>markField(e.target,fieldMessage(e.target,false))
+$('editForm').noValidate=true
 function sameProfile(a,b){
  if(!a||!b)return false
  // A website update may add a revision to an already queued machine edit.
@@ -200,11 +590,12 @@ function changes({b,i,base:d,library}){
  const req={cmd:b?'bset':'pset',v:i},expected={}
  if(d.rev)req.rev=d.rev
  const rows=Array.from($('steps')?.children||[],row=>Array.from(row.querySelectorAll('input,select'),e=>Number(e.value)))
+ if($('steps')&&!rows.length)throw Error('한 단계 이상 입력하세요.')
  if(b){
   rows.forEach(([g,t,f,r],j)=>{
-   if(j&&t<=rows[j-1][1])throw Error(j+'차 주입 시작 시각은 앞 주입보다 늦어야 합니다.')
-   if(f===9.5)throw Error('9.5 mL/s는 지원되지 않습니다. 9 또는 10(최대)을 선택하세요.')
-   if(r&&(r<2.5||r>g/f-(g/f>4?2.5:0)))throw Error((j?j+'차 주입':'적심')+'의 램프업 시간을 확인하세요. 사용하지 않으면 0을 입력하세요.')
+   if(j&&t<=rows[j-1][1])rejectField('r'+j+'_1',j+'차 주입 시작 시각은 앞 주입보다 늦어야 합니다.')
+   if(f===9.5)rejectField('r'+j+'_2','9.5 mL/s는 지원되지 않습니다. 9 또는 10(최대)을 선택하세요.')
+   if(r&&(r<2.5||r>g/f-(g/f>4?2.5:0)))rejectField('r'+j+'_3','램프업 시간을 확인하세요. 사용하지 않으면 0을 입력하세요.')
   })
   req.bt=val('bt');req.bp=rows.map(r=>r.join(',')).join(';')
   expected.t=req.bt;expected.n=rows.length;expected.ro=rows.map(([g,,f])=>g/f>4?2.5:0)
@@ -212,7 +603,8 @@ function changes({b,i,base:d,library}){
  }else{
   const p=d.pi.map((_,j)=>val('pi'+j))
   if(library||!equal(p,d.pi)){
-   if(p[0]&&(p[p[1]+2]<.5||!p[p[0]+3]))throw Error('프리인퓨전 설정값을 확인하세요.')
+   if(p[0]&&p[p[1]+2]<.5)rejectField('pi'+(p[1]+2),'0.5 이상 입력하세요.')
+   if(p[0]&&!p[p[0]+3])rejectField('pi'+(p[0]+3),'프리인퓨전 종료 기준은 1 이상이어야 합니다.')
    p[2]=Math.max(.5,p[2]);p[3]=Math.max(.5,p[3]);p[4]||=1;p[5]||=1
    expected.pi=p;req.pi=p.join(',')
   }
@@ -224,9 +616,10 @@ function changes({b,i,base:d,library}){
    for(const row of rows)if(!row[3])row[4]=row[5]=0
    if(library||!equal(rows,d.s)||m!==d.m||sc!==d.sc||w!==d.w){
     rows.forEach(([x,t,r,c,,e],j)=>{
-     if(x>m)throw Error((j+1)+'단계 목표가 설정한 최대값을 넘습니다.')
-     if(t<1||r>t)throw Error((j+1)+'단계 시간, 램프 또는 종료 조건을 확인하세요.')
-     if(c===1&&(!sc||e<.5||e>w||!Number.isInteger(e*2)))throw Error((j+1)+'단계 종료 무게와 저울 사용 설정을 확인하세요.')
+     if(x>m)rejectField('r'+j+'_0','목표가 최대값 '+m+' '+unit(d.k)+'을 넘습니다.')
+     if(t<1||r>t)rejectField('r'+j+'_2','램프 시간은 단계 시간 이하여야 합니다.')
+     if(c===1&&!sc)rejectField('useScale',(j+1)+'단계에서 무게로 종료하려면 저울을 사용하세요.')
+     if(c===1&&(e<.5||e>w||!Number.isInteger(e*2)))rejectField(j===rows.length-1?'tg':'r'+j+'_5','0.5~'+w+' g 범위에서 0.5 g 단위로 입력하세요.')
     })
     Object.assign(req,{m,sc,w,k:d.k,s:rows.map(r=>r.join(',')).join(';')})
     const last=rows[rows.length-1]
@@ -240,12 +633,18 @@ function changes({b,i,base:d,library}){
 }
 $('editForm').onsubmit=e=>{
  e.preventDefault()
+ if(sending||$('save').disabled)return
+ for(const field of $('fields').querySelectorAll('input,select')){
+  const error=fieldMessage(field,true)
+  if(error)return revealField(field,error)
+  if(field.hasAttribute('aria-invalid'))markField(field,'')
+ }
  if(draft.library)return saveRecipe(draft)
  const {i,b,title,base}=draft
  if(queueMode(draft))return enqueue(draft)
  command('feedback',async()=>{
   const {req,matches}=changes(draft)
-  if(!confirm(title+'의 기존 설정을 머신에 덮어쓸까요? 추출은 시작되지 않습니다.'))return text('feedback','저장을 취소했습니다.')
+  if(!confirmDialog(title+'의 기존 설정을 머신에 덮어쓸까요? 추출은 시작되지 않습니다.'))return text('feedback','저장을 취소했습니다.')
   const read=async()=>b?(await get('/brew')).ps[i]:await get('/prof?i='+i)
   if(!sameProfile(await read(),base))throw Error('머신의 설정이 바뀌었습니다. 닫고 다시 읽어 주세요.')
   await post(req)
@@ -255,7 +654,7 @@ $('editForm').onsubmit=e=>{
   if(!b&&result)await saveDetail(result)
   if(b&&result){br.ps[i]=result;await cacheItem('brew',{ps:br.ps,cur:br.cur,st:0,tn:br.tn})}
   render()
-  $('editor').close()
+  closeDialog($('editor'))
   const message=matches(result)?'저장 후 머신에서 다시 읽어 확인했습니다.':'저장 응답과 요청값이 다릅니다. 머신의 보정값을 확인하세요.'
   text('saved',title+' · '+message);$('saved').scrollIntoView({block:'center'})
  })
@@ -302,7 +701,7 @@ function applySelection(b){
  if(!item||(!b&&item.i!==i))return
  const name=b?brewName(i):item.n
  command(out,async()=>{
-  if(!confirm('머신에 “'+name+'”을 적용할까요? 추출은 시작되지 않습니다.'))return text(out,'선택을 취소했습니다.')
+  if(!confirmDialog('머신에 “'+name+'”을 적용할까요? 추출은 시작되지 않습니다.'))return text(out,'선택을 취소했습니다.')
   const before=await get(b?'/brew':'/prof?i='+i)
   if(!equal(item,b?before.ps[i]:before)||i!==(b?preset:selected))
    throw Error('선택이나 설정이 바뀌었습니다. 다시 읽어 주세요.')

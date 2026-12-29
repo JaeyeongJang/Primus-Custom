@@ -1,5 +1,6 @@
 """Opt-in, single-owner HTTPS mirror for the ESP32-S3 Arduino/IDF 4.4 port."""
 from pathlib import Path
+from hashlib import sha256
 import json
 import ssl
 
@@ -9,6 +10,9 @@ def configure(fw, port, cert_dir, replace, write):
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key, password='')
     pem = cert.read_text('ascii').strip()+'\n'
+    issuer = sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+    handler = fw / 'src/web/nk_mirror.c'
+    write(handler, f'#define PL_PRIVATE_ISSUER "{issuer}"\n' + handler.read_text())
     secret = key.read_text('ascii').strip()+'\n'
     if not pem.startswith('-----BEGIN CERTIFICATE-----') or not secret.startswith(('-----BEGIN PRIVATE KEY-----','-----BEGIN EC PRIVATE KEY-----')):
         raise ValueError('Use device-specific PEM certificate and unencrypted EC key')

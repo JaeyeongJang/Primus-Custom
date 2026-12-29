@@ -15,7 +15,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
-exe = Path(os.getenv('LCD_OBJECTS', root / 'build/host22')) / 'test22'
+motion = os.getenv('PL_MOTION') == '1'
+shots = Path(os.environ['PL_ACCESS_SHOTS']).resolve() if os.getenv('PL_ACCESS_SHOTS') else None
+exe = Path(os.getenv('LCD_OBJECTS', root / 'build/host23')) / ('steam_time' if motion else 'test23')
 
 
 def exercise(engine, browser, proc):
@@ -27,12 +29,21 @@ def exercise(engine, browser, proc):
 
     address, pin, slot = line().split()
     lock = threading.Lock()
-    ctx = browser.new_context(ignore_https_errors=True, viewport={'width': 820, 'height': 1100})
+    options = {'device_scale_factor':2, 'has_touch':True, 'user_agent':
+               'Mozilla/5.0 (iPad; CPU OS 18_4 like Mac OS X) AppleWebKit/605.1.15 Version/18.4 Mobile/15E148 Safari/604.1'} if shots else {}
+    ctx = browser.new_context(ignore_https_errors=True, viewport={'width': 820, 'height': 1100}, **options)
     page = ctx.new_page()
     page.set_default_timeout(10000)
     errors, requests = [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('dialog', lambda d: d.accept())
+
+    def lcd(event):
+        # No browser route maps to these inputs. They simulate actions at the LCD.
+        with lock:
+            proc.stdin.write(('@lcd\n'+event+'\n').encode())
+            proc.stdin.flush()
+            assert line()=='OK'
 
     def wait(expr):
         for _ in range(120):
@@ -40,6 +51,14 @@ def exercise(engine, browser, proc):
                 return
             page.wait_for_timeout(100)
         raise AssertionError(expr)
+
+    def snap(label):
+        if not shots:return
+        viewport=page.viewport_size
+        page.set_viewport_size({'width':390,'height':1000})
+        page.evaluate('document.fonts.ready')
+        page.locator('.machineBox').screenshot(path=shots/(label+'.png'),animations='disabled')
+        page.set_viewport_size(viewport)
 
     class Site(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -102,9 +121,38 @@ def exercise(engine, browser, proc):
         expect(page.locator('#app')).to_be_visible()
         page.goto(origin+'/')
         expect(page).to_have_url(origin+'/a/primus.html')
-        wait("connected && info?.edit && profiles && br && detail")
+        wait("connected && info && profiles && br && detail && live?.client===0")
+        assert page.evaluate("!live.ctl && !info.edit && !live.ops && !!locked()")
+        assert not page.locator('[data-motion]:enabled').count()
+        snap('web-before')
+        page.click('#pairButton')
+        wait('live?.pair && !pairing')
+        code = page.evaluate('live.pair')
+        expect(page.locator('#pairCode')).to_have_text(str(code))
+        snap('web-pending')
+        assert 1000<=code<=9999 and not page.locator('[data-motion]:enabled').count()
+        grant = next(c for c in ctx.cookies() if c['name']=='__Host-plc')
+        assert grant['secure'] and grant['httpOnly'] and grant['sameSite']=='Strict'
+        assert not page.evaluate("document.cookie.includes('__Host-plc')")
+        lcd('approve '+str(code))
+        wait(f"live.ctl && live.client==={code} && !live.pair && info?.edit")
+        expect(page.locator('#pairButton')).to_be_hidden()
+        expect(page.locator('#pairNotice')).to_be_hidden()
+        snap('web-approved')
+        assert requests.count(('/ctl',200))==1
+        print('PASS',engine,'PIN-only read access, HttpOnly browser enrollment and LCD approval')
+        requests.clear()
+        if motion:
+            check_motion(page, lcd, wait, requests)
+            assert not errors, errors
+            print('PASS',engine,'web buttons ↔ controller on RAM-backed LCD, simultaneous extraction and steam')
+            return
         assert page.evaluate("!locked() && br.ps.length===3 && profiles.list.length>=2")
         assert page.evaluate('info.sm_goals===3')
+        expect(page.locator('#scale .scaleBattery')).to_have_text('80%')
+        page.click('nav [data-tab=device]')
+        page.locator('#deviceCards summary').nth(1).click()
+        expect(page.locator('#deviceCards .scaleBattery')).to_have_text('80%')
         labels=page.evaluate('''[0,1,2,3].map(sm_goals=>smartTargets({sm_goals,sm_s:30,sm_g:36}))''')
         assert labels[0]=='직접 정지' and labels[3]==labels[1]+' / '+labels[2]
         assert labels[1].endswith(' s') and labels[2].endswith(' g')
@@ -138,7 +186,7 @@ def exercise(engine, browser, proc):
         page.click('#newE')
         page.fill('#nm','에티오피아')
         page.fill('#r0_0','2.5')
-        page.select_option('#r3_3','1')
+        page.select_option('#r1_3','1')
         page.fill('#tg','34')
         page.click('#save')
         expect(page.locator('#editor')).to_be_hidden()
@@ -157,8 +205,7 @@ def exercise(engine, browser, proc):
         page.click('#cloneE')
         page.fill('#nm','유량 테스트')
         page.select_option('#kind','1')
-        page.fill('#r2_0','4')
-        page.fill('#r3_0','4')
+        page.fill('#r1_0','4')
         page.click('#save')
         expect(page.locator('#profiles [data-recipe]')).to_have_count(2)
         page.fill('#findE','유량')
@@ -240,6 +287,63 @@ def exercise(engine, browser, proc):
             assert page.evaluate("!run && !live.zero_wait && live.act===0")
         assert requests.count(('/ctl',200))==9 and not errors,errors
         print('PASS',engine,'auto-tare preference round trip without a shot')
+        # A second browser on the same IP has independent credentials.
+        peer = browser.new_context(ignore_https_errors=True)
+        other = peer.new_page()
+        other.set_default_timeout(10000)
+        other.on('pageerror',lambda e:errors.append(str(e)))
+        other.goto(origin+'/')
+        other.check('#remember')
+        other.fill('#pin',pin)
+        other.click('#submit')
+        expect(other.locator('#app')).to_be_visible()
+        other.goto(origin+'/a/primus.html')
+        expect(other.locator('#pairButton')).to_be_visible()
+        assert other.evaluate("connected&&!live.ctl&&!live.ops&&!live.client")
+        # The server must also enforce this on an otherwise valid request.
+        refused="""async()=>{try{await writeOnce({pl:23,cmd:'stop',v:0,rev:'00000000'})}
+                  catch(e){return e.code==='off'}return false}"""
+        assert other.evaluate(refused)
+        other.click('#pairButton')
+        other.wait_for_function('()=>live?.pair&&!pairing')
+        lcd('expire')
+        expect(other.locator('#pairNotice')).to_be_hidden()
+        expect(other.locator('#pairButton')).to_be_visible()
+        other.click('#pairButton')
+        other.wait_for_function('()=>live?.pair&&!pairing')
+        peer_code=other.evaluate('live.pair')
+        assert peer_code!=code
+        lcd('approve '+str(peer_code))
+        other.wait_for_function(f'()=>live.ctl&&live.client==={peer_code}&&info?.edit')
+        wait(f'live.ctl&&live.client==={code}')
+        lcd('pause')
+        wait('!live.ctl&&live.paused&&!info.edit')
+        other.wait_for_function('()=>!live.ctl&&live.paused')
+        expect(other.locator('#pairButton')).to_be_hidden()
+        lcd('resume')
+        other.wait_for_function('()=>live.ctl')
+        wait('live.ctl')
+        before=requests.count(('/ctl',200))
+        lcd('delete '+str(code))
+        wait('!live.ctl&&!live.client&&!live.ops&&!info.edit')
+        assert page.evaluate(refused)
+        assert not page.locator('[data-motion]:enabled').count()
+        expect(page.locator('#pairButton')).to_be_visible()
+        assert other.evaluate("live.ctl&&info.edit")
+        snap('web-removed')
+        # Drop all sessions while preserving the machine's settings and cookies.
+        # Keep the two pages open. They must reconnect without user intervention.
+        for p in (page,other):
+            p.evaluate('window.previousSession=csrf')
+        lcd('restart')
+        for p in (page,other):
+            p.wait_for_function('()=>connected&&info&&csrf&&csrf!==window.previousSession')
+        wait('connected&&info&&!live.ctl&&!live.client&&!info.edit')
+        other.wait_for_function(f'()=>connected&&live.ctl&&live.client==={peer_code}&&info?.edit')
+        assert page.evaluate(refused)
+        assert requests.count(('/ctl',200))==before and not errors,errors
+        peer.close()
+        print('PASS',engine,'two browsers on one IP, expiration, pause, deletion, independent rights after restart')
     except Exception:
         print('Recent routes',requests[-14:],'errors',errors)
         print(page.locator('body').inner_text()[-830:])
@@ -253,12 +357,67 @@ def exercise(engine, browser, proc):
         server.server_close()
 
 
+def check_motion(page, lcd, wait, requests):
+    """Exercise the real buttons, HTTP handler and controller with no physical HAL."""
+    def key(name):
+        return page.locator('[data-motion='+name+']')
+
+    def press(name, until, hold=False):
+        button=key(name)
+        expect(button).to_be_enabled(timeout=6000)
+        count=requests.count(('/ctl',200))
+        button.click(delay=600 if hold else 40)
+        wait('!motionPending && ('+until+')')
+        assert requests.count(('/ctl',200))==count+1, name
+
+    page.set_viewport_size({'width':1366,'height':1170})
+    wait('live.ops&1')
+    for name in ('flush','hot','purge'):
+        press(name,f"dose?.kind==='{name}' && live.aux?.kind==='{name}'")
+        expect(key(name)).to_contain_text('정지')
+        press(name,"!dose && !live.aux && !(live.ops&2)")
+    for name in ('flush','hot','steam'):
+        writes=requests.count(('/ctl',200))
+        lcd(name)
+        expect(key(name)).to_contain_text('정지')
+        assert requests.count(('/ctl',200))==writes
+        press(name,'!dose && !live.aux && !(live.ops&2)')
+    press('shot','live.act===1')
+    expect(key('shot')).to_contain_text('추출 중')
+    expect(key('shot')).to_be_disabled()
+    press('steam','live.act===1 && (live.ops&16)')
+    expect(key('steam')).to_contain_text('스팀 정지')
+    press('steam','live.act===1 && !(live.ops&16)')
+    press('stop','!live.act && !(live.ops&2)')
+    lcd('ready')
+    wait('live.ops&1')
+    writes=requests.count(('/ctl',200))
+    lcd('shot')
+    expect(key('shot')).to_contain_text('추출 중')
+    lcd('steam')
+    expect(key('steam')).to_contain_text('스팀 정지')
+    assert requests.count(('/ctl',200))==writes
+    press('stop','!live.act && !(live.ops&2)')
+    lcd('ready')
+    wait('live.ops&512')
+    press('sheat','!live.steam && live.heat',True)
+    press('sheat','live.steam && live.heat',True)
+    press('heat','!live.heat && !live.steam',True)
+    press('heat','live.heat && !live.steam && !(live.ops&1)',True)
+    press('sheat','live.heat && live.steam && !(live.ops&4)',True)
+    expect(key('shot')).to_be_disabled()
+    expect(key('steam')).to_be_disabled()
+    assert not any(path=='/ctl' and status!=200 for path,status in requests)
+
+
 if __name__ == '__main__':
+    if shots:shots.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
         for name in sys.argv[1:] or ['chromium']:
             engine = getattr(pw,name)
             browser = engine.launch(executable_path=shutil.which('chromium') if name=='chromium' else engine.executable_path)
-            with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            with subprocess.Popen([exe.resolve()], cwd=shots, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=None if os.getenv('PL_LCD_LOG') else subprocess.DEVNULL,
                                   env={**os.environ, 'PL_WEB_PIPE':'1'}) as lcd:
                 try:
                     exercise(name,browser,lcd)

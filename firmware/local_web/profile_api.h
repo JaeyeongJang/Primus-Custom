@@ -9,6 +9,14 @@ typedef struct {
 } pl_espresso_t;
 #define UI_BR_POURS 13
 typedef struct {
+    uint32_t rev;
+    int cur, st, index, n;
+    bool pour;
+    float elapsed, grams, left[UI_BR_POURS];
+    char end[96];
+} pl_brew_live_t;
+void pl_brew_snapshot(pl_brew_live_t *out);
+typedef struct {
     bool select;
     int n, temp;
     float g[UI_BR_POURS], s[UI_BR_POURS], f[UI_BR_POURS], ri[UI_BR_POURS];
@@ -30,5 +38,7 @@ static inline uint32_t pl_revision(uint32_t rev, const void *data, size_t len)
 uint32_t pl_brew_rev(int slot);
 const char *pl_save_espresso(int slot, pl_espresso_t *profile, const char **why);
 const char *pl_save_brewing(int slot, const pl_brewing_t *profile, const char **why);
+unsigned pl_operations(void);
+bool pl_operate(unsigned op, uint32_t *session);
 const char *pl_local_action(const char *cmd, int slot, const char **why);
 void pl_show_receipt(int number);

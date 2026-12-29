@@ -1,5 +1,5 @@
 // No filesystem, clock, network, or device APIs are exposed to the module.
-async function machine(binary,store,log=()=>{}){
+async function machine(binary,store,log=()=>{},cold=false){
  let c
  const textDecoder=new TextDecoder()
  const bytes=()=>new Uint8Array(c.memory.buffer)
@@ -22,7 +22,7 @@ async function machine(binary,store,log=()=>{}){
  const mod=await WebAssembly.instantiate(binary,{sim,wasi_snapshot_preview1})
  c=mod.instance.exports
  c._initialize()
- const fb=c.start(Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60)
+ const fb=c.start(Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60,+cold)
  return {c,str,frame:()=>new Uint8ClampedArray(c.memory.buffer,fb,480*480*4),
    state:()=>{const p=c.state();return Array.from(new Float32Array(c.memory.buffer,p,32))},
    screen:()=>str(c.screen()),profile:()=>str(c.profile()),reason:()=>str(c.reason())}

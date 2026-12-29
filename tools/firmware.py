@@ -1,5 +1,5 @@
 """Build the Primus Local LCD application with signed OTA discovery.
-Only modifies build/diagnostic and build/release22 (disposable). Never connects to hardware or publishes.
+Only modifies build/diagnostic and build/release23 (disposable). Never connects to hardware or publishes.
 """
 import gzip
 import hashlib
@@ -17,9 +17,9 @@ from build import R
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release22'
+OUT = R / 'build/release23'
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.22-KD360X-test.bin'
+BIN = 'Primus-Local-v0.23-KD360X-test.bin'
 
 
 def require(cond, msg):
@@ -80,6 +80,9 @@ def prepare(device_https=True):
                   'esp-arduino-ble-scales=symlink://../' + BLE, data)
     require('D:/temp/' not in data, 'Dependencies')
     write(ini, data)
+    model_header = FW / 'src/core/mk_smart.h'
+    write(model_header, replace(model_header.read_text(), '} mk_smart_t;',
+          '    unsigned goal_mask; float stop_comp;\n} mk_smart_t;'))
     from smart_drive import controller, header
     for name, adapt in [('ctrl.c', controller), ('ctrl.h', header)]:
         path = FW / 'src/core' / name
@@ -94,6 +97,20 @@ def prepare(device_https=True):
     apply_lcd(R, FW)
     from lcd11 import apply_design
     apply_design(R, FW)
+    from lcd_interactions import install as interactions
+    interactions(FW,replace)
+    # Registered BOOKOO scales use ScaleLink, not the generic scale library.
+    # 03 0B payload, byte 14 (one-based), after the existing XOR check.
+    # https://github.com/BooKooCode/OpenSource/blob/main/bookoo_mini_scale/protocols.md#receiving-weight
+    path = PORT / 'ble_scale_direct.cpp'
+    anchor = '        float g = ((buf[7] << 16) | (buf[8] << 8) | buf[9]) / 100.0f;'
+    write(path, replace(path.read_text(), anchor,
+          '        extern volatile int ble_scale_battery;\n'
+          '        ble_scale_battery = buf[13] <= 100 ? buf[13] : -1;\n' + anchor))
+    path = PORT / 'ble_scale.cpp'
+    anchor = '                    set_link(1, dw.kind); s_tare_req = s_dot7_req = false;'
+    write(path, replace(path.read_text(), anchor,
+          '                    ble_scale_battery = -1;  // New device, before subscribing.\n' + anchor))
     path = PORT / 'hal_esp32.cpp'
     s = path.read_text(encoding='utf8')
     # RSSI is queried by the web worker outside the LCD lock. No scanning or new connection.
@@ -119,7 +136,7 @@ def prepare(device_https=True):
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '14 20261229 5\n')
+    write(FW/'tools/build_number.txt', '15 20261229 6\n')
     install_web(FW, PORT, replace, write, device_https, native)
     from local_log import apply as install_local_log
     install_local_log(FW, replace, write)
@@ -143,7 +160,7 @@ def verify(data, private=False):
     if not private:
         for value in [b'/primus.cer', b'pl_tls1', b'primus-%.8s']:
             require(value in data, 'Missing on-device HTTPS identity')
-    for value in [b"PL-KD360X-0.22", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+    for value in [b"PL-KD360X-0.23", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
         require(value in data, "OTA channel")
     for removed in (b'/a/nk.js', b'/a/tablet.css', b'/a/mobile.css', b'/a/icon.png',
                     b'NKView(NK.kind)', b'/stok\x00', b'/reg\x00', b'PrimusLog/', b'PrimusRC/'):

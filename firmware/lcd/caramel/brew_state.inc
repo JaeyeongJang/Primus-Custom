@@ -27,6 +27,8 @@ static bool brew_layout_changed(int view, int selected)
 static void brew_cards(const ctrl_status_t *s, const br_preset_t *p, int w0)
 {
     static uint32_t group, scale, last_g, seconds;
+    static int last_steam=-1;
+    int steam=ctrl_steam_display_s()+(ctrl_steam_running()?1000:0);
     const bool ready = bw_st == 0, run = bw_st == 1;
     bool all = brew_layout_changed(bw_st, w0) || wv.i != bw_i;
     wv.st = bw_st;
@@ -37,7 +39,8 @@ static void brew_cards(const ctrl_status_t *s, const br_preset_t *p, int w0)
     vis(pl_back, !ready);
     vis(pl_mid, !ready);
     uint32_t temp = md_hs(pl_reading(s, 1));
-    bool readings = group != temp;
+    bool readings = group != temp || steam != last_steam;
+    last_steam = steam;
     group = temp;
 
     if (ready) {
@@ -51,7 +54,7 @@ static void brew_cards(const ctrl_status_t *s, const br_preset_t *p, int w0)
         wv.ns = time_only;
         if (all) dp_all();
         else {
-            if (readings) dp_put(307, 95, 425, 151);
+            if (readings) dp_put(307, 88, 425, 151);
             if (scale != weight) dp_put(180, 154, 300, 194);
         }
         scale = weight;

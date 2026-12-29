@@ -13,7 +13,15 @@ from firmware import MockLCD, init_mock
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'pwa'))
-from serve import make_server
+from serve import READ, make_server
+
+
+# The dashboard always sends steam cursors, including on the first idle
+# sample. Keep the optional older-firmware bridge's allowlist narrow.
+live='/live?from=24&drive=17&di=26'
+assert READ.fullmatch(live) and READ.fullmatch(live+'&tail=17&wi=0&wb=4294967295')
+for extra in ['&wi=2','&wb=2','&wi=2&wb=-1','&wi=2&wb=0&cmd=stop','&tail=x','&tail=1&tail=2']:
+    assert not READ.fullmatch(live+extra)
 
 
 class LCD(MockLCD):
@@ -43,6 +51,7 @@ def exercise(pw, machine, proxy, profile):
 
     ctx,p=launch()
     p.goto(proxy.origin+'/a/check.html')
+    assert p.request.get(proxy.origin+'/apple-touch-icon.png').body()==proxy.files['/a/apple-touch-icon.png']
     p.check('#remember')
     p.fill('#pin','012345')
     p.click('#submit')
@@ -54,6 +63,9 @@ def exercise(pw, machine, proxy, profile):
     ctx,p=launch(True)
     p.goto(url)
     wait('cloud.length===2')
+    assert p.evaluate("""async()=>Promise.all([...document.querySelectorAll('link[rel=apple-touch-icon]')].map(async l=>{
+      const img=new Image();img.src=l.href;await img.decode();return img.naturalWidth
+    }))""")==[167,180]
     p.click('nav [data-tab=history]')
     expect(p.locator('#record')).to_contain_text('185개')
     assert p.locator('#record svg').count()

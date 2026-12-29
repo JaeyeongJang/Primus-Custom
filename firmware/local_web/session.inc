@@ -23,6 +23,7 @@ static ses_t *ses_of(const fw_mreq_t *rq)
         if (s->used && now - s->last_ms < NK_MIRROR_SES_MS &&
             s->ip == rq->client_ip && ct_eq(s->tok, token, 32)) {
             s->last_ms = now;
+            client_present(s,rq);
             return s;
         }
     }
@@ -35,7 +36,7 @@ static ses_t *open_session(uint32_t ip)
     ses_t *slot = NULL;
     for (int i = 0; i < NK_MIRROR_MAX; i++) {
         ses_t *s = &ses[i];
-        if (s->used && s->ip == ip) { slot = s; break; }
+        /* Safari and the installed PWA can share an IP, not a grant. */
         if (!s->used || now - s->last_ms >= NK_MIRROR_SES_MS) slot = s;
     }
     if (!slot) return NULL;

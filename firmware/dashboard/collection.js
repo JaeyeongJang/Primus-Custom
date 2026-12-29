@@ -86,11 +86,12 @@ function profileTab(b){
  text(b?'bcount':'ecount',local?'이 브라우저에 저장됩니다. 전송할 프로필을 선택하세요.':
   !connected?'마지막으로 동기화한 머신 설정입니다.':
   b?'머신에 저장할 수 있는 프리셋은 3개입니다.':'머신에 '+machine.length+'/26개 저장됨 · 기본 프로필 포함')
- if(local&&!items.some(r=>r.id===view.id))view.id=items[0]?.id
+ if(local&&!query&&!items.some(r=>r.id===view.id))view.id=items[0]?.id
  const id=local?view.id:b?preset:selected
  const list=b?'presets':'profiles'
- html(list,items.map(item=>button(local?'recipe':b?'preset':'profile',item.id,item.title,item.desc,item.id===id)).join('')||
-  (query?empty('검색 결과가 없습니다.','다른 이름으로 검색해 보세요.','search'):''))
+ listView(list,items.map(item=>button(local?'recipe':b?'preset':'profile',item.id,item.title,item.desc,item.id===id)).join('')||
+  (query?empty('검색 결과가 없습니다.','다른 이름으로 검색해 보세요.','search'):''),local?'local':'machine',id,query)
+ $('sheet'+k).hidden=!!query&&!items.length
  const d=local?currentRecipe(b)?.d:b?project(b,preset,br?.ps[preset]):detail
  const visible=!query||items.some(item=>item.id===id)
  const good=visible&&d&&(b||local||d.i===selected)
@@ -99,7 +100,7 @@ function profileTab(b){
  $('machineTools'+k).hidden=local||!good
  $('localTools'+k).hidden=!local||!good
  const target=b?'preset':'detail'
- if(!visible)return html(target,empty(items.length?'목록에서 프로필을 선택하세요.':'검색 결과가 없습니다.',items.length?'':'다른 이름으로 검색해 보세요.','search'))
+ if(!visible)return html(target,items.length?empty('목록에서 프로필을 선택하세요.','','search'):'')
  if(!good)return html(target,local?empty('보관함이 비어 있어요.','프로필을 추가하거나 머신에서 복사해 보세요.',b?'filter':'cup'):
   empty(connected?'프로필을 읽고 있어요.':'동기화한 프로필이 없어요.',connected?'':'머신에 연결하면 상세 정보를 가져옵니다.',b?'filter':'cup'))
  const title=local?currentRecipe(b).title:b?brewName(preset):d.n
@@ -109,7 +110,19 @@ function profileTab(b){
  if(cache&&cache.d===d&&cache.width===width&&cache.label===label&&cache.title===title&&
     cache.html===$(target)._view&&(!b||local||id!==active||!connected))return
  const [summary,steps]=b?brewDetail(d,!local&&id===active&&connected):espressoDetail(d,width)
+ const chart=$(target).querySelector('.pourWindow')
+ const left=cache?.title===title?chart?.scrollLeft:0
  html(target,head(title,label)+summary)
+ if(b){
+  const view=$(target).querySelector('.pourWindow')
+  if(view!==chart){
+   if(left)view.scrollLeft=left
+   const now=view.querySelector('[aria-current]')
+   if(now)view.scrollLeft=now.offsetLeft-(view.clientWidth-now.clientWidth)/2
+   view.onscroll=()=>pourRange(view)
+  }
+  if(view!==chart||cache?.width!==width)pourRange(view)
+ }
  html('stepsInfo'+k,steps)
  $(target)._recipe={d,width,title,label,html:$(target)._view}
 }
@@ -128,16 +141,19 @@ function espressoDetail(d,width){
 // A profile is a single planned target. Unlike a recording, long straight
 // sections between sparse control points have no missing measurements.
 function profileGraph(points,width,duration,grid,flow){
- const w=Math.max(220,Math.floor(width||300)),left=28,right=w-34,top=12,bottom=125
+ const w=Math.max(220,Math.floor(width||300)),left=flow?40:35,right=w-25
+ const {top,bottom,height}=graphFrame()
  const high=Math.ceil(Math.max(3,...points.map(p=>p[1]))/4)*4
  const span=Math.max(1,duration)
  const x=t=>left+t/span*(right-left),y=v=>bottom-Math.max(0,v)/high*(bottom-top)
- const color=flow?'#327895':'#b15d36'
- const label=(a,b,t,align='middle')=>`<text x="${a}" y="${b}" text-anchor="${align}" fill="${align==='end'?color:'#746e63'}" font-size="11">${esc(t)}</text>`
- let svg=`<svg class="chart" viewBox="0 0 ${w} 152" role="img" aria-label="시간별 목표 ${flow?'유량':'압력'}">`
+ const color=flow?'#327895':'#a85833'
+ const label=(a,b,t)=>`<text x="${a}" y="${b}" text-anchor="middle" fill="#746e63" font-size="11">${esc(t)}</text>`
+ let svg=`<svg class="chart" height="${height}" viewBox="0 0 ${w} ${height}" preserveAspectRatio="none" role="img" aria-label="시간별 목표 ${flow?'유량':'압력'}">`
+ svg+=valueScale({key:flow?'targetFlow':'targetPressure',unit:unit(flow),color,
+  x:(left-7)/2,rail:left-7,range:[0,high],top,bottom})
  for(let j=0;j<=4;j++){
   const yy=y(j*high/4)
-  svg+=`<path d="M${left} ${yy} H${right}" stroke="#e1ded3" stroke-dasharray="4 4"/>`+label(left-6,yy+4,j*high/4,'end')
+  svg+=`<path d="M${left} ${yy} H${right}" stroke="#e1ded3" stroke-dasharray="4 4"/>`
  }
  const tick=[.2,.5,1,2,5,10,15,20,30,60,90,120,180,300,600,900,1800].find(s=>s>=span/(w<320?4:6))||Math.ceil(span/5)
  for(let j=0;j*tick<=span;j++){
@@ -163,17 +179,54 @@ function curve(d){
  }
  return [pts,t,grid]
 }
+// Each column has the same grams scale. Labels remain readable on phones,
+// including 13-pour recipes, without squeezing the time values.
+function pourChart(p,current){
+ const peak=Math.max(...p.g,1)
+ const bars=p.g.map((g,i)=>{
+  const label=i?i+'차':'적심'
+  return '<div class="pourColumn"'+(i===current?' aria-current="step"':'')+'>'+
+   '<div class="pourPlot"><b>'+Number(g)+' g</b><i style="height:'+Math.round(100*g/peak)+'%"></i></div>'+
+   '<strong>'+label+'</strong><time>'+clock(p.s[i])+'</time></div>'
+ }).join('')
+ return '<figure class="pourChart"><figcaption>주입량과 시작 시각'+
+  (current>=0?'<span>'+(current?current+'차':'적심')+' 주입 중</span>':'')+
+  '</figcaption><div class="pourWindow" tabindex="0" aria-label="주입 순서별 무게와 시작 시각"><div class="pourColumns">'+bars+'</div></div>'+
+  '<div class="pourRange" hidden><button type="button" aria-label="이전 주입 보기">'+icon('next')+'</button><span></span>'+
+  '<button type="button" aria-label="다음 주입 보기">'+icon('next')+'</button></div></figure>'
+}
+function pourRange(view){
+ const controls=view.nextElementSibling
+ controls.hidden=view.scrollWidth<=view.clientWidth+1
+ if(controls.hidden)return
+ const columns=view.firstElementChild.children,count=columns.length
+ const step=columns[0].offsetWidth,x=view.scrollLeft,w=view.clientWidth
+ const first=Math.max(0,Math.ceil((x-1)/step)),last=Math.min(count,Math.floor((x+w+1)/step))
+ const [back,label,next]=controls.children
+ const range=(first+1)+'–'+last+' / '+count+'회 주입'
+ if(label.textContent!==range)label.textContent=range
+ back.disabled=x<1
+ next.disabled=x+w>=view.scrollWidth-1
+ if(!back.onclick){
+  const move=dir=>{
+   const n=Math.max(1,Math.floor(view.clientWidth/step)-1)
+   view.scrollBy({left:dir*n*step,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+  }
+  back.onclick=()=>move(-1)
+  next.onclick=()=>move(1)
+ }
+}
 function brewDetail(p,active){
  const data=p.g.map((g,i)=>[i?i+'차':'적심',clock(p.s[i]),g,p.f[i]===10?'최대':p.f[i],p.ri[i]+' / '+p.ro[i]])
  return ['<p class="summary">'+quantity(p)+' g · '+p.t+' °C · '+p.n+'회 주입</p>'+
-  '<div aria-hidden="true" class="pourBars">'+p.g.map(g=>'<i style="flex:'+Number(g)+'"></i>').join('')+'</div>',
+  pourChart(p,active&&br.st===1?br.i:-1),
   '<h3>주입 순서</h3>'+table(['순서','시작','g','mL/s','램프 ↑ / ↓ (s)'],data,active&&br.st===1?br.i:-1)+
   (active?rows([['상태',['설정','진행 중','완료','중단'][br.st]],['진행 시간',fmt(br.el,' s')],['주입량',fmt(br.got,' g')],['현재 저울',fmt(br.sw,' g')],['그룹헤드',fmt(br.tc,' °C')],...(br.st===1?[['주입별 남은 양',br.left.join(' / ')+' g']]:[]),...(br.end?[['종료 이유',br.end]]:[])]):'')]
 }
 
 function template(b){
- // The espresso curve follows the LCD's four-step new-profile default.
- if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[3,4,0,0,0,0],[3,4,0,0,0,0],[9,4,2,0,0,0],[9,20,0,0,0,0]]}
+ // Merge the two equal pressure plateaus while preserving the 32 s recipe.
+ if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[3,8,0,0,0,0],[9,24,2,0,0,0]]}
  return {t:92,g:[40,100,80,80],s:[0,30,75,120],f:[4,4,4,4],ri:[0,0,0,0]}
 }
 function recipeData(b,d){
@@ -232,7 +285,7 @@ async function saveRecipe(data){
   const result=await writeRecipe(item,{b,title,d})
   Object.assign(shelves[k],{local:true,id:result.id})
   $('find'+k).value='';text('msg'+k,'')
-  $('editor').close()
+  closeDialog($('editor'))
   text('saved',title+' · 내 보관함에 저장했습니다.')
   render()
   $(b?'presets':'profiles').scrollTop=0
@@ -241,7 +294,7 @@ async function saveRecipe(data){
  finally{sending=false;refreshControls()}
 }
 async function removeRecipe(item){
- if(!item||sending||!confirm('내 보관함에서 “'+item.title+'”을 삭제할까요? 머신에 저장한 프로필은 유지됩니다.'))return
+ if(!item||sending||!confirmDialog('내 보관함에서 “'+item.title+'”을 삭제할까요? 머신에 저장한 프로필은 유지됩니다.'))return
  const k=family(item.b)
  try{
   sending=true;refreshControls()
@@ -287,7 +340,7 @@ function openTransfer(item){
  if(free!==null)select.value=String(free)
  if(duplicate&&!duplicate.b&&!jobs[jobKey(false,duplicate.i)])select.value=String(duplicate.i)
  text('sendResult','')
- $('transfer').showModal()
+ showDialog($('transfer'))
  resolveTarget()
  if(duplicate?.b)text('sendResult','기본 프로필과 같은 이름입니다. 보관함에서 이름을 바꿔 주세요.')
 }
@@ -326,7 +379,7 @@ async function resolveTarget(){
  refreshControls()
 }
 $('targetSlot').onchange=resolveTarget
-$('cancelSend').onclick=()=>$('transfer').close()
+$('cancelSend').onclick=()=>closeDialog($('transfer'))
 $('transfer').oncancel=e=>{if(sending)e.preventDefault()}
 $('transfer').onclose=()=>{transfer=null}
 async function backupTarget(item,target){
@@ -344,7 +397,7 @@ $('sendForm').onsubmit=e=>{
  command('sendResult',async()=>{
   if(!equal(recipes.get(item.id),item)||item.owner!==owner)throw Error('보관함이 바뀌었습니다. 다시 열어 주세요.')
   if(jobs[jobKey(b,i)])throw Error('이 위치의 미전송 수정본을 먼저 확인하세요.')
-  if(base&&!same&&!confirm('머신의 “'+label+'”을 백업하고 “'+title+'” 설정으로 교체한 뒤 선택할까요?'))return text('sendResult','전송을 취소했습니다.')
+  if(base&&!same&&!confirmDialog('머신의 “'+label+'”을 백업하고 “'+title+'” 설정으로 교체한 뒤 선택할까요?'))return text('sendResult','전송을 취소했습니다.')
   const read=async()=>b?await get('/brew'):await get('/prof')
   const before=await read()
   const previous=base&&(b?before.ps[i]:await get('/prof?i='+i))
@@ -380,7 +433,7 @@ $('sendForm').onsubmit=e=>{
   const k=family(b)
   shelves[k].local=false;$('find'+k).value=''
   text('msg'+k,'')
-  $('transfer').close()
+  closeDialog($('transfer'))
   text('saved',title+' · '+(b?brewName(i)+'에 ':'')+'저장된 설정과 선택을 확인했습니다. '+(b?'머신에서 브루잉 모드를 열고':'머신에서')+' 추출을 시작하세요.')
   render()
   const list=$(b?'presets':'profiles'),entry=list.querySelector('.active')

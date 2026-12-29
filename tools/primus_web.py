@@ -43,21 +43,49 @@ def parts(source, replace):
     # The count is captured with hist_n under the same LCD lock. It includes
     # prewetting and soak only. A stopped shot with no main points has no edge.
     telemetry = replace(telemetry, 'Q.hist_n = s->hist_n;',
-                        'Q.hist_n = s->hist_n; Q.pi_n = ctrl_hist_pi_n(); '
+                        'Q.hist_n = s->hist_n; Q.pi_n = ctrl_hist_pi_n(); Q.steam_elapsed_s = ctrl_steam_elapsed_s(); '
                         'Q.tare_start = g_prefs.tare_start; Q.zero_wait = ctrl_auto_zero_wait();')
     live = (block('    case R_LIVE:', '        /* §118: scr') +
-            r'        put(&b, ",\"slp\":%d,\"mo\":%d,\"pi_n\":%d,\"tare_start\":%d,\"zero_wait\":%d", Q.slp, Q.mo ? 1 : 0, Q.pi_n, Q.tare_start, Q.zero_wait);' + '\n' +
+            r'        put(&b, ",\"slp\":%d,\"mo\":%d,\"pi_n\":%d,\"steam_elapsed_s\":%d,\"tare_start\":%d,\"zero_wait\":%d", Q.slp, Q.mo ? 1 : 0, Q.pi_n, Q.steam_elapsed_s, Q.tare_start, Q.zero_wait);' + '\n' +
             block(r'        put(&b, ",\"scr\":', '    case R_CTL:'))
     anchor = '            Q.pts = shot_pts(rq->query, s, LIVE_PTS);'
     telemetry = replace(telemetry,anchor,anchor+"""
             char did[12], pos[12];
+            if (*qget(rq->query,"wi",pos,sizeof pos)) {
+                Q.with_wand = true;
+                if(Q.scr==3)pl_brew_snapshot(&Q.brief);
+                ctrl_web_aux(&Q.aux);
+                Q.ops=Q.ctl_ok?pl_operations():0;
+                Q.pairing=bound;
+                Q.paused=grants.paused;
+                Q.device_code=registered(se)?nk_mirror_code(se->client):0;
+                Q.request_code=requested(se)?nk_mirror_code(se->client):0;
+                Q.purge_ds=ctrl_purge_ds();
+                if(Q.ctl_ok){
+                    ctrl_web_steam_live(se->steam_id);
+                    ctrl_web_water_live(se->water_id);
+                }
+                if(!se->tickets[0].id||Q.uptime-se->tickets[0].issued>=1200u||
+                   se->tickets[0].profile!=g_prefs.profile||se->tickets[0].ops!=Q.ops){
+                    se->tickets[1]=se->tickets[0];
+                    se->tickets[0].id=hal_random_u32()|1u;
+                    se->tickets[0].issued=Q.uptime;
+                    se->tickets[0].profile=g_prefs.profile;
+                    se->tickets[0].ops=Q.ops;
+                }
+                Q.ticket=se->tickets[0].id;
+                qget(rq->query,"wb",did,sizeof did);
+                ctrl_wand_read(&Q.wand,strtoul(did,NULL,10),strtoul(pos,NULL,10));
+            }
             if (*qget(rq->query,"drive",did,sizeof did)) {
                 qget(rq->query,"di",pos,sizeof pos);
                 Q.with_drive = true;
+                char tail[12];
                 ctrl_drive_read(&Q.drive, strtoul(did,NULL,10), strtoul(pos,NULL,10));
+                Q.tail = *qget(rq->query,"tail",tail,sizeof tail) && strtoul(tail,NULL,10)==Q.drive.id;
             }
 """)
-    live = replace(live,'if (Q.pts) put_pts(&b);','if (Q.pts) put_pts(&b);\n        if (Q.with_drive) pl_write_drive(&b);')
+    live = replace(live,'if (Q.pts) put_pts(&b);','if (Q.pts) put_pts(&b);\n        if (Q.with_drive) pl_write_drive(&b);\n        if (Q.with_wand) pl_write_wand(&b);')
     writer = block('typedef struct { char *o; size_t cap, n; } wb_t;', 'static void msg_page(')
     writer = without_lines(writer, 'if (g_prefs.profile == MK_PROF_TEMP', 'bool tmp = i == MK_PROF_TEMP')
     writer = replace(writer, 'if (!tmp && (i >= PROFILE_COUNT || k >= n))', 'if (i >= PROFILE_COUNT || k >= n)')
@@ -99,7 +127,7 @@ static void put_pts(""")
 
 def server_source(source, replace, device_https):
     text = (LOCAL / 'server.c').read_text(encoding='utf8')
-    for name in ['session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'drive.inc', 'response.inc', 'commands.inc']:
+    for name in ['clients.inc', 'session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'drive.inc', 'response.inc', 'commands.inc']:
         path = (SRC if name == 'commands.inc' else LOCAL) / name
         text = replace(text, f'#include "{name}"', path.read_text(encoding='utf8').rstrip())
     for name, snippet in parts(source, replace).items():
@@ -204,12 +232,15 @@ def configure(fw, port, replace, write, device_https, native):
     install_assets(fw, replace, write)
     path = port / 'web_esp32.cpp'
     code = replace(path.read_text(), 'httpd_resp_set_hdr(r, "Cache-Control", "max-age=86400");',
-                   'httpd_resp_set_hdr(r, "Cache-Control", strstr(ct, "text/html") ? "no-store" : "no-cache");')
+                   'httpd_resp_set_hdr(r, "Cache-Control", (strstr(ct, "font/") || strstr(ct, "image/png")) ? "private, max-age=0" : "no-store");')
     write(port / 'pl_routing.inc', (LOCAL / 'routing.inc').read_bytes())
     marker = 'static esp_err_t mirror_any(httpd_req_t *r)'
     code = replace(code, marker, '#include "pl_routing.inc"\n' + marker)
     marker = '    memcpy(mrq.path, u, pl);'
     code = replace(code, marker, marker + """
+    if (r->method == HTTP_GET && (!strcmp(mrq.path,"/apple-touch-icon.png") ||
+        !strcmp(mrq.path,"/apple-touch-icon-precomposed.png")))
+        strcpy(mrq.path,"/a/apple-touch-icon.png");
     if (r->method == HTTP_GET && !q) {
         if (!strcmp(mrq.path, "/") && pl_old_session_fetch(r))
             strcpy(mrq.path, "/session/v0");

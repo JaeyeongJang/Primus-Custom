@@ -72,15 +72,22 @@ static uint32_t dl_c(int k) {
          ('0xa6d4c7','0xded392'),('0x216057','0x765820'),('nk_th()==6?amber:', 'nk_th()==6?dl_c(D_WIN):'),
          (('static void pl_steam_gauge','static int pl_boiler_arc'),''),
          (('static void pl_boiler_gauge','static void milk_smart'),
-          'static void pl_next(int,int,int);\n'+fragment('face')+fragment('brew')))
+          'static void pl_next(int,int,int);\n'+fragment('eta')+fragment('face')+fragment('brew')))
     edit('touch.inc',
          (('static void pl_sensor_hit(', 'static int pl_sensor_parent'), ''),
          ('static void pl_build_home(void){',"""static void pl_profile_tap(lv_event_t *e){
     if(cur==M_HOME&&hv.pf&&!ask_o&&!so_on&&!g_nk_safe&&ctrl_status()->act==ACT_NONE)ev_h_prof(e);
 }
 static void pl_build_home(void){"""),
+         ('    bw_o_cells=dk_area(', '    hot_at(f,366,123,111,72,pl_hide_timer);\n    bw_o_cells=dk_area('),
          ('milk_brewing,pl_bw_overlay', 'milk_brewing,NULL'),
          ('240,216,320,88,ev_bw_cells','240,265,356,128,ev_bw_cells'),
+         ('    if(md_chg(&hd,4,pl_steam_arc(s)', '''    pl_warm_tick(s);
+    if(md_chg(&hd,6,(uint32_t)pl_coffee_eta.seconds,NULL)&&!all)dp_put(125,49,355,81);
+    int elapsed=ctrl_steam_display_s();
+    uint32_t steam_display=elapsed<0?(uint32_t)pl_steam_eta.seconds:(ctrl_steam_running()?0x10000u:0x20000u)+(uint32_t)elapsed;
+    if(md_chg(&hd,7,steam_display,NULL)&&!all)dp_put(290,172,431,216);
+    if(md_chg(&hd,4,pl_steam_arc(s)'''),
          ('65,124,415,192','85,302,395,345'),
          ('PL_STEAM_HOLD_MS=1000','PL_STEAM_HOLD_MS=500'),
          ('pl_direction=0;\n        if(pl_cell','pl_direction=0;if(k==PL_NAME)dp_all();\n        if(pl_cell'),
@@ -151,29 +158,18 @@ static void pl_build_home(void){"""),
          ('cur==M_PLSET?53:GL_H','GL_H'),('226:218','226:223'),('190:id==M_PLSET?212:208','190:226'))
     edit('themes.inc',('PL_SLIDER_Y=248','PL_SLIDER_Y=266'),
          (('    return pl_home_layout&&','\n}'),'    return true;'),
-         (('        pl_layouts[i]=dk_area(', '    for(int i=0;i<NK_THEMES;i++)\n        pl_colors'),"""    }
-    for(int i=0;i<3;i++)pl_layouts[i]=dk_area(f,240,212+45*i,338,40,pl_sensor,(void*)(intptr_t)i);
-"""),
-         (('static void pl_theme_check','static void pl_theme_page'),'''static void pl_theme_colors(void){
-    for(int i=0;i<NK_THEMES;i++){
-        int x=111+86*(i%4),y=194+88*(i/4);
-        bool chosen=i==nk_th();
-        tile(x,y,80,80,17,PL_CARD,chosen?GOLD:PL_EDGE);
-        dot(x,y-12,20,pl_bases[i]);dot(x,y-12,14,pl_accents[i]);
-        const char *names[]={"모노","포레스트","와인","크림","네이비","라일락","캐러멜","올리브"};
-        neo(x,y+20,16,chosen?GOLD:INK,names[i]);
-        if(chosen)symbol(&ci_check,x,y-12,pl_bases[i]);
-    }
-}
-static void pl_theme_layouts(void){
-    neo(240,164,17,SAND,"홈에 표시할 온도");
-    for(int i=0;i<3;i++)sensor_row(i,212+i*45,true);
-}
-'''),
-         ('157+166*(i%2),171+51*(i/2),158,44','111+86*(i%4),194+88*(i/4),80,80'),
-         ('테마 설정','커스터마이즈'),
-         ('    pl_solo();','    dl_wing(DW_COM,false,&dm_back,false);dot(240,395,38,GOLD);symbol(&ci_home,240,395,NIGHT);'),
-         ('pl_move_solo(dk_wing(f,DW_COM,false,pl_theme_back));','dk_wing(f,DW_COM,false,pl_theme_back);pl_key(f,240,395,38,ev_to_home);'))
+         ('static bool pl_layout_tab;', 'static int pl_layout_tab;'),
+         ('테마 설정','커스터마이즈'))
+    themes=ui/'themes.inc'
+    shared=themes.read_text()
+    themes.write_text(shared[:shared.index('static void pl_theme_tabs(')]+fragment('customize'))
+    edit('ui_naoken.c',
+         ('static lv_obj_t *bt_gauge;', 'static lv_obj_t *bt_gauge;\nstatic void pl_boot_refresh(int pm);'),
+         ('if (bt_gauge) lv_arc_set_value(bt_gauge, (int16_t)bt_pm);',
+          'if (bt_gauge) pl_boot_refresh(bt_pm);'),
+         (('static lv_obj_t *bt_ver, *pp_fill', 'static void build_prep('),
+          'static lv_obj_t *pp_fill, *pp_heat, *pp_bar, *pp_note;\n'),
+         ('#include "lcd.inc"', '#include "lcd.inc"\n'+fragment('startup')))
     edit('ui_naoken_shot.inc',
          ('if (!all) dp_put(x0, y0, x1, y1);',"""if (!all) { dp_put(x0, y0, x1, y1); if ((i)==10 || (i)==11) dp_put(0,240,239,479); if ((i)==13) dp_put(240,240,479,479); }"""))
     edit('design.inc',
@@ -289,15 +285,35 @@ static void menu_draw(void);
     }
     if(g->c) dl_round("""))
     edit('design.inc',
+         ('if(bv.run&&g_prefs.steam_on)pl_steam_gauge','if((bv.run||ctrl_steam_running())&&g_prefs.steam_on)pl_steam_gauge'),
          ('static void pl_shot_page(void){',fragment('chart')+'static void pl_shot_page(void){\n    dial_base();'),
          ('bool o=th_graph;th_graph=true;sc_chart_paint(s,h,bv.run);th_graph=o;', 'pl_plot(h,bv.run,((long_reason||bv.run)&&bv.l2[0])?184:163);'),
          ('fit_label(240,43,17,194','fit_label(240,44,17,194'),
          ('pl_title(240,76,284','pl_title(240,80,284'),
-         ('measure(240,111,37','measure(240,123,37'),
+         ('measure(240,111,37,246,bv.big,"s",INK,GOLD);','''int elapsed=ctrl_steam_display_s();
+        if(elapsed>=0){
+            measure(157,123,37,132,bv.big,"s",INK,GOLD);
+            stroke(240,110,240,136,1,PL_EDGE);
+            symbol(&ci_steam,285,123,CORAL);
+            neo(338,123,26,ctrl_steam_running()?CORAL:SAND,pl_clock_eta(elapsed));
+        }else measure(240,123,37,246,bv.big,"s",INK,GOLD);'''),
          ('fit_label(240,143,14,246','fit_label(240,155,15,271'),
          ('md_vis(0,0,479,153)','md_vis(0,0,479,168)'))
     edit('ui_naoken_shot.inc',
-         ('111, 86, 369, 133','111, 99, 369, 146'),
+         ('static void build_brew(void)', """static int pl_steam_arc(const ctrl_status_t *s);
+static void pl_hide_timer(lv_event_t *e){
+    (void)e;
+    if(ctrl_dismiss_steam())dp_all();
+}
+static void build_brew(void)"""),
+         ('    b_back = dk_back(f, DW_SHOT', '    hot_at(f,326,123,124,48,pl_hide_timer);\n    b_back = dk_back(f, DW_SHOT'),
+         ('111, 86, 369, 133','86, 99, 391, 146'),
+         ('    bv.run = run;', '''    int timer=ctrl_steam_display_s()+(ctrl_steam_running()?1000:0);
+    if(md_chg(&bd,12,(uint32_t)timer,NULL)&&!all)dp_put(86,99,391,146);
+    uint32_t gauge=(run||ctrl_steam_running())&&g_prefs.steam_on?
+        1u+g_prefs.steam_power*100u+(uint32_t)pl_steam_arc(s):0;
+    if(md_chg(&bd,2,gauge,NULL)&&!all)dp_put(240,0,479,239);
+    bv.run = run;'''),
          ('49, 84, 431, 154','35, 84, 445, 290'),
          (('        float dur = run ? s->hist_n / 10.0f : h->dur_s, span = sc_span', '\n    }\n    if (all) dp_all();'),"""        float dur=h->dur_s,span=fmaxf(run?20:1,dur);
         int x=73+lroundf(334*dur/span);
@@ -310,6 +326,7 @@ static void menu_draw(void);
     # The scene and all its dirty rectangles already start with face_src.
     # Paint the ring after the cards, also on direct (no PSRAM) draws.
     edit('ui_naoken.c',
+         ('    prep_tick(s);','    pl_warm_tick(s);\n    prep_tick(s);'),
          ('static void face_grad_fill(', 'static uint32_t dl_c(int);\nstatic void face_grad_fill('),
          ('NK_DIAL[nk_th()][D_FACE]', 'dl_c(D_FACE)'),
          (('    /* one 1 px column per x, a vertical gradient', '    PF_E(PF_FILL);'),
@@ -396,10 +413,7 @@ static void pl_pi_row'''),
          ('on?color:0x504b46','on?color:PL_EDGE'),('on?0x211e1c:0xccc4b7','on?NIGHT:SAND'))
     edit('ui_naoken.c',
          ('gp_new(M_INFO, ev_i_back, &dm_check, false, ev_i_back,','gp_new(M_INFO, ev_i_back, &dm_home, false, ev_to_home,'),
-         ('    pn_dx += v.x;', """    pn_dx += v.x;
-    if(step==p_step && (pn_dx>=60||pn_dx<=-60)){
-        int d=pn_dx/60;pn_dx-=60*d;pn_swiped=true;step(-d);return;
-    }"""),
+         (('static int pn_dy, pn_ax;', 'static void prof_choose(int i)\n{'),fragment('drag')),
          ('    if(n<2)return;\n    if(p_tab==TAB_HIST)p_hk=', '    if(n<2)return;\n    d%=n;if(!d)return;\n    if(p_tab==TAB_HIST)p_hk='))
     edit('ui_naoken_run.inc',
          ('static void run_over(void) { dn_draw(&run_n); }','static void run_over(void);'))
@@ -475,4 +489,29 @@ static void ev_cl_alarm(lv_event_t *e){
          ('    if(N.set==set_tw&&!g_prefs.scale_off){','    if(pl_goal_bit()){pl_goal_toggle();return;}\n    if(N.set==set_tw&&!g_prefs.scale_off){'),
          ('vis(pl_heat_area,pl_heat_key()||N.set==set_tw);','vis(pl_heat_area,pl_heat_key()||N.set==set_tw||pl_goal_bit());'),
          ('pl_heat_area=dk_area(f,240,125,180,44','pl_heat_area=dk_area(f,240,125,190,44'))
+    edit('touch.inc',
+         (('    dk_area(f,240,145,252,50,pl_manage', '    dk_wing(f,DW_COM,false,ev_p_back);'),'''    lv_obj_t *z=dk_area(f,240,218,476,200,NULL,NULL);
+    lv_obj_add_flag(z,LV_OBJ_FLAG_PRESS_LOCK);
+    lv_obj_add_event_cb(z,ev_p_swipe,LV_EVENT_ALL,NULL);
+'''),
+         ('mk_dose()+0.5f*delta','(pl_weight_paused?g_prefs.tw_last:mk_dose())+0.5f*delta'))
+    edit('ui_naoken.c',('static float run_dose(void){','static bool pl_weight_paused;\nstatic float run_dose(void){'))
+    edit('ui_naoken_home.inc',('else if (i == 1) set_tw(hp.tw);','''else if(i==1){
+        if(g_prefs.target_weight>0){pl_weight_paused=false;set_tw(hp.tw);}
+        else{
+            if(hp.tw>0)g_prefs.tw_last=hp.tw;
+            pl_weight_paused=hp.tw>0;
+        }
+    }'''))
+    edit('design.inc',
+         ('static lv_obj_t *pl_num_classic',fragment('steam_pages')+'static lv_obj_t *pl_num_classic'),
+         ('    vis(pl_slider_area,slider);','    vis(pl_slider_area,slider);\n    for(int i=0;i<3;i++)vis(pl_steam_zones[i],pl_steam_editor());'),
+         ('static void pl_num_controls(lv_obj_t *f){','static void pl_num_controls(lv_obj_t *f){\n    pl_steam_swipes(f);'),
+         ('dial_base();pl_heading(pl_limit_key()?"패들 설정":N.set==bs_ri_set?"램프업 시간":N.title);','''dial_base();pl_heading(pl_limit_key()?"패들 설정":N.set==bs_ri_set?"램프업 시간":N.title);
+    if(pl_steam_editor()){
+        bool timed=N.set==pl_purge_edit;
+        dl_box(timed?228:223,86,timed?6:16,6,3,timed?PL_DIM:CORAL);
+        dl_box(timed?241:246,86,timed?16:6,6,3,timed?CORAL:PL_DIM);
+        if(timed)neo(240,125,16,SAND,"웹에서 짧은 스팀을 누르면 적용됩니다");
+    }'''))
     generate(ui)

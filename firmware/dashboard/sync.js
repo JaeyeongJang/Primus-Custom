@@ -26,6 +26,32 @@ function transaction(work,mode='readwrite'){
   work(t.objectStore('data'),t)
  })
 }
+const olderSlots=[],cachedItems=new Map()
+async function readOlderSlots(){
+ const keys=olderSlots.slice(0,20)
+ if(!keys.length)return
+ const rows=[]
+ await transaction(s=>{
+  for(const key of keys)s.get(key).onsuccess=e=>{
+   const r=e.target.result
+   if(r?.points&&!cloud.some(c=>c.seq===r.seq))rows.push(r)
+  }
+ },'readonly')
+ olderSlots.splice(0,keys.length)
+ cloud.push(...rows)
+ cloud.sort((a,b)=>b.seq-a.seq)
+}
+$('moreRecords').onclick=async()=>{
+ const btn=$('moreRecords')
+ btn.disabled=true
+ try{
+  const list=$('records'),top=list.scrollTop,bottom=list.scrollHeight-list.clientHeight
+  await readOlderSlots()
+  render()
+  list.scrollTop=Math.max(top,bottom)
+ }catch{storeError();render()}
+ finally{btn.disabled=false}
+}
 async function restore(){
  db=await new Promise((resolve,reject)=>{
   const r=indexedDB.open('primus-local',1)
@@ -33,11 +59,15 @@ async function restore(){
   r.onerror=()=>reject(r.error)
   r.onsuccess=()=>resolve(r.result)
  })
- const items=new Map()
+ const items=cachedItems
  await transaction(s=>{
-  s.openCursor().onsuccess=e=>{
+  s.openKeyCursor().onsuccess=e=>{
    const c=e.target.result
-   if(c){items.set(c.key,c.value);c.continue()}
+   if(!c)return
+   const key=c.key
+   if(key.startsWith('record:'))olderSlots.push(key)
+   else if(!key.startsWith('graph:'))s.get(key).onsuccess=e=>items.set(key,e.target.result)
+   c.continue()
   }
  },'readonly')
  owner=items.get('owner')||''
@@ -48,11 +78,10 @@ async function restore(){
  for(const [k,v] of items){
   if(k.startsWith('profile:'))details.set(v.i,v)
   if(k.startsWith('recipe:')&&v.owner===owner)recipes.set(v.id,v)
-  if(k.startsWith('record:'))cloud.push(v)
   if(k.startsWith('job:')&&v.owner===owner)jobs[k.slice(4)]=v
  }
- cloud.sort((a,b)=>b.seq-a.seq)
- if(cloud.length&&!history.length)source='machine'
+ olderSlots.sort((a,b)=>Number(b.slice(7))-Number(a.slice(7)))
+ await readOlderSlots()
  selectRecord();selectDetail()
 }
 const snapshots=new Map()
@@ -98,11 +127,11 @@ async function enqueue(d){
   const base=previous?.base||d.base
   const {req,expected}=changes({...d,base})
   if(JSON.stringify({pl:9,...req}).length>4096)throw Error('단계 데이터가 너무 큽니다.')
-  if(!confirm(title+' 수정본을 이 기기에 저장할까요? 연결되고 원격 조작이 허용되면 자동으로 머신에 저장합니다.'))return
+  if(!confirmDialog(title+' 수정본을 이 기기에 저장할까요? 연결되고 원격 조작이 허용되면 자동으로 머신에 저장합니다.'))return
   sending=true;refreshControls()
   navigator.storage?.persist?.().catch(()=>{})
   await changeJob(key,previous,{owner,b,i,title,base,expected,req,state:'waiting'})
-  $('editor').close();text('saved',title+' · 이 기기에 저장했습니다.')
+  closeDialog($('editor'));text('saved',title+' · 이 기기에 저장했습니다.')
   retryAt=0;render()
  }catch(e){text('feedback',e.message)}
  finally{sending=false;refreshControls()}
@@ -135,7 +164,9 @@ async function session(){
  due.info=due.prof=due.detail=due.brew=0
 }
 function disconnect(){
- if(tab==='home'&&$('wideTraces').open)$('wideTraces').close()
+ resetUpdates();setDose(null)
+ preheatETA(null);text('eta','')
+ if(tab==='home'&&$('wideTraces').open)closeDialog($('wideTraces'))
  connected=false;csrf='';info=null
  render()
 }
@@ -183,7 +214,7 @@ async function upload(){
 $('pending').onclick=async e=>{
  const {discard,retry}=e.target.dataset,key=discard||retry,job=jobs[key]
  if(!job||sending||retry&&!['rejected','uncertain'].includes(jobState(job)))return
- if(!confirm(job.title+(discard?' 수정본을 이 기기에서 삭제할까요?':' 저장을 다시 시도할까요? 머신의 원본이 바뀌면 중단합니다.')))return
+ if(!confirmDialog(job.title+(discard?' 수정본을 이 기기에서 삭제할까요?':' 저장을 다시 시도할까요? 머신의 원본이 바뀌면 중단합니다.')))return
  try{
   await changeJob(key,job,discard?undefined:{...job,state:'waiting'})
   retryAt=0;due.prof=due.brew=due.detail=0;render()
@@ -301,14 +332,15 @@ async function install(){
 }
 $('retryInstall').onclick=install
 $('eraseLocal').onclick=async()=>{
- if(sending||!confirm('이 브라우저의 보관함, 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
+ if(sending||!confirmDialog('이 브라우저의 보관함, 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
  try{
-  sending=true;clearTimeout(timer)
+  sending=true;erasing=true;clearTimeout(timer)
   if(db)await transaction(s=>s.clear())
+  steamLog=[];localStorage.removeItem(wandKey)
   localStorage.removeItem(storage)
   localStorage.removeItem(curvePreferences)
   location.replace('/a/check.html')
- }catch{sending=false;storeError();render()}
+ }catch{sending=false;erasing=false;storeError();render()}
 }
 function wake(){
  if(!busy){clearTimeout(timer);poll()}
@@ -319,6 +351,9 @@ $('syncNow').onclick=()=>{
 }
 ;(async()=>{
  try{await restore()}catch{db=null;storeError()}
+ await restoreGraphs(cachedItems)
+ cachedItems.clear()
+ if(cloud.length&&!history.length){source='machine';selectRecord()}
  if(db&&window.BroadcastChannel){
   channel=new BroadcastChannel('primus-profile-updates')
   channel.onmessage=async({data:key})=>{
@@ -354,7 +389,7 @@ $('syncNow').onclick=()=>{
   wake()
  })
  window.addEventListener('offline',()=>{problem='network';disconnect()})
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else if(!run)clearTimeout(timer)})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){previousUpdate=0;wake()}else{clearTimeout(ageTimer);if(!run)clearTimeout(timer)}})
  setInterval(()=>{if(connected&&Date.now()-stamp>5500){problem='timeout';disconnect()}},1000)
  wake()
 })()

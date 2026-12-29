@@ -1,5 +1,5 @@
 /* OndoCoffee — shared paper, type, controls and focus states.
-   Activate the subset only after the first connection check and shell cache. */
+   Load the same font on the first frame, before session or shell verification. */
 @font-face{font-family:NanumSquareNeo;src:local("NanumSquareNeo Regular"),url(/a/regular.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:NanumSquareNeo;src:local("NanumSquareNeo Bold"),url(/a/bold.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{
@@ -7,14 +7,16 @@
  --olive:#697653;--coffee:#78513c;--light:#edece3;--secondary:#6d695f;
  --control-height:44px;--control-radius:7px;--card-radius:12px;--row-gap:8px;
  --card-padding:16px;--title-size:16px;--meta-size:13px;--tag-size:12px;
- --font:"Apple SD Gothic Neo",system-ui,sans-serif;
+ --selected:#f0f2e9;--selected-border:#909c7a;--section-size:20px;--row-height:66px;
+ --font:NanumSquareNeo,"Apple SD Gothic Neo",system-ui,sans-serif;
+ -webkit-text-size-adjust:100%;text-size-adjust:100%;
  color-scheme:light;accent-color:var(--olive)
 }
-:root.neo{--font:NanumSquareNeo,"Apple SD Gothic Neo",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);margin:0;font:14px/1.55 var(--font);word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 p,h1,h2,h3{margin:0}
+b,strong{font-weight:700}
 h1,h2,h3{line-height:1.42;letter-spacing:-.035em}
 h1{font-size:23px}h2{font-size:18px}h3{font-size:16px}
 button,input,select,a{font:inherit;color:inherit;min-width:0}
@@ -37,7 +39,7 @@ input:disabled,select:disabled{color:var(--muted);background:var(--bg)}
 .soft{background:var(--paper);color:var(--coffee);border:1px solid var(--line)}
 @media(hover:hover){.action:not(:disabled):hover{background:#596646}.soft:not(:disabled):hover{background:var(--light)}}
 .pill,.stamp{font-size:12px;line-height:1.5;gap:7px;padding:5px 10px;border-radius:18px;background:var(--light);color:#586645;font-weight:700}
-.stamp{border:1px solid var(--line);background:var(--paper);padding:9px 15px;white-space:nowrap}
+.stamp{min-height:40px;justify-content:center;border:1px solid var(--line);background:var(--paper);padding:9px 15px;white-space:nowrap}
 .stamp:before,.dot:before{content:"";width:7px;height:7px;display:inline-block;border-radius:50%;background:currentColor;flex:none}
 .bad{color:#a04831}
 .sub,small{font-size:var(--meta-size);color:var(--secondary);line-height:1.65}
@@ -50,9 +52,10 @@ article,dialog,.paper{background:var(--paper);border:1px solid var(--line);borde
 .metric small{display:block}
 .metric strong{display:block;margin-top:5px;font-size:26px;line-height:1.32;letter-spacing:-.04em}
 em{display:inline-block;font:400 13px var(--font);letter-spacing:0;margin-left:4px;color:var(--secondary)}
-.ui-icon{width:18px;height:18px;flex:none;vertical-align:middle;pointer-events:none}
+.ui-icon{width:17px;height:17px;flex:none;vertical-align:middle;pointer-events:none}
 @media(max-width:700px){
- :root{--card-padding:12px}
+ :root{--card-padding:12px;--section-size:18px}
+ .detailActions .ui-icon{width:19px;height:19px}
  .brand{font-size:18px;gap:9px}.brand img{width:38px;height:38px;border-radius:9px}
  .stamp{padding:8px 11px;font-size:11px}
  article,.paper{padding:16px}h1{font-size:21px}h2{font-size:16px}

@@ -15,7 +15,8 @@ function captureEspresso(r,l,running){
  }
  // PI counts the fill and soak points. Until the first main point exists,
  // the machine can still be in PI or have stopped without extracting.
- if(Number.isInteger(l.pi_n)){
+ if(Number.isInteger(l.pi_n)&&l.pi_n>=0&&l.pi_n<=l.hist_n&&l.hist_n>0){
+  r.piSamples=l.pi_n
   if(l.pi_n>0&&l.pi_n<l.hist_n)r.piEnd=l.pi_n/10
  }else if(running&&!num(r.piEnd)){
   // Older firmware has no pi_n. Only infer a boundary if we saw both phases.
@@ -26,6 +27,16 @@ function captureEspresso(r,l,running){
    r.piApprox=true
   }
  }
+}
+// A smart low-pressure hold is not itself a pre-infusion.
+// Only measured PI flags/counts can establish that the phase was skipped.
+function infusionNote(r,running,phase){
+ if(!r||r.mode==='brew'||!r.points.length||infusionEnd(r)!=null)return ''
+ const active=running&&(phase===1||phase===2)
+ if(active)return '프리인퓨전 진행 중'
+ if(r.piSamples>0||r.flags?.[0]&128)return running?'프리인퓨전 진행 중':'프리인퓨전 중 종료'
+ if(r.piSamples===0||r.flags?.length===r.points.length&&!r.flags.some(v=>v&128))return '프리인퓨전 미실시'
+ return r.smart||r.name==='스마트 추출'?'프리인퓨전 정보 없음':''
 }
 function infusionEnd(r){
  if(!r||r.mode==='brew')return null
@@ -43,6 +54,49 @@ const driveColumns=['ms','mode','target_bar','target_ml_s','pump_cmd_pct','press
  'pressure_raw_bar','flow_count','flow_board_ml_s','flow_control_ml_s',
  'pressure_display_bar','flow_display_ml_s','pressure_stale','board_link']
 const driveModes=['idle','smart','profile','paddle_pressure','paddle_flow','brew']
+// Rows are aligned by the controller clock. A negative sentinel becomes
+// null, never an invented zero. Keep old drive rows readable by 0.22.
+const diagnosticColumns=['ms','net_g','scale_age_ms','paddle_pct','pulse_age_ms',
+ 'target_g','phase','profile_step','pressure_cap_bar']
+const runoffStates=['no_scale','pending','stable','unstable','scale_lost','cup_moved','interrupted']
+const phaseNames=['idle','fill','soak','main','done']
+function captureDetail(r,d,i,ms){
+ const a=d.detail?.[i]
+ if(!Array.isArray(a)||a.length!==8||!a.every(Number.isInteger))return
+ const [g,age,paddle,pulse,goal,phase,step,cap]=a
+ ;(r.diagnostics??=[]).push([ms,g===-32768?null:g/10,age<0?null:age,
+  paddle<0?null:paddle/10,pulse<0?null:pulse,goal>0?goal/10:null,
+  phaseNames[phase]??null,step||null,cap>0?cap/10:null])
+}
+function captureFinish(r,d){
+ if(r.mode!=='espresso'||!d?.id||r.driveId!==d.id||d.running||
+    !Array.isArray(d.finish)||d.finish.length!==7||!d.finish.every(Number.isInteger))return false
+ const [seconds,goal,stop,net,comp,state,settled]=d.finish
+ if(!stop||!runoffStates[state]||r.outcome&&r.outcome.stop_ms!==stop)return false
+ const tail=d.tail||[]
+ if(!Array.isArray(tail)||tail.length>40||!tail.every((a,i)=>Array.isArray(a)&&a.length===2&&
+    a.every(Number.isInteger)&&a[0]>0&&a[0]<=4000&&(!i||a[0]>tail[i-1][0])))return false
+ r.outcome={target_s:seconds||null,target_g:goal>0?goal/10:null,stop_ms:stop,
+  stop_g:net===-32768?null:net/10,predicted_extra_g:comp===-32768?null:comp/100,
+  status:runoffStates[state],settled_g:state===2&&settled!==-32768?settled/10:null,
+  runoff:tail.map(([ms,g])=>[ms,g/10])}
+ return true
+}
+const shotWeight=r=>r?.outcome ? r.outcome.settled_g??r.outcome.stop_g : r?.points?.at(-1)?.[3]
+function finishRows(r){
+ const o=r.outcome
+ if(!o)return []
+ const status={pending:'측정 중',no_scale:'저울값 없음',scale_lost:'저울 수신 중단 또는 영점 변경',
+  cup_moved:'무게 급변',interrupted:'측정 중단',unstable:'무게 미안정'}
+ const out=[]
+ if(o.target_s)out.push(['목표 시간',fmt(o.target_s,' s',0)])
+ if(o.target_g)out.push(['목표 무게',fmt(o.target_g,' g')])
+ if(num(o.stop_g))out.push(['정지 시 무게',fmt(o.stop_g,' g')])
+ if(num(o.predicted_extra_g))out.push(['정지 후 예상 추가량',fmt(o.predicted_extra_g,' g',2)])
+ if(num(o.settled_g)&&num(o.stop_g))out.push(['정지 후 실제 변화',fmt(o.settled_g-o.stop_g,' g')])
+ else out.push(['정지 후 저울',status[o.status]||'확인 불가'])
+ return out
+}
 function driveQuery(r){
  return '&drive='+(r?.driveId||0)+'&di='+(r?.driveNext||0)
 }
@@ -56,6 +110,10 @@ function captureDrive(r,d){
     d.from<0||d.from+d.rows.length>d.total||d.rows.length>48)return
  if(r.driveId&&r.driveId!==d.id){r.drivePartial=true;return}
  if(!r.drive){r.drive=[];r.driveId=d.id;r.driveNext=0}
+ if(Number.isInteger(d.origin_ms)){
+  r.origin_ms=d.origin_ms
+  if(d.previewRate===4)r.previewRate=4
+ }
  if(d.from>r.driveNext)r.drivePartial=true
  for(let i=0;i<d.rows.length;i++){
   const a=d.rows[i]
@@ -66,47 +124,113 @@ function captureDrive(r,d){
   row[1]=driveModes[a[1]]
   for(const k of [2,3,6,8,9,10,11])row[k]=a[k]<0?null:a[k]/1000
   r.drive.push(row)
+  captureDetail(r,d,i,row[0])
  }
  r.driveNext=Math.max(r.driveNext,d.from+d.rows.length)
  r.driveTotal=d.total
+ captureFinish(r,d)
 }
 function exportShot(r){
  const columns=['s','bar','ml_s','g','target_bar','target_ml_s','scale_g']
  if(r.smart)columns.push('pump_cmd_pct','pressure_cap_bar','smart_stage')
- return {columns,...(r.drive?{driveColumns}:{}),
+ const steam=steamForShot(r)
+ return {columns,...(steam.length?steamExport(steam):{}),...(r.drive?{driveColumns}:{}),
+  ...(r.diagnostics?{diagnosticColumns}:{}),...(r.outcome?{runoffColumns:['ms_after_stop','net_g']} :{}),
   temperatureColumns:['s','boiler_c','grouphead_c','steam_c'],
   record:{...r,temps:r.temps||[],piEnd:infusionEnd(r)}}
 }
 
+// Native history has only final_g. Use a browser trace only when the
+// entire sampled pressure, flow and target fingerprint matches uniquely.
+// Do not write inferred data into the machine record or its JSON export.
+let weightCache=new WeakMap(),weightSource
+function archiveWeight(r){
+ if(weightSource!==history){weightCache=new WeakMap();weightSource=history}
+ const cached=weightCache.get(r)
+ if(cached)return cached
+ const end=r.duration||r.points.at(-1)?.[0]
+ const matches=r.points.length>=10&&r.final>0?history.filter(h=>{
+  if(h.mode!=='espresso'||h.partial||!h.points?.length||Math.abs(h.points.at(-1)[0]-end)>.11||
+     !num(h.points.at(-1)[3])||Math.abs(h.points.at(-1)[3]-r.final)>1||!h.points.some(p=>p[3]>0))return false
+  return r.points.every(row=>{
+   const p=h.points[Math.round(row[0]*10)]
+   return p&&[0,1,2,4,5].every(k=>p[k]===row[k])
+  })
+ }):[]
+ const linked=matches.length===1
+ const samples=linked?matches[0].points:r.final>0?[[end,null,null,r.final]]:[]
+ const value={linked,samples}
+ weightCache.set(r,value)
+ return value
+}
+// Use the same plotting area for each series, even when no lines are visible.
+function graphFrame(large=false){
+ const top=34,bottom=top+(large?264:216)
+ return {top,bottom,height:bottom+26}
+}
+// Both profile previews and recorded samples use the same numbered scale.
+// A plan has no moving indicator. Its ticks describe the target only.
+function valueScale({key,color,unit,range,x,rail,top,bottom,meter}){
+ const span=range[1]-range[0]
+ // Pressure and flow use one label per unit. Bound the work for outliers
+ // in old recordings. Other units get one midpoint per grid interval.
+ const perUnit=unit==='bar'||unit==='mL/s'||key==='idle'
+ const divisions=perUnit?Math.min(span,20):8
+ const badge=unit==='mL/s'?31:unit==='bar'?24:22
+ const side=x<rail?-1:1
+ let svg=`<g class="valueScale${divisions>16?' dense':''}" fill="${color}" color="${color}">`
+ if(unit)svg+=`<g class="axisUnit"><rect x="${x-badge/2}" y="${top-32}" width="${badge}" height="19" rx="5"/><text x="${x}" y="${top-19}">${unit}</text></g>`
+ let ticks=''
+ for(let j=0;j<=divisions;j++){
+  const y=bottom-(bottom-top)*j/divisions,tick=range[0]+span*j/divisions
+  const minor=j*4%divisions!==0
+  if(minor)ticks+=`M0 ${y}h${side*3}`
+  // A fractional midpoint keeps its tick, never a rounded duplicate label.
+  if(minor&&!Number.isInteger(tick))continue
+  svg+=`<g data-axis="${key}"${minor?' class="minor"':''}><text x="${x}" y="${y+4}">${tick}</text></g>`
+ }
+ svg+=`<g transform="translate(${rail} 0)" stroke="currentColor" stroke-linecap="round">
+   <path d="M0 ${top}V${bottom}" stroke-width="2" opacity=".20"/>
+   <path d="${ticks}" stroke-width="1.4" opacity=".38"/>`
+ if(meter!=null)svg+=`<g data-meter="${meter}" data-series="${key}" visibility="hidden">
+   <line y1="${bottom}" stroke-width="2"/><circle r="3.4" stroke="var(--paper)" stroke-width="1.2"/></g>`
+ return svg+'</g></g>'
+}
 const showTraces=(()=>{
  const defs=[
-  ['pressure','압력','bar','#b15d36',1,0,2],
+  ['pressure','압력','bar','#a85833',1,0,2],
   ['flow','유량','mL/s','#327895',2,2,2],
-  ['weight','추출량','g','#678234',3,1,1],
+  ['weight','추출량','g','#5e762f',3,1,1],
   ['targetPressure','목표 압력','bar','#844978',4,0,1],
   ['targetFlow','목표 유량','mL/s','#7557a6',5,2,1],
   ['scale','저울','g','#24786e',6,1,1],
-  ['boiler','보일러','°C','#c56829',1,0,1],
+  ['boiler','보일러','°C','#a95923',1,0,1],
   ['group','그룹헤드','°C','#187a72',2,0,1],
-  ['steam','스팀','°C','#86508a',3,1,1]
+  ['steam','스팀','°C','#86508a',3,1,1],
+  ['wandTarget','스팀 목표','°C','#78513c',2,1,0],
+  ['wandPower','히터 출력','%','#327895',3,2,1]
  ].map(([key,name,unit,color,col,axis,digits],i)=>({key,name,unit,color,col,axis,digits,
-    temp:i>=6,target:i===3||i===4}))
+    temp:i>=6,wand:i>=9,target:i===3||i===4||key==='wandTarget'}))
+ // Steam-only sessions have no group boiler, so use the two outer axes.
+ const soloDefs=defs.slice(-3).map(d=>({...d,wand:true,axis:d.axis-1,
+   ...(d.key==='steam'?{key:'wandTemp',name:'스팀 온도',col:1}:{})}))
  // Keep visibility by extraction type, across Home, History and reloads.
- const visibility={espresso:new Set(),brew:new Set()}
+ const visibility={espresso:new Set(),brew:new Set(),wand:new Set()}
  try{
   const saved=JSON.parse(localStorage.getItem(curvePreferences))
   for(const k of Object.keys(visibility))if(Array.isArray(saved?.[k]))
-   visibility[k]=new Set(saved[k].filter(key=>defs.some(d=>d.key===key)))
+   visibility[k]=new Set(saved[k].filter(key=>(k==='wand'?soloDefs:defs).some(d=>d.key===key)))
  }catch{}
  function remember(){
-  try{localStorage.setItem(curvePreferences,JSON.stringify({espresso:[...visibility.espresso],brew:[...visibility.brew]}))}catch{}
+  try{localStorage.setItem(curvePreferences,JSON.stringify({espresso:[...visibility.espresso],brew:[...visibility.brew],wand:[...visibility.wand]}))}catch{}
  }
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
- const end=r=>r?.points.at(-1)?.[0]||0
- const kind=r=>r?.mode==='brew'?'brew':'espresso'
+ const shotEnd=r=>r?.mode==='wand'?0:Math.max(r?.points?.at(-1)?.[0]||graphHeads.get(r)?.last||0,r?.duration||0)
+ const end=r=>Math.max(shotEnd(r),steamSeries(r)?.points.at(-1)?.[0]||0)
+ const kind=r=>r?.mode==='wand'?'wand':r?.mode==='brew'?'brew':'espresso'
  const title=r=>r.seq!=null?'머신 #'+r.seq:new Date(r.time).toLocaleString('ko-KR',{
   month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
- const columns=(r,d)=>d.temp?r?.temps:r?.points
+ const columns=(r,d)=>d.wand?steamSeries(r)?.points:d.key==='steam'?steamTemperature(r):d.temp?r?.temps:d.key==='weight'&&r?.seq!=null?archiveWeight(r).samples:r?.points
  const maxGap=2
  const stepSize=n=>[.1,.2,.5,1,2,5,10,15,20,30,45,60,90,120,180,240,300,600,900,1800].find(v=>v>=n)||Math.ceil(n/60)*60
  const seconds=t=>Number(t.toFixed(1))+'s'
@@ -126,7 +250,9 @@ const showTraces=(()=>{
  }
  function nearest(r,d,t){
   const a=columns(r,d)
-  if(!a?.length||t>end(r)+.001)return null
+  if(!a?.length||!num(t)||t>(d.wand||d.key==='steam'?end(r):shotEnd(r))+.001)return null
+  if(d.wand&&!steamSeries(r)?.spans.some(s=>t>=s.start-.001&&t<=s.last+.001))return null
+  if(t<0&&t<a[0][0]-.001)return null
   const i=lowerBound(a,t)
   const slow=d.temp||r.mode==='brew'||d.key==='scale'
   const limit=slow ? .75 : r.flags?.length ? .25 : .051
@@ -157,18 +283,31 @@ const showTraces=(()=>{
   if(!temp){
    const start=Math.min(0,Math.floor(lo))
    const size=Math.max([3,10,2][axis],(hi-start)/4)
-   const step=size<=3?Math.ceil(size):stepSize(size)
+   const step=size<=4?Math.ceil(size):stepSize(size)
    return [start,start+4*step]
   }
+  if(lines.some(l=>l.def.axis===axis&&l.def.key==='wandPower'))return [0,100]
   const step=stepSize(Math.max(.5,(hi-lo)*.36))
   const start=Math.floor(((lo+hi)/2-2*step)/step+.5)*step
   return [start,start+4*step]
  }
- function paths(line,view,y){
+ // Samples arrive in order. Retain only the immutable path prefix and
+ // recalculate the last point (BLE or the final pour can still change it).
+ const prefixes=new WeakMap()
+ function paths(line,view,y,scales,dynamic){
   const {def:d,points:a,ref}=line,{x,from,to}=view
   let path='',last=null,tip=null
   const first=Math.max(0,lowerBound(a,from)-1),stop=Math.min(a.length,lowerBound(a,to)+1)
-  for(let j=first;j<stop;j++){
+  let byColumn=prefixes.get(a)
+  if(!byColumn)prefixes.set(a,byColumn=new Map())
+  const scale=[from,to,view.width,view.left,view.right,view.large,scales[d.axis],y(0,d.axis),y(1,d.axis),first].join('/')
+  const saved=byColumn.get(d.key)
+  let begin=first
+  if(saved&&saved.scale===scale&&saved.count<=stop-1&&saved.tail===a[saved.count-1]){
+   begin=saved.count;path=saved.path;last=saved.last;tip=saved.tip
+  }
+  for(let j=begin;j<stop;j++){
+   if(j===stop-1)byColumn.set(d.key,{scale,count:j,tail:a[j-1],path,last,tip})
    const p=a[j],t=p[0],v=p[d.col]
    if(!num(v)){if(d.key!=='scale')last=null;continue}
    const xy=x(t).toFixed(1)+' '+y(v,d.axis).toFixed(1)
@@ -177,24 +316,36 @@ const showTraces=(()=>{
    if(t<=to&&t>=from)tip=xy
   }
   if(!path)return ''
-  const dash=ref?(d.target?'4 4 1 4':'6 4'):d.target?'2 4':''
-  return `<path data-line="${d.key}" data-ref="${+ref}" d="${path}" stroke="${d.color}" stroke-width="${ref||d.target?1.6:2.1}" ${dash?'stroke-dasharray="'+dash+'"':''} opacity="${ref ? .72 : 1}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`+
-   (tip&&!ref&&!d.target?'<circle cx="'+tip.split(' ')[0]+'" cy="'+tip.split(' ')[1]+'" r="2.8" fill="'+d.color+'" stroke="#fffefa" stroke-width="1"/>':'')
+  const dash=ref?(d.target?'4 4 1 4':'6 4'):d.target?'2 4':d.key==='scale'?'1 6':''
+  if(d.key==='weight'&&a.length===1&&view.records[+ref]?.seq!=null){
+   if(!tip)return ''
+   const [cx,cy]=tip.split(' ')
+   return `<circle data-final="${+ref}" cx="${cx}" cy="${cy}" r="4" fill="${ref?'#fffefa':d.color}" stroke="${d.color}"/>`
+  }
+  dynamic.push({d:path})
+  const showTip=tip&&!ref&&!d.target
+  if(showTip){
+   const [cx,cy]=tip.split(' ')
+   dynamic.push({cx,cy})
+  }
+  return `<path data-line="${d.key}" data-ref="${+ref}" data-moving stroke="${d.color}" stroke-width="${ref||d.target?1.6:d.key==='weight'?3:d.key==='scale'?2.7:2.1}" ${dash?'stroke-dasharray="'+dash+'"':''} opacity="${ref ? .72 : 1}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`+
+   (showTip?'<circle data-moving r="2.8" fill="'+d.color+'" stroke="#fffefa" stroke-width="1"/>':'')
  }
  function graphSVG(view,temp,lines,uid){
   const {width,from,to,x,left,right,records,span}=view
-  const tall=view.large&&width>570
-  const height=temp?(tall?220:164):tall?304:width<470?204:230
-  const top=12,bottom=height-26
+  const {top,bottom,height}=graphFrame(view.large&&width>570)
   // Pressure and flow have distinct scales and units. Boiler and group
   // intentionally share a Celsius scale so their difference stays meaningful.
   const scales=[0,1,2].map(i=>axisRange(lines,i,temp))
   const axes=scales.map((range,axis)=>{
    if(!range)return null
-   const group=defs.filter(d=>d.temp===temp&&d.axis===axis&&lines.some(l=>l.def===d))
-   const primary=group[0]
-   const x=axis===1?right+6:left-7-(axis===0&&scales[2]?(width<350?27:31):0)
-   return {range,group,x,axis,primary}
+   const group=(temp==='wand'?soloDefs:defs).filter(d=>d.axis===axis&&lines.some(l=>l.def===d))
+   const primary=group.find(d=>lines.some(l=>!l.ref&&l.def===d))||group[0]
+   const pairGap=width<350?33:37
+   const rail=axis===1?right+7:left-7-(axis===0&&scales[2]?pairGap:0)
+   // Leave room for 3-digit temperatures with a half-degree tick.
+   const x=axis===1?rail+22:axis===2&&scales[0]?rail-pairGap/2:rail-Math.min(22,rail/2)
+   return {range,x,rail,axis,primary}
   }).filter(Boolean)
   const y=(v,i)=>{
    const range=scales[i]
@@ -202,30 +353,36 @@ const showTraces=(()=>{
   }
   const label=(a,b,t,align='middle')=>`<text x="${a}" y="${b}" text-anchor="${align}">${esc(t)}</text>`
   const clip='clip-'+uid
-  let svg=`<svg class="traceSvg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${temp?'시간별 온도':'시간별 추출'} 그래프">
+  let svg=`<svg class="traceSvg" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${temp==='wand'?'시간별 스팀 온도와 히터 출력':temp?'시간별 온도':'시간별 추출'} 그래프">
    <defs><clipPath id="${clip}"><rect x="${left-1}" y="${top-3}" width="${right-left+2}" height="${bottom-top+6}"/></clipPath></defs>`
-  const pi=infusionEnd(records[0])
-  if(num(pi)&&pi>from)svg+=`<rect x="${left}" y="${top}" width="${x(Math.min(pi,to))-left}" height="${bottom-top}" fill="#f5ede2"/>`
+  const solo=temp==='wand'
+  const pi=solo?null:infusionEnd(records[0])
+  if(num(pi)&&pi>from)svg+=`<rect x="${x(0)}" y="${top}" width="${x(Math.min(pi,to))-x(0)}" height="${bottom-top}" fill="#f5ede2"/>`
   for(let j=0;j<=4;j++){
    const yy=bottom-j*(bottom-top)/4
    svg+=`<path d="M${left} ${yy}H${right}" stroke="#e2dfd5" ${j?'stroke-dasharray="4 4"':''}/>`
-   for(const {range,x,axis,primary} of axes){
-    const tick=range[0]+j*(range[1]-range[0])/4
-    svg+=`<g data-axis="${primary?.key||'idle'}" fill="${primary?.color||'currentColor'}">`+
-     label(x,yy+4,Number(tick.toFixed(2)),axis===1?'start':'end')+'</g>'
-   }
   }
+  for(const {range,x,rail,axis,primary:d} of axes)
+   svg+=valueScale({key:d?.key||'idle',color:d?.color||'var(--secondary)',unit:d?.unit,
+     range,x,rail,top,bottom,meter:d&&axis})
   const tick=stepSize(span/Math.max(2,Math.min(8,Math.floor((right-left)/52))))
   svg+='<g class="timeTicks">'
   for(let j=Math.ceil((from-.0001)/tick);j*tick<=to+.0001;j++){
    const t=j*tick
-   svg+=label(x(t),bottom+19,to>=120&&tick>=1?clock(t):seconds(t))
+   svg+=label(x(t),bottom+19,t>=0&&to>=120&&tick>=1?clock(t):seconds(t))
   }
   svg+=`</g><g clip-path="url(#${clip})">`
-  for(const t of records[0]?.plan?.s||[])if(t>from&&t<to)
+  if(from<0)svg+='<path d="M'+x(0)+' '+top+'V'+bottom+'" stroke="#938d81" stroke-dasharray="3 3"/>'
+  for(const {stop,last} of steamSeries(records[0])?.spans||[]){
+   if(stop==null)continue
+   if(temp)svg+='<rect x="'+x(stop)+'" y="'+top+'" width="'+(x(last)-x(stop))+'" height="'+(bottom-top)+'" fill="#86508a" opacity=".06"/>'
+   svg+='<path data-wand-stop="'+stop+'" d="M'+x(stop)+' '+top+'V'+bottom+'" stroke="#86508a" stroke-dasharray="5 4"/>'
+  }
+  if(!solo)for(const t of records[0]?.plan?.s||[])if(t>from&&t<to)
    svg+=`<path d="M${x(t)} ${top}V${bottom}" stroke="#d0cabc" stroke-dasharray="3 4"/>`
-  for(const line of lines)svg+=paths(line,view,y)
-  for(let i=0;i<records.length;i++){
+  const dynamic=[]
+  for(const line of lines)svg+=paths(line,view,y,scales,dynamic)
+  if(!solo)for(let i=0;i<records.length;i++){
    const edge=infusionEnd(records[i])
    if(num(edge)&&edge>=from&&edge<=to){
     const xx=x(edge),color=i?'#515c73':'#966030'
@@ -233,79 +390,95 @@ const showTraces=(()=>{
    }
   }
   svg+='</g>'
+  // Label the actual last reading, never the goal or a projected value.
+  const weight=lines.find(l=>!l.ref&&l.def.key==='weight')
+  if(weight){
+   const p=weight.points.at(-1)
+   if(num(p?.[3])&&p[0]>=from&&p[0]<=to){
+    const xx=x(p[0]),yy=y(p[3],1),atRight=right-xx<68
+    dynamic.push({cx:xx,cy:yy},{x:xx+(atRight?-7:7),y:yy<top+16?yy+16:yy-7,'text-anchor':atRight?'end':'start',text:fmt(p[3],' g')})
+    svg+='<g class="massReading" fill="'+weight.def.color+'"><circle data-moving r="3.4"/><text data-moving></text></g>'
+   }
+  }
   if(!lines.length){
    const msg=!records[0]?.points.length?'추출이 시작되면 여기에 표시됩니다':'표시할 항목을 선택하세요'
    svg+=`<rect x="${width/2-95}" y="${height/2-21}" width="190" height="27" rx="6" fill="#fffefa"/>`+label(width/2,height/2-4,msg)
   }
-  return {svg:svg+'</svg>',height,top,bottom,y,axes}
+  return {svg:svg+'</svg>',height,top,bottom,y,dynamic}
  }
- function makeView(r,compare,zoom,center,width,large){
+ function makeView(r,compare,width,large){
   const records=compare?[r,compare]:[r]
   const duration=Math.max(...records.map(end))
   const step=duration>180?30:duration>60?10:duration>15?5:1
-  const full=Math.max(r===run||!duration?30:5,Math.ceil(duration/step)*step)
-  const span=full/zoom
-  const from=clamp(center-span/2,0,full-span),to=from+span
-  const left=width<350?55:64,right=width-(width<350?32:38)
-  return {records,width,full,span,duration,from,to,left,right,large,
+  const from=Math.min(0,...records.map(row=>Math.floor(steamSeries(row)?.points[0]?.[0]||0)))
+  const to=Math.max(r===run||!duration?30:5,Math.ceil(duration/step)*step)
+  const span=to-from
+  // Align time coordinates across the two graphs, even when a line is hidden.
+  const narrow=width<350
+  const left=r?.mode==='wand'?51:records.some(steamSeries)?(narrow?84:88):narrow?69:76
+  const right=width-(narrow?48:51)
+  return {records,width,span,duration,from,to,left,right,large,
     x:t=>left+(t-from)*(right-left)/span}
  }
- const curveLabel=(d,r)=>d.key==='weight'&&kind(r)==='brew'?'주입량':d.name
+ const curveLabel=(d,r)=>d.key!=='weight'?d.name:kind(r)==='brew'?'주입량':
+  r?.seq!=null&&!archiveWeight(r).linked?'최종 무게':'추출 무게'
  const groupHTML=(temp,home)=>`
-   <section class="curveBlock" data-plot="${temp?'temperature':'extraction'}">
-    <div class="curveHead"><h3>${temp?'온도 변화':'추출 곡선'}</h3><small class="axisNote"></small></div>
-    <div class="traceArea" ${home?'id="'+(temp?'temperaturePlot':'plot')+'"':''} tabindex="0" role="slider" aria-label="${temp?'온도':'추출'} 그래프 시점 선택" aria-valuemin="0">
+   <section class="curveBlock" data-plot="${temp==='wand'?'steam':temp?'temperature':'extraction'}">
+    <div class="curveHead"><h3>${temp==='wand'?'스팀 곡선':temp?'온도 변화':'추출 곡선'}</h3></div>
+    <div class="traceArea" ${home?'id="'+(temp?'temperaturePlot':'plot')+'"':''} tabindex="0" role="slider" aria-label="${temp==='wand'?'스팀':temp?'온도':'추출'} 그래프 시점 선택" aria-valuemin="0">
      <div class="drawing"></div><div class="tracePin" hidden></div>
     </div>
     <div class="traceLegend" ${home?'id="'+(temp?'temperatureLegend':'legend')+'"':''}></div>
    </section>`
- const zoomButton=(key,label,body)=>`<button type="button" data-tool="${key}" aria-label="${label}" title="${label}">${body}</button>`
+ const graphButton=(key,label,body)=>`<button type="button" data-tool="${key}" aria-label="${label}" title="${label}">${body}</button>`
  const wide=$('wideTraces')
- $('wideClose').onclick=()=>wide.close()
+ $('wideClose').onclick=()=>closeDialog(wide)
  class Panel{
-  constructor(owner){
+  constructor(owner,solo){
    this.owner=owner
    this.off=new Set()
-   this.zoom=1
    this.cursor=null
    this.ref=null
    this.content=document.createElement('div')
    this.content.className='traceContent'
    this.content.innerHTML=`<div class="traceTools">
      <label class="comparePicker"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 13l6-8 4 6 6-4M2 7l5 3 5-5 6 9"/></svg><select aria-label="비교할 추출 기록" data-compare></select></label>
-     <div class="zoomGroup">
-      ${zoomButton('less','축소','−')}<output class="zoomText">1×</output>${zoomButton('more','확대','+')}
-      ${zoomButton('fit','전체 구간으로 초기화','전체')}
-      ${zoomButton('wide','그래프 크게 보기','<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>')}
-     </div>
+      ${graphButton('wide','그래프 크게 보기','<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>')}
     </div>
     <div class="shotKeys" hidden></div>
     <div class="piKeys" hidden></div>
-    ${groupHTML(false,owner.id==='liveTraces')}
-    ${groupHTML(true,owner.id==='liveTraces')}
+    ${solo?groupHTML('wand',false):groupHTML(false,owner.id==='liveTraces')+groupHTML(true,owner.id==='liveTraces')}
+    <div class="steamSummary" hidden></div>
     <p class="missingTemp" hidden></p>
-    <div class="scrubber"><output></output><input type="range" aria-label="두 그래프의 시점 이동" min="0" step="0.1" value="0">
-     ${zoomButton('clear','시점 선택 해제','해제')}</div>
-    <div class="traceHelp">그래프를 눌러 시점을 확인하고 범례로 곡선을 켜고 끄세요.<button type="button" data-tool="all">모두 켜기</button></div>`
+    <div class="scrubber"><output></output><input type="range" aria-label="그래프 시점 이동" min="0" step="0.1" value="0"></div>
+    <div class="traceHelp"><span>그래프를 눌러 시점을 확인하세요.</span><button type="button" data-tool="all">모두 켜기</button></div>`
    owner.replaceChildren(this.content)
    this.find=sel=>this.content.querySelector(sel)
    this.picker=this.find('[data-compare]')
-   this.picker.onchange=()=>{
-    this.ref=this.options.get(this.picker.value)||null
-    this.reset()
+   this.picker.onchange=async()=>{
+    const ref=this.options.get(this.picker.value)||null,rows=neededGraphs(ref)
+    if(rows.length){
+     const ready=await loadGraphs(rows)
+     if(this.options.get(this.picker.value)!==ref)return
+     if(!ready){this.picker.value='';this.ref=null;this.draw();return}
+    }
+    this.ref=ref
+    this.cursor=null;this.draw()
    }
    this.scrub=this.find('.scrubber input')
-   this.scrub.oninput=()=>this.inspect(+this.scrub.value,true)
+   this.scrub.oninput=()=>this.inspect(+this.scrub.value)
    this.content.onclick=e=>{
     const button=e.target.closest('button')
     if(!button)return
+    if(button.dataset.steamJson){
+     const row=steamLog.find(w=>steamKey(w)===button.dataset.steamJson)
+     if(row)saveJSON(steamExport([row]),'steam-'+row.time)
+     return
+    }
     const {tool,trace,edge}=button.dataset
     if(tool==='wide')this.expand()
-    if(tool==='fit')this.reset()
     if(tool==='uncompare'){this.picker.value='';this.picker.onchange()}
-    if(tool==='clear')this.inspect(null)
     if(tool==='all'){this.off.clear();remember();this.draw()}
-    if(tool==='less'||tool==='more')this.magnify(tool==='more'?2:.5)
     if(edge!=null)this.inspect(+edge,true)
     if(trace){
      if(this.off.has(trace))this.off.delete(trace)
@@ -315,8 +488,8 @@ const showTraces=(()=>{
    }
    this.blocks=Array.from(this.content.querySelectorAll('.curveBlock'),(el,i)=>{
     const area=el.querySelector('.traceArea')
-    const block={el,area,temp:i===1,draw:el.querySelector('.drawing'),legend:el.querySelector('.traceLegend'),
-     pin:el.querySelector('.tracePin'),note:el.querySelector('.axisNote')}
+    const block={el,area,temp:solo?'wand':i===1,draw:el.querySelector('.drawing'),legend:el.querySelector('.traceLegend'),
+     pin:el.querySelector('.tracePin')}
     this.listen(area)
     return block
    })
@@ -338,34 +511,22 @@ const showTraces=(()=>{
    area.onkeydown=e=>{
     const n=this.cursor??this.view.from,step=e.shiftKey?1:.1
     switch(e.key){
-     case 'ArrowLeft': case 'ArrowDown':this.inspect(n-step,true);break
-     case 'ArrowRight': case 'ArrowUp':this.inspect(n+step,true);break
-     case 'Home':this.inspect(0,true);break
-     case 'End':this.inspect(this.view.duration,true);break
+     case 'ArrowLeft': case 'ArrowDown':this.inspect(n-step);break
+     case 'ArrowRight': case 'ArrowUp':this.inspect(n+step);break
+     case 'Home':this.inspect(this.view.from);break
+     case 'End':this.inspect(this.view.duration);break
      case 'Escape':if(this.cursor==null)return;this.inspect(null);break
-     case '+': case '=':this.magnify(2);break
-     case '-':this.magnify(.5);break
      default:return
     }
     e.preventDefault()
    }
-  }
-  reset(){
-   this.zoom=1;this.center=null;this.cursor=null
-   this.draw()
-  }
-  magnify(ratio){
-   this.zoom=clamp(this.zoom*ratio,1,8)
-   const {from,span,duration}=this.view
-   this.center=this.cursor??Math.min(duration,from+span/2)
-   this.draw()
   }
   expand(){
    if(wide.open||!this.r)return
    const open=this.find('[data-tool=wide]')
    this.owner.style.minHeight=this.owner.offsetHeight+'px'
    $('wideView').append(this.content)
-   text('wideTitle',this.r.name+' · 추출 분석')
+   text('wideTitle',this.r.mode==='wand'?'스팀 분석':this.r.name+' · 추출 분석')
    open.hidden=true
    wide.onclose=()=>{
     this.owner.append(this.content)
@@ -373,7 +534,8 @@ const showTraces=(()=>{
     open.hidden=false
     if(this.owner.isConnected){this.draw();open.focus({preventScroll:true})}
    }
-   wide.showModal()
+   showDialog(wide)
+   machineControls()
    this.draw()
   }
   setRecord(r){
@@ -381,11 +543,11 @@ const showTraces=(()=>{
    this.off=visibility[kind(r)]
    if(changed){
     if(r&&this.ref&&kind(r)!==kind(this.ref))this.ref=null
-    this.r=r;this.zoom=1;this.cursor=this.center=null
+    this.r=r;this.cursor=null
    }
    // Keep a reference by identity while background history pages arrive.
    // Avoid rebuilding an open native picker on every live tick.
-   const options=[...history,...cloud].filter(v=>v!==r&&v.points?.length&&kind(v)===kind(r))
+   const options=r?.mode==='wand'?[]:[...history,...cloud].filter(v=>v!==r&&(v.points?.length||graphHeads.get(v)?.n)&&kind(v)===kind(r))
    const listChanged=changed||options.length!==this.choices?.length||options.some((v,j)=>v!==this.choices[j])
    if(listChanged){
     this.choices=options
@@ -398,44 +560,53 @@ const showTraces=(()=>{
     if(i<0)this.ref=null
     this.picker.value=i<0?'':String(i)
    }
-   const signature=[this.content.clientWidth,r?.points.length,r?.temps?.length,r===run,r?.piEnd,r?.end,...this.off].join('|')
+   const signature=[this.content.clientWidth,steamSeries(r)?.revision,steamSeries(this.ref)?.revision,r?.points.length,r?.temps?.length,r===run,r?.piEnd,r?.piSamples,r===run?live?.phase:0,r?.end,...this.off].join('|')
    if(listChanged||signature!==this.signature)this.draw()
    this.signature=signature
   }
   draw(){
    const r=this.r,ref=r&&this.ref,large=this.content.parentElement===$('wideView')
    const width=Math.max(200,this.content.clientWidth)
-   const follow=r&&r===run&&this.zoom>1&&this.cursor==null
-   const v=this.view=makeView(r,ref,this.zoom,follow?end(r):this.center??0,width,large)
+   const v=this.view=makeView(r,ref,width,large)
    const hasData=!!r?.points.length
+   const solo=r?.mode==='wand',series=steamSeries(r)
+   this.content.classList.toggle('steamSolo',solo)
+   this.find('.comparePicker').hidden=solo
    this.find('.traceTools').hidden=!hasData
-   this.find('[data-tool=less]').disabled=this.zoom===1
-   this.find('[data-tool=more]').disabled=this.zoom===8||v.duration<=0
-   this.find('[data-tool=fit]').disabled=this.zoom===1&&this.cursor==null
-   this.find('.zoomText').textContent=this.zoom+'×'
+   const summary=this.find('.steamSummary')
+   summary.hidden=solo||!series
+   htmlEl(summary,summary.hidden?'':series.spans.map(w=>steamSummary(w.source,false)).join(''))
    const key=this.find('.shotKeys')
    key.hidden=!ref
    if(ref)htmlEl(key,'<span>'+lineKey('#584a39')+(r===run?'실시간':'기준')+' · '+esc(r.name)+'</span><span>'+lineKey('#584a39',true)+'비교 · '+esc(ref.name)+'</span>'+
     '<button type="button" data-tool="uncompare" aria-label="비교 해제">비교 해제</button>')
    const pi=this.find('.piKeys'),tags=[]
-   if(r&&r===run&&kind(r)==='espresso'&&[1,2].includes(live?.phase)&&!infusionEnd(r))tags.push('<span>프리인퓨전 진행 중</span>')
    v.records.forEach((row,i)=>{
     const edge=infusionEnd(row)
-    if(!num(edge))return
-    const label=(ref?i?'비교 ':r===run?'실시간 ':'기준 ':'')+'프리인퓨전 종료 '+(row.piApprox?'약 ':'')+timeLabel(edge)
-    tags.push(`<button type="button" data-edge="${edge}" class="${i?'ref':''}">${label}</button>`)
+    const prefix=ref?i?'비교 ':r===run?'실시간 ':'기준 ':''
+    if(!num(edge)){
+     const note=infusionNote(row,row===run,live?.phase)
+     if(note)tags.push(`<span class="${i?'ref':''}">${prefix}${note}</span>`)
+    }else{
+     const label=prefix+'프리인퓨전 종료 '+(row.piApprox?'약 ':'')+timeLabel(edge)
+     tags.push(`<button type="button" data-edge="${edge}" class="${i?'ref':''}">${label}</button>`)
+    }
+    if(!i&&!solo)for(const {stop} of series?.spans||[]){
+     if(num(stop))tags.push(`<button type="button" data-edge="${stop}" class="wandEnd">${prefix}스팀 종료 ${timeLabel(stop)}</button>`)
+    }
    })
    pi.hidden=!tags.length;htmlEl(pi,tags.join(''))
    const missing=this.find('.missingTemp')
+   this.scrub.setAttribute('aria-label',solo?'스팀 그래프 시점 이동':'그래프 시점 이동')
    const gaps=v.records.map((row,i)=>row?.temps?.length?'':ref?i?'비교':'기준':'이')
-   missing.hidden=!hasData||!gaps.some(Boolean)
+   missing.hidden=solo||!hasData||!gaps.some(Boolean)
    if(!missing.hidden)missing.textContent=r===run&&!r.temps?.length?'온도 수신 대기 중':gaps.filter(Boolean).join(' · ')+' 기록에는 시간별 온도가 없습니다.'
    for(const block of this.blocks){
-    const {temp,el,draw,area,note,legend}=block
-    const available=defs.filter(d=>d.temp===temp&&v.records.some(row=>columns(row,d)?.some(p=>num(p[d.col]))))
-    el.hidden=temp&&!available.length
+    const {temp,el,draw,area,legend}=block
+    const available=(solo?soloDefs:defs).filter(d=>d.temp===!!temp&&v.records.some(row=>columns(row,d)?.some(p=>num(p[d.col]))))
+    el.hidden=!!temp&&!available.length
     block.visible=available
-    if(el.hidden)continue
+    if(el.hidden){htmlEl(draw,'');htmlEl(legend,'');continue}
     const lines=[]
     for(let i=v.records.length-1;i>=0;i--){
      for(const d of available){
@@ -444,72 +615,92 @@ const showTraces=(()=>{
       lines.push({def:d,points,ref:!!i})
      }
     }
-    block.geometry=graphSVG(v,temp,lines,this.owner.id+(temp?'-t':'-p'))
-    const axisLabel=(d,text)=>`<span style="color:${d.color}">${text}</span>`
-    const axisNotes=block.geometry.axes.filter(a=>a.primary).map(({axis,primary:d,group})=>{
-     const unit=temp?group.map(k=>axisLabel(k,k.name)).join(' · ')+' '+axisLabel(d,'°C'):axisLabel(d,d.unit)
-     return [axis,(axis===1?'':axisLabel(d,'← '))+unit+(axis===1?axisLabel(d,' →'):'')]
+    block.geometry=graphSVG(v,temp,lines,this.owner.id+(temp==='wand'?'-s':temp?'-t':'-p'))
+    // Keep the axis, clip paths, comparison series and touch target in
+    // place until their structure or scales really change.
+    if(draw._view!==block.geometry.svg){
+     htmlEl(draw,block.geometry.svg)
+     block.moving=draw.querySelectorAll('[data-moving]')
+     block.meters=draw.querySelectorAll('[data-meter]')
+     block.ticks=draw.querySelectorAll('.timeTicks text')
+    }
+    block.geometry.dynamic.forEach((values,j)=>{
+     const node=block.moving[j],old=node._values
+     for(const key in values)if(values[key]!==old?.[key]){
+      if(key==='text')node.textContent=values[key]
+      else node.setAttribute(key,values[key])
+     }
+     node._values=values
     })
-    htmlEl(note,[0,2,1].map(i=>axisNotes.find(a=>a[0]===i)?.[1]).filter(Boolean).join('　'))
-    htmlEl(draw,block.geometry.svg)
-    block.ticks=draw.querySelectorAll('.timeTicks text')
+    area.setAttribute('aria-valuemin',v.from)
     area.setAttribute('aria-valuemax',v.duration.toFixed(1))
     area.tabIndex=hasData?0:-1
     const markup=available.map(d=>`<button type="button" data-trace="${d.key}" aria-pressed="true" style="--tone:${d.color}">
-     <span>${lineKey(d.color,d.target)}${curveLabel(d,r)}</span><b></b><small></small></button>`).join('')
+     <span>${lineKey(d.color,d.target||d.key==='scale')}${curveLabel(d,r)}</span><b></b><small></small></button>`).join('')
     htmlEl(legend,markup)
     block.buttons=[...legend.children]
     block.buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',String(!this.off.has(available[j].key))))
    }
-   this.find('[data-tool=all]').hidden=!this.blocks.some(b=>b.visible.some(d=>this.off.has(d.key)))
+   this.find('[data-tool=all]').disabled=!this.blocks.some(b=>b.visible.some(d=>this.off.has(d.key)))
+   this.scrub.min=v.from
    this.scrub.max=v.duration.toFixed(1)
    this.find('.traceHelp').hidden=!hasData
    this.find('.scrubber').hidden=!hasData
    this.renderCursor()
   }
-  inspect(t,pan=false){
-   const {duration,from,to}=this.view
-   if(this.zoom>1&&this.cursor==null)this.center=from+this.view.span/2
-   this.cursor=t==null?null:clamp(Math.round(t*10)/10,0,duration)
-   if(this.cursor==null&&this.zoom>1&&this.r===run)return this.draw()
-   if(pan&&this.zoom>1&&this.cursor!=null&&(this.cursor<from||this.cursor>to)){
-    this.center=this.cursor;this.draw()
-   }else this.renderCursor()
+  inspect(t,exact=false){
+   const {duration}=this.view
+   this.cursor=t==null?null:clamp(exact?t:Math.round(t*10)/10,this.view.from,duration)
+   if(!exact&&this.cursor>=duration-.05)this.cursor=null
+   this.renderCursor()
   }
   renderCursor(){
-   const v=this.view,ref=v.records[1],chosen=this.cursor!=null,running=this.r===run
+   const v=this.view,ref=v.records[1],chosen=this.cursor!=null,running=this.r===run||steamSeries(this.r)?.active
    // When following the machine, compare at its current time, not at the
    // saved shot's end. When reviewing two completed shots show both finals.
    const t=this.cursor??(running?end(this.r):v.duration)
-   const aligned=chosen||running
    const focusLabel=chosen?timeLabel(t):running?'실시간 '+timeLabel(t):ref?'각 종료값':'마지막 값'
    this.find('.scrubber output').textContent=focusLabel
-   this.find('[data-tool=clear]').disabled=!chosen
-   this.find('[data-tool=fit]').disabled=this.zoom===1&&!chosen
    this.scrub.value=t
    this.scrub.setAttribute('aria-valuetext',timeLabel(t))
    this.content.classList.toggle('comparing',!!ref)
    for(const block of this.blocks){
     if(block.el.hidden)continue
     const {area,pin,buttons,geometry:g,visible}=block
-    const markers=[],readings=[]
+    const markers=[],readings=[],levels={}
     area.setAttribute('aria-valuenow',t.toFixed(1))
     buttons.forEach((btn,i)=>{
      const d=visible[i]
      v.records.forEach((row,idx)=>{
-      const sample=nearest(row,d,aligned?t:end(row))
+      const target=d.wand||d.key==='steam'?columns(row,d)?.at(-1)?.[0]:shotEnd(row)
+      const sample=nearest(row,d,chosen||idx&&running?t:target)
       const value=sample?.[d.col]
       const str=fmt(value,' '+d.unit,d.digits)
       const label=idx?btn.lastElementChild:btn.children[1]
-      label.textContent=idx?'비교 '+str:str
+      const valueLabel=idx?'비교 '+str:str
+      if(label.textContent!==valueLabel)label.textContent=valueLabel
       label.title=sample?'측정 '+timeLabel(sample[0]):'해당 시점에 측정값 없음'
       if(!this.off.has(d.key)&&sample){
-       readings.push((idx?'비교 ':'')+curveLabel(d,this.r)+' '+str)
+       if(!idx)levels[d.key]=value
+       readings.push((idx?'비교 ':'')+curveLabel(d,row)+' '+str)
        if(chosen)markers.push(`<i class="${idx?'ref':''}" style="top:${(g.y(value,d.axis)-g.top)/(g.bottom-g.top)*100}%;--tone:${d.color}"></i>`)
       }
      })
     })
     area.setAttribute('aria-valuetext',[focusLabel,...readings].join(', '))
+    // Use the exact same sample as the legend. Never show a comparison
+    // reading in a gap, or rebuild the plot while scrubbing.
+    for(const meter of block.meters){
+     const value=levels[meter.dataset.series]
+     const pos=num(value)?g.y(value,+meter.dataset.meter).toFixed(1):null
+     if(meter._pos===pos)continue
+     meter._pos=pos
+     meter.setAttribute('visibility',pos===null?'hidden':'visible')
+     if(pos!==null){
+      meter.firstElementChild.setAttribute('y2',pos)
+      meter.lastElementChild.setAttribute('cy',pos)
+     }
+    }
     // Keep the cursor badge from obscuring half a time label on phones.
     for(const tick of block.ticks){
      const near=chosen&&Math.abs(Number(tick.getAttribute('x'))-v.x(t))<42
@@ -529,7 +720,7 @@ const showTraces=(()=>{
   if(el._view!==markup){el.innerHTML=markup;el._view=markup}
  }
  return (owner,r)=>{
-  const panel=owner._traces??=new Panel(owner)
+  const panel=owner._traces??=new Panel(owner,r?.mode==='wand')
   panel.setRecord(r)
  }
 })()

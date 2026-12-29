@@ -3,7 +3,7 @@
 const liveTiming=(()=>{
  const recent=[]
  async function request(url,signal){
-  if(!/^\/live(?:\?from=\d+(?:&drive=\d+&di=\d+)?)?$/.test(url))throw Error('live path')
+  if(!/^\/live(?:\?from=\d+(?:&drive=\d+&di=\d+(?:&tail=\d+)?(?:&wi=\d+&wb=\d+)?)?)?$/.test(url))throw Error('live path')
   const start=performance.now()
   let retried=false
   const options={signal,credentials:'same-origin',redirect:'error',cache:'no-store'}
@@ -26,13 +26,17 @@ const liveTiming=(()=>{
   if(recent.length>20)recent.shift()
   return sample.ms
  }
+ function range(samples){
+  if(!samples.length)return '—'
+  const values=[...samples].sort((a,b)=>a-b)
+  const mid=values.length/2
+  return Math.round((values[Math.floor(mid)]+values[Math.ceil(mid)-1])/2)+' / '+values.at(-1)+' ms'
+ }
  function stats(){
   if(!recent.length)return {range:'—',peak:'—'}
-  const sorted=recent.slice().sort((a,b)=>a.ms-b.ms)
-  const top=sorted[sorted.length-1],mid=sorted.length/2
-  const median=Math.round((sorted[Math.floor(mid)].ms+sorted[Math.ceil(mid)-1].ms)/2)
+  const top=recent.reduce((a,b)=>b.ms>=a.ms?b:a)
   const parts=top.wait===null?'—':top.wait+' / '+top.work+' ms'
-  return {range:median+' / '+top.ms+' ms',peak:(top.retried?'재요청 후 ':'')+parts}
+  return {range:range(recent.map(r=>r.ms)),peak:(top.retried?'재요청 후 ':'')+parts}
  }
- return {request,record,stats,reset(){recent.length=0}}
+ return {request,record,stats,range,reset(){recent.length=0}}
 })()

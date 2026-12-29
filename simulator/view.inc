@@ -42,6 +42,10 @@ API(number) float view_num(int k,int i){
  case 4:return h_max();
  case 5:return hp.cell==1?hp.tw:mk_dose();
  case 125:return sim_weight_paused&&!mk_dose()&&hp.cell!=1?g_prefs.tw_last:0;
+ case 131:return pl_coffee_eta.seconds;
+ case 132:return pl_steam_eta.seconds;
+ case 133:return ctrl_steam_elapsed_s();
+ case 134:return ctrl_steam_display_s();
  case 126:return PL_HOME_HOLD_MS;
  // Use the controller's timing, including ramps, for both preview and playback.
  case 127:return bw_tend(bp());
@@ -63,7 +67,7 @@ API(number) float view_num(int k,int i){
  }
  case 113:return N.gap;
  case 114:return N.set==bs_t_set;
- case 14:return N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;
+ case 14:return N.set==pl_purge_edit?6:N.set==set_brew_temp?1:N.set==set_steam?2:N.set==set_maxp?3:N.set==set_maxf?4:N.set==set_tw?5:0;
  case 15:return pl_slider_active();
  case 16:return n_has_def;
  case 17:return pl_home_layout;
@@ -116,6 +120,15 @@ API(number) float view_num(int k,int i){
  case 61:return BR_POURS;
  case 63:return nk_mirror_on();
  case 64:return nk_mirror_ctl();
+ case 135:return nk_mirror_saved();
+ case 136:return !ov_o&&nk_mirror_on()&&(cur==M_MIRROR||(cur==M_APP&&mi_devices));
+ case 137:{
+  pl_device_t rows[PL_DEVICE_ROWS];
+  return nk_mirror_devices(rows)&&rows[0].pending?nk_mirror_code(rows[0].id):0;
+ }
+ case 138:return cur==M_APP&&mi_devices;
+ case 139:return cur==M_APP&&mi_devices?lv_obj_get_scroll_y(mi_list):0;
+ case 140:return i>=0&&i<PL_DEVICE_ROWS&&mi_shown[i].id?(mi_shown[i].pending?1:2):0;
  // Espresso step editor
  case 68:return E.n;
  case 69:return e_sel;
@@ -277,6 +290,8 @@ API(word) const char *view_word(int k,int i){
  case 43:return lv_label_get_text(mi_adr);
  case 44:return lv_label_get_text(mi_pinv);
  case 45:return lv_label_get_text(mi_state);
+ case 72:return lv_label_get_text(mi_sub);
+ case 73:return i>=0&&i<PL_DEVICE_ROWS&&mi_shown[i].id?mi_name(mi_shown[i]):"";
  case 35:return ed_title();
  case 36:case 37:{dcell_t c={0};ew_get(i,&c);return fmt("%s",k==36?c.name:c.val);}
  case 38:return pour_name(i);

@@ -2,7 +2,7 @@
 # Uses only host simulator objects from tests/lcd/caramel.sh.
 set -euo pipefail
 P=$PWD
-D=${LCD_OBJECTS:-$P/build/host22}
+D=${LCD_OBJECTS:-$P/build/host23}
 B=$P/build/response
 mkdir -p "$B"
 PYTHONPATH=tools python - <<'PY'

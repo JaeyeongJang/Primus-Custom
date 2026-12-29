@@ -89,6 +89,11 @@ function track(){
  }
  wasActive=active
 }
+$('simDevice').onclick=()=>{
+ if(!ready||paused||!m.c.number(136,0))return
+ if(!m.c.requestDevice())say('가상 기기 연결을 확인하세요.')
+ paint();show()
+}
 function show(){
  const scene=m.screen(),active=s[2],manual=+s[12]&&active===1
  let label=['준비 완료','추출 중','플러싱','온수 출수','스팀 사용','세척 중','물 채움'][active]
@@ -112,6 +117,15 @@ function show(){
  $('scaleSlash').style.display=off?'':'none'
  $('scale').querySelector('span').textContent=off?'저울 꺼짐':connected?'저울 연결됨':'저울 연결'
  $('tare').disabled=off||!connected
+ const device=$('simDevice')
+ device.hidden=!m.c.number(136,0)
+ if(!device.hidden){
+  const code=m.c.number(137,0),full=m.c.number(135,0)>=5
+  device.classList.toggle('pending',!!code)
+  device.disabled=paused||full||!!code
+  const label=code?'가상 기기 승인 번호 · '+code:full?'등록된 기기 5 / 5':'가상 기기에서 조작 요청'
+  if(device.textContent!==label)device.textContent=label
+ }
  $('hint').textContent=paused?'재생을 눌러 시뮬레이션을 이어가세요.':active===1?manual?'패들을 닫으면 수동 추출이 멈춰요.':'추출 중 패들을 열면 수동 제어로 전환돼요.':+$('paddle').value>0?'다시 추출하려면 먼저 패들을 닫아 주세요.':scene==='Home'?'LCD 하단의 ▶를 누르면 선택한 프로필로 추출해요.':'LCD의 뒤로가기 버튼으로 이전 화면에 돌아가세요.'
  if(next&&!paused){
   const tip=face.hint()
@@ -155,7 +169,19 @@ function setSpeed(v){
  speed=v
  for(const b of all('[data-speed]'))b.setAttribute('aria-pressed',+b.dataset.speed===v)
 }
-async function boot(clear){
+// Visual playback only. Do not advance the virtual pump or heaters while
+// the panel is showing the introductory sequence.
+async function playStartup(){
+ if(lcd.width!==960)lcd.width=lcd.height=960
+ const start=performance.now()
+ while(next){
+  const progress=Math.min(1,(performance.now()-start)/2800)
+  face.startup(progress)
+  if(progress===1)break
+  await new Promise(requestAnimationFrame)
+ }
+}
+async function boot(clear,cold=false,preview=false){
  cancelAnimationFrame(frameId)
  if(ready&&!clear)m.c.control(5,0)
  ready=false
@@ -166,9 +192,15 @@ async function boot(clear){
  $('resistance').value=100;$('dragValue').textContent='보통'
  $('boot').textContent='머신 준비 중'
  try{
-  m=await machine(binary,store)
+  m=await machine(binary,store,undefined,cold)
   m.c.advance(6100);m.c.design(+next);s=m.state()
-  $('boot').textContent='';ready=true;paint();show()
+  $('boot').textContent=''
+  if(next&&preview){
+   $('reset').disabled=true
+   try{await playStartup()}finally{$('reset').disabled=false}
+   m.c.design(+next)
+  }
+  ready=true;paint();show()
   prev=performance.now();frameId=requestAnimationFrame(tick)
  }catch(e){fail(e)}
 }
@@ -241,7 +273,8 @@ for(const [btn,id] of [['guide','help'],['reset','restart']]){
  modal.onclose=()=>{if(ready)pause(!!+modal.dataset.paused)}
 }
 $('clear').onclick=()=>{$('restart').close();boot(true)}
-$('reboot').onclick=()=>{$('restart').close();boot(false)}
+$('cold').onclick=()=>{$('restart').close();boot(true,true)}
+$('reboot').onclick=()=>{$('restart').close();boot(false,false,true)}
 $('csv').onclick=()=>{
  const content='time_s,pressure_bar,flow_ml_s,weight_g,paddle_pct,boiler_c,group_c,steam_c,setpoint,flow_mode\n'+points.map(r=>r.map(v=>v===null?'':+v.toFixed(3)).join(',')).join('\n')
  const url=URL.createObjectURL(new Blob([content],{type:'text/csv'})),a=document.createElement('a')
@@ -252,5 +285,5 @@ window.onresize=plot
 // bundled weight before measuring or drawing the first frame.
 Promise.all(Array.from(document.fonts,face=>face.load())).then(()=>{
  plot()
- boot(true)
+ boot(true,location.hash==='#cold',true)
 }).catch(fail)

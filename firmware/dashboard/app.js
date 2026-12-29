@@ -3,6 +3,49 @@
 /*latency.js*/
 /*offline.js*/
 const $=id=>document.getElementById(id)
+// Keep the page stationary even when a mobile browser pans to a focused field.
+// Reserve the original scrollbar space so the dashboard never shifts sideways.
+let modalScroll=null
+function lockPageScroll(){
+ if(modalScroll)return
+ const root=document.documentElement
+ modalScroll={left:window.scrollX,top:Math.max(0,window.scrollY)}
+ root.style.setProperty('--page-gutter',(window.innerWidth-root.clientWidth)+'px')
+ root.style.setProperty('--page-top',-modalScroll.top+'px')
+ root.classList.add('modalOpen')
+}
+function showDialog(dialog){
+ lockPageScroll()
+ try{dialog.showModal()}finally{if(!dialog.open)restorePageScroll()}
+}
+function confirmDialog(message){
+ lockPageScroll()
+ try{return window.confirm(message)}finally{restorePageScroll()}
+}
+function restorePageScroll(){
+ if(!modalScroll||document.querySelector('dialog[open]'))return
+ const root=document.documentElement
+ root.classList.remove('modalOpen')
+ root.style.removeProperty('--page-gutter')
+ root.style.removeProperty('--page-top')
+ window.scrollTo(modalScroll)
+ modalScroll=null
+}
+// Scroll indicators do not take extra room when they appear.
+document.addEventListener('scroll',e=>{
+ const el=e.target
+ if(!el.matches?.('.list,.scroll,.pourWindow,dialog,pre'))return
+ el.classList.add('scrolling')
+ clearTimeout(el._scrollEnd)
+ el._scrollEnd=setTimeout(()=>el.classList.remove('scrolling'),700)
+},true)
+// The native close event is asynchronous. Unlock immediately when saving so
+// the caller can scroll to the confirmation. Escape uses the event instead.
+function closeDialog(dialog){
+ dialog.close()
+ restorePageScroll()
+}
+document.addEventListener('close',restorePageScroll,true)
 const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const html=(id,v)=>{if($(id)._view!==v){$(id).innerHTML=v;$(id)._view=v}}
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -18,6 +61,8 @@ const badge=s=>'<span class="pill">'+esc(s)+'</span>'
 const head=(s,v)=>'<div class="flex"><h2>'+esc(s)+'</h2>'+badge(v)+'</div>'
 const table=(labels,body,active=-1)=>'<table><thead><tr>'+labels.map(l=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+body.map((r,j)=>'<tr class="'+(j===active?'now':'')+'">'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
 const paths={
+ flush:'M5 4h14M3 8h18M7 11l-2 4m12-4 2 4m-7-4c-1 2-3 4-3 6a3 3 0 0 0 6 0c0-2-2-4-3-6Z',
+ hot:'M8 3c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5M5 11h14l-2 10H7zM6 15q3-2 6 0t6 0',
  cup:'M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2',
  filter:'M3 4h18L14 15h-4zM5 8h13M8 16h8M12 19v2',
  heat:'M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0ZM12 9v8m-1 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
@@ -61,17 +106,22 @@ const exchange=operation=>{
  return request
 }
 const storage='primus08.shots',curvePreferences=storage+'.curves'
-try{const saved=JSON.parse(localStorage.getItem(storage)||'[]');if(Array.isArray(saved))history=saved.filter(x=>x&&Array.isArray(x.points)).slice(0,20)}catch{}
 const scaleName=()=>info?.registered||info?.scale_kind||models[info?.model||0]
 const scaleStatus=()=>live?.zero_wait?'영점 조정 중':num(live?.sw)?'연결됨':info?.scale_link===2?'무게 대기':scaleStages[info?.scale_stage]||'미연결'
-const battery=()=>info?.scale_link===2&&num(info.battery)&&info.battery>=0&&info.battery<=100?info.battery+'%':'—'
+function scaleBattery(){
+ const n=info?.battery,linked=info?.scale_link===2
+ if(!linked||!Number.isInteger(n)||n<0||n>100)
+  return '<span class="scaleBattery unknown">'+(!info?'확인 중':linked?'미수신':'미연결')+'</span>'
+ return '<span class="scaleBattery'+(n<=20?' low':'')+'"><i aria-hidden="true"><i style="width:'+n+'%"></i></i>'+n+'%</span>'
+}
+const batteryRow=()=>'<div class="row batteryRow"><span>배터리 잔량</span>'+scaleBattery()+'</div>'
 const brewName=(i,b=br)=>i===3?(b?.tn||'임시 프리셋'):'프리셋 '+(i+1)
 const pList=()=>profiles?[...profiles.list,...(profiles.tn?[{i:profiles.cur,n:profiles.tn,temp:true}]:[])]:[]
 const unit=k=>k?'mL/s':'bar'
 // Each shot has pressure/flow samples and a separate, slower temperature series.
 function begin(mode,l,b){
- if($('wideTraces').open)$('wideTraces').close()
- run={mode,time:Date.now(),name:mode==='brew'?brewName(b.cur,b):l.paddle_mode?'패들 추출':l.prof||'에스프레소',
+ if($('wideTraces').open)closeDialog($('wideTraces'))
+ run={mode,steamBoot:l.wand?.boot,time:Date.now(),name:mode==='brew'?brewName(b.cur,b):l.paddle_mode?'패들 추출':l.prof||'에스프레소',
   temp:mode==='brew'?b.ps[b.cur].t:l.bt,points:[],temps:[],shot:l.shot,partial:mode==='brew'&&b.el>1,plan:mode==='brew'?b.ps[b.cur]:null}
  result=null;showTab('home');$('monitor').scrollIntoView({block:'start'})
 }
@@ -89,6 +139,18 @@ async function finishDrive(r,l){
  }
  if(r.driveNext<r.driveTotal)r.drivePartial=true
 }
+// Complete the existing browser record on an ordinary live poll. No
+// secondary timer, polling request, or extra shot when the scale settles.
+function updateRunoff(l){
+ if(result?.outcome?.status!=='pending')return
+ // /live reports ACT_STEAM (4) when the shot stops but the wand stays on.
+ if(l.shot!==result.completedShot||(l.act&&l.act!==4)||l.zero_wait||l.drive?.id!==result.driveId)
+  result.outcome.status='interrupted'
+ else if(!captureFinish(result,l.drive)||result.outcome.status==='pending')return
+ saveHistory()
+ const box=$('record')
+ if(box._record===result)box._record=null
+}
 function finish(reason,partial=false){
  if(!run)return
  if(run.driveNext<run.driveTotal)run.drivePartial=true
@@ -96,7 +158,7 @@ function finish(reason,partial=false){
  if(run.points.length){
   result=run
   history=[run,...history].slice(0,20)
-  try{localStorage.setItem(storage,JSON.stringify(history))}catch{notice='브라우저 저장 공간이 부족해 이번 결과는 현재 화면에서만 볼 수 있습니다.'}
+  saveHistory()
   if(source==='local')recIndex=0
   resetArchive()
  }
@@ -129,7 +191,7 @@ async function consume(l,b){
   if(run)finish('이전 추출',true)
   if(!awaitingTare){
    awaitingTare=true
-   if($('wideTraces').open)$('wideTraces').close()
+   if($('wideTraces').open)closeDialog($('wideTraces'))
    showTab('home')
   }
   return
@@ -183,32 +245,104 @@ async function consume(l,b){
   due.prof=0
  }
 }
+// MS_PREHEAT ends when both boiler and group are ready. preheat_pct
+// includes steam, which the espresso readiness gate does not wait for.
+const preheatETA=(()=>{
+ let samples=[],target,estimate=''
+ return l=>{
+  const valid=l?.state===2&&l.heat&&l.link_ok&&!l.mo&&!l.err&&!l.act&&!l.zero_wait&&
+   [l.hb,l.t_hw,l.t_gp,l.uptime_ms].every(num)&&l.hb>0&&l.t_hw>0&&l.t_gp>0
+  if(!valid){samples=[];return estimate=''}
+  const t=l.uptime_ms/1000,last=samples.at(-1)
+  if(!last||target!==l.hb||t<last[0]||t-last[0]>6){
+   target=l.hb;samples=[];estimate='예상 시간 계산 중'
+  }else if(t-last[0]<1)return estimate
+  samples.push([t,l.t_hw,l.t_gp])
+  while(t-samples[0][0]>45)samples.shift()
+  const dt=t-samples[0][0]
+  if(dt<8)return estimate
+  const remaining=(index,goal)=>{
+   const gap=goal-samples.at(-1)[index]
+   if(gap<=0)return 0
+   const rise=samples.at(-1)[index]-samples[0][index]
+   return rise>=.3?gap*dt/rise:Infinity
+  }
+  const seconds=Math.max(remaining(1,Math.min(99,target+6)),remaining(2,target))
+  if(seconds>3600)return estimate='예상 시간 계산 중'
+  const rounded=Math.max(5,Math.ceil(seconds/5)*5)
+  return estimate='약 '+(rounded>=60?Math.floor(rounded/60)+'분 ':'')+(rounded%60?rounded%60+'초 ':'')+'남음'
+ }
+})()
 function home(){
  const l=live
+ const steamTime=dose?.kind!=='purge'&&Number.isInteger(l.steam_elapsed_s)&&l.steam_elapsed_s>=0?clock(l.steam_elapsed_s):''
  const power=l.mo?'머신 꺼짐':l.zero_wait?'자동 영점 조정 중':run?(run.mode==='brew'?'브루잉 중':'에스프레소 추출 중'):l.act?acts[l.act]:states[l.state]
  text('state',power||l.state_name)
  text('lcd','LCD · '+screens[l.scr])
  text('reason',l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
  html('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
-  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
+  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(i==='steam'&&steamTime?'사용 중 '+steamTime:l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
  html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">'+fmt(l.sw)+'<em>g</em></p><div>'+esc(scaleName())+
-  '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+' · '+battery()+'</small></div></div>')
+  '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
  html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
  const current=l.zero_wait?null:run||result
  // The scale's gross cup weight is not extracted coffee.
  const p=l.zero_wait?[0,0,0,0]:current?.points.at(-1)
  text('title',l.zero_wait?'추출 준비':run?'실시간 추출':result?'최근 추출 결과':'실시간 모니터')
  text('phase',l.zero_wait?'영점 조정 중':run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
- text('caption',l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[current.name,fmt(current.temp,' °C',0),current.end,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
+ text('caption',l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[current.name,fmt(current.temp,' °C',0),current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
   [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
  const b=run?.mode==='brew'
- const duration=p?.[0]??0
- html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':'추출량',p?p[3]:l.weight,'g'))
+ const duration=current?.outcome?.stop_ms/1000||p?.[0]||0
+ html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':current?.outcome?.status==='stable'?'최종 무게':current?.outcome?'정지 시 무게':'추출량',current?.outcome?shotWeight(current):p?p[3]:l.weight,'g'))
  showTraces($('liveTraces'),current)
- html('monitorFoot','<span>'+esc(b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')+'</span><span>현재 저울 '+fmt(l.sw,' g')+' · '+battery()+'</span>')
+ const wandView=$('liveSteam'),latest=steamLog.find(showSteamCurve)
+ const sameShot=latest&&current?.steamBoot===latest.boot&&latest.driveIds.includes(current.driveId)
+ const recent=latest?.points&&latest.boot===l.wand?.boot&&((l.uptime_ms-latest.start_ms)>>>0)-latest.points.at(-1)[0]<30000
+ // A cooling wand from the previous shot can still send samples after the next
+ // extraction begins. Only show a standalone panel if it belongs to this run.
+ const newer=!latest||!current||latest?.boot!==current.steamBoot||(Number.isInteger(current.origin_ms)?
+  ((latest.start_ms-current.origin_ms)|0)>0:latest.time>current.time)
+ const solo=latest&&!run&&!l.zero_wait&&!latest.driveIds.length&&newer&&(steamOpen(latest)||recent)
+ const legacy=sameShot&&!Number.isInteger(current.origin_ms)
+ const anchor=solo?$('title').parentElement:$('monitorFoot')
+ if(wandView.nextElementSibling!==anchor)anchor.before(wandView)
+ drawSteam(wandView,legacy||solo?latest:null)
+ html('monitorFoot',(steamTime?'<span>스팀 '+steamTime+'</span>':'')+'<span>'+esc(b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')+'</span><span>현재 저울 '+fmt(l.sw,' g')+'</span><span class="footBattery">저울 배터리 '+scaleBattery()+'</span>')
 }
 function button(action,i,title,desc,active){
  return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span>'+icon('next')+'</button>'
+}
+function listView(id,markup,scope,selected,query=''){
+ const el=$(id)
+ const changed=el._scope!==scope||el._query!==query
+ if(!changed&&el._view===markup)return
+ const top=el.scrollTop
+ el._positions??=new Map()
+ if(changed&&el._scope&&!el._query)el._positions.set(el._scope,{top,id:el._selected})
+ const restore=!query&&el._positions.get(scope)
+ const moved=selected!==el._selected
+ const focus=el.contains(document.activeElement)?document.activeElement.outerHTML:null
+ html(id,markup)
+ el._scope=scope;el._query=query;el._selected=selected
+ if(focus)Array.from(el.children).find(row=>row.outerHTML===focus)?.focus({preventScroll:true})
+ if(changed&&restore&&restore.id===selected)el.scrollTop=restore.top
+ else if(!changed&&!moved)el.scrollTop=top
+ else{
+  const active=el.querySelector('.active')
+  if(changed)el.scrollTop=0
+  if(!active)return
+  // Scroll the list only. Never pan the document on a machine update.
+  const list=el.getBoundingClientRect(),row=active.getBoundingClientRect()
+  if(row.top<list.top||row.bottom>list.bottom)
+   el.scrollTop+=row.top-list.top-Math.floor((el.clientHeight-row.height)/2/(row.height+8))*(row.height+8)
+ }
+}
+function shortDate(time){
+ const d=new Date(time)
+ if(!num(d.getTime()))return '시간 미상'
+ const year=d.getFullYear()===new Date().getFullYear()?'':d.getFullYear()+'.'
+ return year+pad(d.getMonth()+1)+'.'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())
 }
 function resetArchive(){
  generation++;scan=0;invalid=0;due.slot=0;partial.clear()
@@ -220,51 +354,102 @@ function selectRecord(){
  archive=cloud[recIndex]?.points?cloud[recIndex]:null
 }
 function historyTab(){
- document.querySelectorAll('[data-source]').forEach(e=>e.classList.toggle('active',e.dataset.source===source))
+ steamHistory()
+ document.querySelectorAll('[data-source]').forEach(e=>{
+  const active=e.dataset.source===source
+  e.classList.toggle('active',active);e.setAttribute('aria-pressed',String(active))
+ })
  const machine=source==='machine',list=machine?cloud:history
  const loading=machine&&connected&&scan<20,waiting=machine&&connected&&(run||live?.act||live?.scr!==1)
- text('recordCount',list.length)
+ text('recordCount',list.length+(machine?olderSlots.length:0))
+ $('moreRecords').hidden=!machine||!olderSlots.length
  text('histMsg',machine?(waiting?'머신이 유휴 상태이고 LCD가 홈일 때 조회할 수 있습니다.':loading?'머신 저장 슬롯 확인 중 · '+scan+'/20':'머신 저장 '+cloud.length+'건 · '+(connected?'최근 순':'오프라인 저장본')+(invalid?' · 읽기 오류 '+invalid+'건':'')):'이 브라우저에서 수신한 최근 20건 · 시간은 접속 기기 기준입니다.')
- html('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.final?fmt(r.final,' g'):'무게 없음'):new Date(r.time).toLocaleString('ko-KR')+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''))
+ listView('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.final?fmt(r.final,' g'):'무게 없음'):shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''),source,recIndex)
  const r=machine?archive:history[recIndex]
- if($('wideTraces').open&&$('record')._record!==r)$('wideTraces').close()
+ if($('wideTraces').open&&$('record')._record!==r)closeDialog($('wideTraces'))
  if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':empty('아직 추출 기록이 없어요.','연결한 상태에서 추출하면 그래프가 여기에 저장됩니다.','history'))
  const box=$('record')
- if(box._record===r&&box._view===box._recordView)return showTraces($('savedTraces'),r)
+ if(!graphReady(r,box))return
+ if(box._record===r&&box._view===box._recordView){
+  showShotSteam(r)
+  return showTraces($('savedTraces'),r)
+ }
  const p=r.points.at(-1),incomplete=machine&&r.points.length<r.n
  const extra=machine?[['목표 무게',r.target?fmt(r.target,' g'):'—'],['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'],['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')]]:[['온도 설정',fmt(r.temp,' °C',0)],['종료',r.end]]
  html('record',head(r.name,machine?'머신 기록':r.mode==='brew'?'브루잉':'에스프레소')+
-  '<p class="sub">'+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+(r.drivePartial?' · 진단 기록 일부 누락':r.drive?.length?' · 제어 기록 '+r.drive.length+'개':'')+'</p>'+
-  '<div id="savedTraces" class="traces"></div>'+
-  rows([['시간',fmt(machine?r.duration:p?.[0],' s')],['최종 무게',fmt(machine?r.final||null:p?.[3],' g')],...extra])+
-  (machine?'<p class="sub">머신 저장 기록에는 시간별 무게가 없습니다.</p>':'')+
+  '<p class="sub">'+(machine?'':new Date(r.time).toLocaleString('ko-KR')+' · ')+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+(r.drivePartial?' · 진단 기록 일부 누락':r.drive?.length?' · 제어 기록 '+r.drive.length+'개':'')+'</p>'+
+  '<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
+  rows([['시간',fmt(machine?r.duration:r.outcome?.stop_ms/1000||p?.[0],' s',r.outcome?2:1)],['최종 무게',fmt(machine?r.final||null:r.outcome?r.outcome.settled_g:p?.[3],' g')],...finishRows(r),...extra])+
+  (machine?'<p class="sub">'+(archiveWeight(r).linked?'같은 추출의 브라우저 기록에서 무게 곡선을 불러왔습니다.':r.final>0?'머신에는 최종 무게만 저장돼 마지막 지점에 표시합니다.':'이 기록에는 저울 측정값이 없습니다.')+'</p>':'')+
   '<button class="soft" style="margin-top:18px" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>')
- box._record=r;box._recordView=box._view
+ box._record=r;box._recordView=box._view;showShotSteam(r)
  showTraces($('savedTraces'),r)
 }
 function smartTargets(x){
  const goals=x.sm_goals??3
  return [goals&1?fmt(x.sm_s,' s'):'',goals&2?fmt(x.sm_g,' g'):''].filter(Boolean).join(' / ')||'직접 정지'
 }
+const updates=[]
+let previousUpdate=0,ageTimer
+function markUpdate(){
+ const now=performance.now()
+ if(previousUpdate&&!document.hidden){
+  updates.push(Math.round(now-previousUpdate))
+  if(updates.length>20)updates.shift()
+ }
+ previousUpdate=now
+}
+function resetUpdates(){
+ previousUpdate=0;updates.length=0
+ clearTimeout(ageTimer)
+}
+function showAge(){
+ clearTimeout(ageTimer)
+ if(!connected||document.hidden||tab!=='device'||!$('deviceCards').firstElementChild?.open||!$('lastLiveAge'))return
+ const age=Math.max(0,Date.now()-stamp)
+ text('lastLiveAge',age<1000?'방금':fmt(age/1000,'초 전'))
+ ageTimer=setTimeout(showAge,500)
+}
 function device(){
- const x=info||{},l=live,latency=liveTiming.stats()
- const card=(k,a)=>'<article><h2>'+k+'</h2>'+rows(a)+'</article>'
+ const x=info||{},l=live
+ // Keep the disclosure and its focus intact while telemetry updates.
+ const grid=$('deviceCards')
+ let index=0
+ function card(k,a){
+  let panel=grid.children[index++]
+  if(!panel){
+   panel=document.createElement('details')
+   panel.innerHTML='<summary>'+esc(k)+'</summary><div></div>'
+   panel.lastElementChild.id='deviceSection'+index
+   panel.ontoggle=()=>{if(panel.open&&connected&&tab==='device')device()}
+   grid.append(panel)
+  }
+  if(!panel.open)return
+  html(panel.lastElementChild.id,a().map(v=>typeof v==='function'?v():row(...v)).join(''))
+ }
  const schedule=(l.sc||'0').split(';')
- const timings=schedule.slice(1).map((s,i)=>{
+ function timings(){return schedule.length===1?[['예약','없음']]:schedule.slice(1).map(s=>{
   const [d,h,m,t,f]=s.split(',').map(Number)
   const day=[...'월화수목금토일'].filter((v,j)=>d&(1<<j)).join('')
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
- })
- html('deviceCards',[
-  card('연결 상태',[['펌웨어',fw],['로컬 주소',location.host],['최근 20회 중앙값 / 최대',latency.range],['최대 지연 시 LCD 대기 / 처리',latency.peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],['웹 권한',x.edit?'프로필과 저울':'읽기 전용'],['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]),
-  card('블루투스 저울',[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],['배터리',battery()],['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',l.zero_wait||x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(l.tare_start??x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]]),
-  card('추출 상태',[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']]),
-  card('가열과 급수',[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]]),
-  card('설정',[['패들 모드',l.pm?'유량':'압력'],['패들 위치',fmt(x.paddle*100,' %')],['최대 압력',fmt(l.mp,' bar')],['최대 유량',l.mf===10?'최대':fmt(l.mf,' mL/s')],['펌프 반응',['낮음','보통','높음'][x.pump_react]??x.pump_react],['스팀 세기',x.steam_power],['물 흘리기',fmt(x.flush_s,' s')],['온수',x.hot_water_ml===0?'수동':fmt(x.hot_water_ml,' mL',0)],['무게 정지',x.ws_predict?'예측 정지':'목표 도달'],['스마트 목표',smartTargets(x)]]),
-  card('사용량 · 세척',[['추출 및 주입 횟수',l.shot],['스팀 횟수',x.stat_steams],['물 사용량',fmt(x.stat_water_ml,' mL')],['커피 세척',x.stat_cleans],['스팀 세척',x.stat_steam_cleans],['세척 이후 사용량',fmt(x.water_l,' L',2)],['세척 알림 기준',fmt(x.clean_alarm_l,' L',0)],['남은 세척 시간',fmt(x.clean_left_s,' s')],['압력 ADC 읽기 실패',l.adc_bad_total]]) ,
-  card('화면 · 예약',[['밝기',fmt(x.brightness,' %',0)],['절전',['해제','시계','화면 꺼짐'][l.slp]],['자동 꺼짐',x.auto_off_min===0?'꺼짐':fmt(x.auto_off_min,'분',0)],['자동 꺼짐 대상',x.auto_off_heat?'가열':'머신'],['시각 동기화',schedule[0]==='1'?'완료':'대기'],...timings,...(!timings.length?[['예약','없음']]:[])]),
-  card('센서 · 메모리',[['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
- ].join(''))
+ })}
+ card('연결 상태',()=>[
+  ['펌웨어',fw],['로컬 주소',location.host],
+  ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
+  ['응답 시간 20회 중앙값 / 최대',liveTiming.stats().range],
+  ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
+  ['최대 지연 시 LCD 대기 / 처리',liveTiming.stats().peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],
+  ['웹 권한',hasControl()?(l.ticket?'머신 제어 · 프로필 · 저울':'프로필과 저울'):'읽기 전용'],
+  ['이 브라우저',l.client?(l.paused?'일시 중지':'허용됨')+' · '+l.client:l.pair?'승인 대기 · '+l.pair:'미등록'],
+  ['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]])
+ showAge()
+ card('블루투스 저울',()=>[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],batteryRow,['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',l.zero_wait||x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(l.tare_start??x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]])
+ card('추출 상태',()=>[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']])
+ card('가열과 급수',()=>[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]])
+ card('설정',()=>[['패들 모드',l.pm?'유량':'압력'],['패들 위치',fmt(x.paddle*100,' %')],['최대 압력',fmt(l.mp,' bar')],['최대 유량',l.mf===10?'최대':fmt(l.mf,' mL/s')],['펌프 반응',['낮음','보통','높음'][x.pump_react]??x.pump_react],['스팀 세기',x.steam_power],['물 흘리기',fmt(x.flush_s,' s')],['온수',x.hot_water_ml===0?'수동':fmt(x.hot_water_ml,' mL',0)],['무게 정지',x.ws_predict?'예측 정지':'목표 도달'],['스마트 목표',smartTargets(x)]])
+ card('사용량 · 세척',()=>[['추출 및 주입 횟수',l.shot],['스팀 횟수',x.stat_steams],['물 사용량',fmt(x.stat_water_ml,' mL')],['커피 세척',x.stat_cleans],['스팀 세척',x.stat_steam_cleans],['세척 이후 사용량',fmt(x.water_l,' L',2)],['세척 알림 기준',fmt(x.clean_alarm_l,' L',0)],['남은 세척 시간',fmt(x.clean_left_s,' s')],['압력 ADC 읽기 실패',l.adc_bad_total]])
+ card('화면 · 예약',()=>[['밝기',fmt(x.brightness,' %',0)],['절전',['해제','시계','화면 꺼짐'][l.slp]],['자동 꺼짐',x.auto_off_min===0?'꺼짐':fmt(x.auto_off_min,'분',0)],['자동 꺼짐 대상',x.auto_off_heat?'가열':'머신'],['시각 동기화',schedule[0]==='1'?'완료':'대기'],...timings()])
+ card('센서 · 메모리',()=>[['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
  if($('raw').parentElement.open)text('raw',JSON.stringify({live:l,info,brew:br,profiles,detail},null,2))
 }
 function render(){
@@ -273,7 +458,7 @@ function render(){
  const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',notice,connected?failed:''].filter(Boolean).join(' · ')
  $('warning').hidden=!problem;text('warning',problem)
  $('openShot').hidden=!connected||!run||tab==='home'
- text('footer',connected?fw+' · 프로필과 저울 · '+rt+' ms':'Primus Local')
+ text('footer',connected?fw+' · '+rt+' ms':'Primus Local')
  ;({home,espresso:()=>profileTab(false),brew:()=>profileTab(true),history:historyTab,device})[tab]()
  refreshControls()
 }
@@ -309,12 +494,15 @@ document.addEventListener('click',e=>{
  if(d.refresh==='brew'){due.brew=0}
  if(d.refresh==='info')due.info=0
  if(d.refresh||d.profile!=null)wake()
+ if(d.steamJson){
+  const r=steamLog.find(w=>steamKey(w)===d.steamJson)
+  if(r)saveJSON(steamExport([r]),'steam-'+r.time)
+  return
+ }
  if(d.save){
   const r=source==='machine'?archive:history[recIndex]
   if(!r)return
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(exportShot(r))],{type:'application/json'}))
-  a.download='primus-'+(r.time||r.seq)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  saveJSON(exportShot(r),r.time||r.seq)
  }
  render()
  if((d.recipe||d.profile!=null||d.preset!=null||d.record!=null)&&matchMedia('(max-width:780px)').matches){
@@ -372,10 +560,26 @@ async function side(key){
  if(key==='upload')await upload()
  if(key==='slot'){due.slot=time+100;await archiveStep()}
 }
+// Only a known preset can use the compact sample. An edited preset, a
+// missing cache or an older LCD requires the ordinary full /brew response.
+async function liveBrew(l){
+ const b=l.brief,p=br?.ps?.[b?.cur]
+ if(l.scr===3&&p&&b.rev&&p.rev===b.rev&&Array.isArray(b.left)&&b.left.length===p.g.length&&
+  [b.st,b.i,b.el,b.got,...b.left].every(num)){
+  const changed=br.cur!==b.cur
+  if(changed||preset==null)preset=b.cur
+  br={...br,...b,sw:l.sw,so:l.so,tc:l.t_gp}
+  lastBrew=Date.now()
+  due.brew=lastBrew+6000
+  if(changed)await cacheItem('brew',{ps:br.ps,cur:b.cur,st:0,tn:br.tn})
+ }else if(run?.mode==='brew'||l.scr===3&&(b||l.act||!br||Date.now()-lastBrew>=850)){
+  await side('brew')
+ }
+}
 function nextRead(){
  const t=Date.now()
  if(document.hidden||leaving||sending||t<cooldown)return
- if(live.zero_wait)return
+ if(live.zero_wait||dose)return
  if(run)return due.info<=t&&rt<500?'info':undefined
  if(tab==='espresso'&&!shelves.E.local&&selected!=null&&due.detail<=t&&!$('editor').open)return 'detail'
  if(tab==='espresso'&&due.prof<=t)return 'prof'
@@ -395,7 +599,7 @@ async function poll(){
  if(busy||leaving||(document.hidden&&!run))return
  // A short quiet interval lets the browser settle navigation after a
  // verified write. A long-running tare still receives live samples.
- if(!run&&(sending||Date.now()<cooldown)&&Date.now()-stamp<700){
+ if(!run&&!dose&&!(live?.ops&2)&&(sending||Date.now()<cooldown)&&Date.now()-stamp<700){
   clearTimeout(timer);timer=setTimeout(poll,200);return
  }
  busy=true;clearTimeout(timer)
@@ -408,23 +612,37 @@ async function poll(){
   // previous shot. Firmware restarts at row zero for a new session ID.
   const idle=live?.scr===1&&!live.act&&!live.drive?.running&&live.drive
   const cursor=run||(idle?{driveId:idle.id,driveNext:idle.total}:result)
-  const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor),true)
+  const tail=result?.outcome?.status==='pending'?'&tail='+result.driveId:''
+  const seenDose=doseRevision
+  const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor)+tail+'&wi='+wandNext+'&wb='+wandBoot,true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
   rt=liveTiming.record(sample)
   if(l.uptime_ms<lastUptime){
    awaitingTare=false
+   if(result?.outcome?.status==='pending'){result.outcome.status='interrupted';saveHistory()}
    finish('머신 재시작',true);result=null;connected=false
    await session()
   }
+  captureSteam(l)
+  updateRunoff(l)
   lastUptime=l.uptime_ms
   if(!live||live.prof!==l.prof)due.prof=0
   if(live&&live.scr!==l.scr)due.brew=0
   if(l.zero_wait&&!live?.zero_wait)text('tareMsg','')
+  if(live&&l.ctl!==live.ctl)due.info=0
+  const changed=!live||l.act!==live.act||l.ops!==live.ops||l.ctl!==live.ctl||
+   l.client!==live.client||l.pair!==live.pair||l.zero_wait!==live.zero_wait||
+   l.heat!==live.heat||l.steam!==live.steam||l.brief?.st!==live.brief?.st
   live=l
+  if(seenDose===doseRevision)setDose(l.aux)
+  text('eta',preheatETA(l))
   const received=Date.now()
-  if(run?.mode==='brew'||l.scr===3&&(l.act||!br||Date.now()-lastBrew>=850))await side('brew')
+  // A locally started shot can already have several pages of samples.
+  // Show its controls before downloading that history or the preset.
+  if(connected&&changed){stamp=received;machineControls()}
+  await liveBrew(l)
   await consume(l,l.scr===3||run?.mode==='brew'?br:null)
-  stamp=received;missed=0;connected=true;problem=''
+  stamp=received;missed=0;connected=true;problem='';markUpdate()
   render()
   // Leave room for the next sample after a slow response. Keep explicit
   // reads and pending writes available even on a consistently slow link.
@@ -443,7 +661,7 @@ async function poll(){
   if(!leaving){missed++;problem=e.message;disconnect();startInstall()}
  }finally{
   busy=false
-  const gap=missed?Math.min(8000,missed*1200):run||live?.zero_wait?(rt<170?200:340):live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
+  const gap=missed?Math.min(8000,missed*1200):run||dose||live?.zero_wait?(rt<170?200:340):live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
   if(!leaving)timer=setTimeout(poll,Math.max(rt>=500?130:70,gap-(performance.now()-start)))
  }
 }

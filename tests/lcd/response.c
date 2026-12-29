@@ -4,6 +4,24 @@
 #include RESPONSE_SOURCE
 #ifdef PL_RESPONSE_BASE
 /* The baseline predates the extra telemetry. No HTTP on this bench. */
+int ctrl_steam_elapsed_s(void){return -1;}
+int ctrl_steam_display_s(void){return -1;}
+bool ctrl_dismiss_steam(void){return false;}
+bool ctrl_repeat_smart(void){return false;}
+int ctrl_purge_ds(void){return 15;}
+bool ctrl_purge_save(int ds){abort();}
+bool ctrl_web_water_ready(void){return false;}
+bool ctrl_web_shot_ready(void){return false;}
+uint32_t ctrl_web_water_start(bool hot){abort();}
+void ctrl_web_water_live(uint32_t id){abort();}
+void ctrl_web_water_end(void){abort();}
+void ctrl_web_aux(pl_aux_t *a){abort();}
+bool ctrl_web_end_aux(const pl_aux_t *request){abort();}
+bool ctrl_web_steam_ready(void){return false;}
+uint32_t ctrl_web_steam(bool purge){abort();}
+void ctrl_web_steam_live(uint32_t id){abort();}
+void ctrl_web_steam_end(void){abort();}
+void ctrl_wand_read(pl_wand_batch_t *b,uint32_t boot,uint32_t from){abort();}
 void ctrl_drive_read(pl_drive_batch_t *b, uint32_t id, uint32_t from){abort();}
 #endif
 #include <assert.h>

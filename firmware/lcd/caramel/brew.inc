@@ -12,7 +12,7 @@ static void pl_picker_page(void){
     for(int j=-1;j<=1;j++){
         int i=(pl_pick+j+3)%3,x=240+276*j;
         const br_preset_t *p=&BP.p[i];
-        card_shell(x,j!=0);
+        card_shell(x);
         if(!j){
             neo(x,148,20,INK,fmt("프리셋 %d",i+1));
             if(i==g_prefs.br_preset)symbol(&ci_check,334,148,GOLD);
@@ -28,7 +28,7 @@ static void pl_picker_page(void){
             float v[]={0,p->ri[k]?low:p->flow[k],p->flow[k],p->flow[k],p->ro[k]?low:p->flow[k],0};
             for(int m=0;m<6;m++){tt[n]=u100(at[m]*.5f);vv[n++]=u100(v[m]);}
         }
-        card_line(x,j!=0,tt,vv,n,GOLD);
+        card_line(x,tt,vv,n,GOLD);
     }
     page_marks(pl_pick,3);
     pl_pour_back();dot(240,417,38,GOLD);symbol(&ci_confirm,240,417,NIGHT);
@@ -72,7 +72,12 @@ static void milk_brewing(void){
         stroke(89,174,391,174,6,PL_DIM);stroke(89,174,tip,174,6,c);dot(tip,174,5,c);
     }
     stroke(174,103,174,143,1,PL_EDGE);stroke(306,103,306,143,1,PL_EDGE);
-    neo(366,100,15,SAND,"그룹헤드");measure(366,131,24,104,pl_reading(ctrl_status(),1),"°C",GOLD,INK);
+    int elapsed=ctrl_steam_display_s();
+    if(elapsed>=0){
+        neo(366,100,15,CORAL,"스팀");neo(366,131,24,ctrl_steam_running()?CORAL:SAND,pl_clock_eta(elapsed));
+    }else{
+        neo(366,100,15,SAND,"그룹헤드");measure(366,131,24,104,pl_reading(ctrl_status(),1),"°C",GOLD,INK);
+    }
     for(int j=0;j<count;j++){
         int x=240+(2*j-count+1)*89/2,i=start+j;
         bool active=(!st&&i==pl_drag_index)||(st==1&&i==wv.i),done=st&&(i<wv.i||st==2);

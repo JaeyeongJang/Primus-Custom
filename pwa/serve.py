@@ -12,7 +12,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from pwa import MIME, assets
 
-READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|live(?:\?from=\d+(?:&drive=[0-9]{1,10}&di=[0-9]{1,10})?)?|shot\?from=\d+|'
+READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|'
+                  r'live(?:\?from=[0-9]{1,10}(?:&drive=[0-9]{1,10}&di=[0-9]{1,10})?'
+                  r'(?:&tail=[0-9]{1,10})?(?:&wi=[0-9]{1,10}&wb=[0-9]{1,10})?)?|shot\?from=\d+|'
                   r'prof(?:\?i=\d+)?|brew|history\?slot=\d+(?:&from=\d+)?)')
 PRIVATE = [ipaddress.ip_network(x) for x in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
 
@@ -36,7 +38,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_payload(self, code, data, mime, cookie):
         self.send_response(code)
-        self.send_header('Cache-Control', 'no-store')
+        public_asset = code == 200 and self.path in self.server.files and mime.startswith(('font/', 'image/png'))
+        self.send_header('Cache-Control', 'private, max-age=0' if public_asset else 'no-store')
         self.send_header('Content-Type', mime)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
@@ -55,6 +58,8 @@ class Handler(BaseHTTPRequestHandler):
         headers = {}
         body = None
         if self.command == 'GET':
+            if self.path in ('/apple-touch-icon.png','/apple-touch-icon-precomposed.png'):
+                self.path='/a/apple-touch-icon.png'
             if self.path in server.files:
                 return self.reply(200, server.files[self.path], MIME[self.path[3:]])
             if not READ.fullmatch(self.path):

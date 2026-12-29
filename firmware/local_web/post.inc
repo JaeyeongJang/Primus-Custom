@@ -46,7 +46,17 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
     ses_t *se = ses_of(rq);
     char org[40];
     snprintf(org, sizeof org, "https://%s", addr);
-    const char *bad = !se ? "auth" : !ctl ? "off" :
+    const char *body = pb->body;
+    bool printable = pb->len && pb->len <= FW_MIRROR_BODY && !body[pb->len];
+    for (size_t i = 0; i < pb->len && printable; i++)
+        if ((unsigned char)body[i] < 0x20 || (unsigned char)body[i] > 0x7e) printable = false;
+    /* One exact, non-actuating envelope may ask for LCD approval. No
+     * command path below is reachable with a registration request. */
+    static const char pair_prefix[]="{\"pl\":24,\"cmd\":\"pair\",\"v\":";
+    const size_t n=sizeof pair_prefix-1;
+    bool pair=printable&&pb->len==n+2&&!memcmp(body,pair_prefix,n)&&
+        body[n]>='1'&&body[n]<='0'+PL_MODELS&&body[n+1]=='}';
+    const char *bad = !se ? "auth" : !pair&&!client_allowed(se) ? "off" :
         strlen(pb->csrf) != 32 || !ct_eq(pb->csrf, se->csrf, 32) ? "csrf" :
         strcmp(pb->origin, org) ? "origin" :
         strncmp(pb->ctype, "application/json", 16) ||
@@ -58,12 +68,63 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
         return;
     }
     uint32_t now = hal_millis();
+    if(pair){
+        if(se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS){Q.kind=R_CTL_RATE;return;}
+        if(!client_request(se,body[n]-'0',Q.pcookie)){
+            Q.kind=R_CTL_DENY;strcpy(Q.c_code,"changed");return;
+        }
+        se->cmd_ms=now?now:1u;
+        Q.kind=R_CTL;Q.c_ok=true;Q.c_v=nk_mirror_code(se->request.id);
+        strcpy(Q.c_cmd,"pair");strcpy(Q.c_code,"pending");
+        return;
+    }
+    // Motion has its own exact envelope. Never dispatch legacy receipt tests.
+    // Do not queue or replay starts. Stops bypass the ordinary write cooldown.
+    if(printable && !strncmp(body,"{\"pl\":23,",9)){
+        /* A late second tap cannot start a new cycle or stop a different one.
+         * It may stop only the named, still-active dose, even during cooldown. */
+        if(!strncmp(body+9,"\"cmd\":\"end",10)){
+            pl_aux_t active;
+            ctrl_web_aux(&active);
+            const char *cmd=active.op==8?"endpurge":active.op==32?"endflush":"endhot";
+            char expected[80];
+            snprintf(expected,sizeof expected,"{\"pl\":23,\"cmd\":\"%s\",\"v\":0,\"rev\":\"%08lx\"}",cmd,(unsigned long)active.id);
+            if(!active.op||strcmp(body,expected)||!ctrl_web_end_aux(&active)){
+                Q.kind=R_CTL_DENY;strcpy(Q.c_code,"changed");return;
+            }
+            for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
+            se->cmd_ms=now?now:1u;
+            Q.kind=R_CTL;Q.c_ok=true;
+            strcpy(Q.c_cmd,cmd);strcpy(Q.c_code,"accepted");
+            return;
+        }
+        static const char *const names[]={"shot","stop","steam","purge","soff","flush","hot","heat","sheat","hoff","shoff"};
+        for(unsigned i=0;i<sizeof names/sizeof *names;i++){
+            unsigned op=1u<<i;
+            bool stop=op==2||op==16;
+            char expected[80];
+            for(int k=0;k<2;k++){
+                uint32_t id=stop?0:se->tickets[k].id;
+                snprintf(expected,sizeof expected,"{\"pl\":23,\"cmd\":\"%s\",\"v\":0,\"rev\":\"%08lx\"}",names[i],(unsigned long)id);
+                if(strcmp(body,expected))continue;
+                if(!stop&&(!id||now-se->tickets[k].issued>2500u||
+                   se->tickets[k].profile!=g_prefs.profile||!(se->tickets[k].ops&op)||
+                   (se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS))){
+                    Q.kind=R_CTL_DENY;strcpy(Q.c_code,"busy");return;
+                }
+                for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
+                se->cmd_ms=now?now:1u;
+                Q.kind=R_CTL;Q.c_v=0;Q.c_ok=pl_operate(op,(op==32||op==64)?&se->water_id:&se->steam_id);
+                if(Q.c_ok&&(op==8||op==32||op==64))ctrl_web_aux(&Q.aux);
+                strcpy(Q.c_cmd,names[i]);strcpy(Q.c_code,Q.c_ok?"accepted":"busy");
+                Q.c_msg[0]=0;
+                return;
+            }
+        }
+        Q.kind=R_CTL_BAD;return;
+    }
     if (se->cmd_ms && now - se->cmd_ms < RM_GAP_MS) { Q.kind = R_CTL_RATE; return; }
     se->cmd_ms = now ? now : 1u;
-    const char *body = pb->body;
-    bool printable = pb->len && pb->len <= FW_MIRROR_BODY && !body[pb->len];
-    for (size_t i = 0; i < pb->len && printable; i++)
-        if ((unsigned char)body[i] < 0x20 || (unsigned char)body[i] > 0x7e) printable = false;
 #include "commands.inc"
     const char *why = NULL, *code;
     if (!pjs) pjs = hal_psram_alloc(PJS_N);

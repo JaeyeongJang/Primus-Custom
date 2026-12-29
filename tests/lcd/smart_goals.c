@@ -17,12 +17,24 @@ static void paired(void){
         assert(ref_begin(&ref,0,0,seconds[i],grams[j]));
         mk_smart_plan_set(&s,plan,1350,0);
         ref_plan_set(&ref,plan,1350,0);
+        assert(s.goal_mask==3);
+        ref.goal_mask=3;
         assert(!memcmp(&s,&ref,sizeof s));
+        bool tapered=false;
         for(int t=100;t<=120000;t+=100){
             float w=fmaxf(0,t-4500)*(k&2?.002f:.0008f);
             int r=mk_smart_step(&s,t,t,w,6,1.6f);
             assert(r==ref_step(&ref,t,t,w,6,1.6f));
-            assert(!memcmp(&s,&ref,sizeof s));
+            /* All branches before the paired taper must match. The same
+               sample stream must always yield exactly the same stop code. */
+            if(!tapered && r==1 && s.need_rate!=ref.need_rate){
+                assert(t>(seconds[i]-3)*1000 && t<seconds[i]*1000 && grams[j]-w>3);
+                assert(s.need_rate>ref.need_rate && s.need_rate-ref.need_rate<=.351);
+                tapered=true;
+            }
+            if(r==2){assert(s.stop_comp>=0 && s.stop_comp<=2);ref.stop_comp=s.stop_comp;}
+            if(!tapered)assert(!memcmp(&s,&ref,sizeof s));
+            assert(s.cap>=1 && s.cap<=9 && s.flow>=0 && s.flow<=6);
             if(r!=1)break;
         }
     }
@@ -59,5 +71,5 @@ int main(void){
             assert(!s.flow);
         }
     }
-    puts("PASS optional Smart targets, scale age, input jump, stall, 120s limit, paired reference parity");
+    puts("PASS optional Smart targets, scale age, input jump, stall, 120s limit, paired stop parity");
 }

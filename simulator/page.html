@@ -74,6 +74,9 @@ aside{display:grid;gap:16px;min-width:0}
 .resist input{flex:1;min-width:50px;width:80px;height:24px;margin:0}
 .resist output{font-size:13px;color:var(--muted);width:60px;text-align:right}
 .hint{margin:15px 1px 0}
+#simDevice{width:100%;min-height:44px;margin-top:14px;border:1px solid #d0dfd1;border-radius:12px;background:var(--mint);color:var(--green);font-size:14px}
+#simDevice[hidden]{display:none}
+#simDevice.pending{opacity:1}
 .note{color:#747a73;line-height:1.6;font-size:12px;text-align:center}
 dialog{border:1px solid var(--line);border-radius:23px;width:min(92vw,480px);padding:24px;background:var(--tile);color:inherit}
 dialog::backdrop{background:#17221973}
@@ -155,6 +158,7 @@ header{max-width:570px;padding:12px 14px}.actions{gap:1px}.actions button{paddin
    <button id="tare"><svg viewBox="0 0 24 24"><path d="M3 5h18M6 19h12M12 5v14M6 9l-3 5h6zm12 0-3 5h6z"/></svg>영점 조절</button>
   </div>
   <label class="resist">커피 저항<input id="resistance" type="range" min="20" max="180" step="5" value="100"><output id="dragValue">보통</output></label>
+  <button id="simDevice" type="button" hidden>가상 기기에서 조작 요청</button>
   <p class="hint" id="hint">LCD 하단의 ▶를 누르면 선택한 프로필로 추출해요.</p>
  </section>
  <div class="note">오프라인 시뮬레이션 · 온도와 추출값은 가상 센서로 계산합니다.</div>
@@ -169,10 +173,10 @@ header{max-width:570px;padding:12px 14px}.actions{gap:1px}.actions button{paddin
  <p><b>수동 추출</b>　홈에서 패들을 4% 이상 열고 잠시 유지하세요. 패들을 닫으면 추출이 멈춥니다. 0.3초 이상 열면 프로필 추출 도중에도 수동으로 전환됩니다. 자동 정지 후에는 패들을 닫아 주세요.</p>
  <p><b>LCD 조작</b>　홈의 숫자를 짧게 누르면 상세 설정이 열립니다. 신버전에서는 숫자를 0.5초간 누르면 보일러, 스팀, 목표 무게를 켜거나 끄고 압력·유량 모드를 전환할 수 있습니다. 기존 버전의 스팀 전환은 1초입니다. 숫자를 위아래로 드래그하거나 상세 설정의 슬라이더와 −, +로 값을 조절하세요.</p>
  <p><b>프로필과 브루잉</b>　홈의 프로필 이름을 눌러 선택하고 편집하세요. 이름을 길게 누른 채 아래로 밀면 브루잉, 오른쪽은 스마트 추출, 왼쪽은 프리인퓨전 전환입니다. 패들 아래 바로가기도 홈에서 쓸 수 있어요. 브루잉의 프리셋 이름을 누르면 카드를 넘겨 선택할 수 있어요. 온도 숫자를 위아래로 밀거나 외곽 눈금을 드래그하세요. 주입 카드를 위아래로 밀어 주입량을 바꾸고 좌우로 밀어 다른 단계를 확인합니다. 편집 화면에서는 위쪽 화살표로만 단계를 바꿉니다. 브루잉을 멈추려면 시작 후 0.5초가 지난 뒤 정지 버튼을 꾹 누르세요.</p>
- <p><b>실험하기</b>　커피 저항이 높으면 같은 압력에서 유량이 줄어듭니다. 스팀 노브는 예열 후 사용하세요. 모니터의 왼쪽 축은 압력과 유량, 오른쪽 축은 무게입니다. CSV에는 최근 추출 데이터가 담깁니다.</p>
+ <p><b>실험하기</b>　커피 저항이 높으면 같은 압력에서 유량이 줄어듭니다. 예열 후 스팀 노브를 누르면 LCD에 사용 시간이 표시됩니다. 다시 누르면 스팀이 멈춥니다. 남아 있는 시간을 터치하면 지워집니다. 모니터의 왼쪽 축은 압력과 유량, 오른쪽 축은 무게입니다. CSV에는 최근 추출 데이터가 담깁니다.</p>
  <p><b>저장과 연결</b>　이 파일을 열어 둔 동안 설정·프로필·히스토리를 유지합니다. 파일을 닫으면 사라집니다. 실제 머신, 인터넷, 블루투스, 펌웨어 설치는 연결되지 않습니다. 가상 Wi-Fi에는 실제 비밀번호를 입력하지 마세요.</p>
 </dialog>
-<dialog id="restart"><h2>가상 머신 다시 시작</h2><p>현재 추출과 모니터 기록이 종료됩니다. 설정과 히스토리를 유지하거나 처음 상태로 돌아갈 수 있어요.</p><div class="row"><button onclick="this.closest('dialog').close()">취소</button><button id="clear">초기화</button><button id="reboot" class="primary">설정 유지</button></div></dialog>
+<dialog id="restart"><h2>가상 머신 다시 시작</h2><p>현재 추출과 모니터 기록이 종료됩니다. 설정과 히스토리를 유지하거나 처음 상태로 돌아갈 수 있어요.</p><p><button id="cold">초기화 후 26°C에서 예열 시연</button></p><div class="row"><button onclick="this.closest('dialog').close()">취소</button><button id="clear">초기화</button><button id="reboot" class="primary">설정 유지</button></div></dialog>
 <div id="toast" role="status"></div>
 <script type="application/octet-stream" id="module">__WASM__</script>
 <script>

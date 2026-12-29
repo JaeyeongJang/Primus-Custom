@@ -28,7 +28,6 @@ static char *pjs;
 prefs_t g_prefs;
 mk_scale_rec_t g_scale_rec;
 bool mk_scale_registered(void) { return true; }
-bool nk_mirror_ctl(void) { return true; }
 int nk_mirror_viewers(void) { return 1; }
 void *hal_psram_alloc(size_t n) { return calloc(1,n); }
 void hal_psram_free(void *p) { free(p); }
@@ -63,7 +62,7 @@ bool hal_store_load(const char *key,void *buf,size_t n) {
 static ctrl_status_t s;
 static void call(const char *p,const char *q) {
     fw_mreq_t r={0}; snprintf(r.path,sizeof r.path,"%s",p); snprintf(r.query,sizeof r.query,"%s",q);
-    pl_capture(&r,&s);
+    pl_capture(&r,&s,true);
     char out[FW_MIRROR_OUT]={0}; wb_t b={out,sizeof out,0};
     pl_format(&b);
     assert(b.n<sizeof out-1); puts(out);

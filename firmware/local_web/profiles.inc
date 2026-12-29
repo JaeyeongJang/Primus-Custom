@@ -75,6 +75,25 @@ uint32_t pl_brew_rev(int slot)
     return pl_revision(2166136261u, &BP.p[slot], sizeof BP.p[slot]);
 }
 
+/* Same clocks and cumulative dose as the native /brew, including pauses
+ * between pours. Capture only the selected preset under the LCD lock. */
+void pl_brew_snapshot(pl_brew_live_t *out)
+{
+    out->n=0;
+    int slot=g_prefs.br_preset;
+    if(slot<0||slot>=3||bp()->n<1||bp()->n>UI_BR_POURS)return;
+    const ctrl_status_t *s=ctrl_status();
+    bool run=bw_st==1;
+    out->cur=slot;out->rev=pl_brew_rev(slot);
+    out->st=bw_st;out->index=bw_i;
+    out->pour=run&&s->act==ACT_BREW;
+    out->elapsed=(run?hal_millis()-bw_t0:bw_st>=2?bw_t1-bw_t0:0)/1000.0f;
+    out->grams=out->pour?s->weight:bw_done_g;
+    snprintf(out->end,sizeof out->end,"%s",bw_end&&!run?tr(bw_end):"");
+    out->n=bp()->n;
+    for(int i=0;i<out->n;++i)out->left[i]=bw_left(i);
+}
+
 static bool pl_ready_to_select(const char **why)
 {
     const ctrl_status_t *s = ctrl_status();

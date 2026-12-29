@@ -7,7 +7,7 @@ static unsigned pl_goal_bit(void){
     return N.set==sm_set_s?PL_TIME_GOAL:N.set==sm_set_g?PL_WEIGHT_GOAL:0;
 }
 static unsigned control_color(void){
-    return N.set==set_steam?CORAL:pl_limit_key()?PL_MINT:(N.set==set_tw||pl_goal_bit()==PL_WEIGHT_GOAL)?PL_GOLD:GOLD;
+    return pl_steam_editor()?CORAL:pl_limit_key()?PL_MINT:(N.set==set_tw||pl_goal_bit()==PL_WEIGHT_GOAL)?PL_GOLD:GOLD;
 }
 static void pl_goal_switch(void){
     bool on=pl_targets&pl_goal_bit();

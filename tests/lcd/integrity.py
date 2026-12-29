@@ -53,6 +53,9 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
                                   ('static void act_step(float dt)', 'static void flow_on_resp(')]:
                     assert original[original.index(start):original.index(end,original.index(start))].encode() in expected
                 assert b'if (P > 1.0f) st = fminf(st, -2);' in expected
+        if name.endswith('/mk_smart.h'):
+            expected=replace(expected.decode().replace('\r\n','\n'), '} mk_smart_t;',
+                '    unsigned goal_mask; float stop_comp;\n} mk_smart_t;').encode()
         if name.endswith('/mk_smart.c') and (build/name).read_bytes()!=expected:
             expected = with_goals(expected.decode().replace('\r\n','\n'), DEVICE).encode()
         if Path(name).name in ('profiles.c', 'profiles.h', 'prefs.c', 'prefs.h'):

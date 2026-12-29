@@ -59,6 +59,12 @@ int main(void){
     const char *probe="{\"cmd\":\"probe\",\"pl\":9,\"key\":\"shot\",\"v\":321}";
     test(probe);
     assert(receipt==321 && !dispatch && Q.c_ok && !strcmp(Q.c_msg,"shot"));
+    const char *more[]={"shot","stop","steam","soff","purge","hot","flush","heat","hoff","sheat","shoff","brew","tare"};
+    for(unsigned i=0;i<sizeof more/sizeof *more;i++){
+        char request[96];
+        snprintf(request,sizeof request,"{\"pl\":9,\"cmd\":\"probe\",\"key\":\"%s\",\"v\":123}",more[i]);
+        test(request);assert(receipt==123 && !dispatch && Q.c_ok && !strcmp(Q.c_msg,more[i]));
+    }
     const char *keys[]={"start","stop","heat","steam","bgo","bstop","moff","temp","prof","scale"};
     char req[100];
     for(int i=0;i<10;i++){

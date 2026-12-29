@@ -47,7 +47,10 @@
         char key[8];
         if (v<100 || v>999 || extra != FIELD(K_KEY) || !read_word(&fields,K_KEY,key,sizeof key) ||
             (strcmp(key,"shot") && strcmp(key,"stop") && strcmp(key,"brew") &&
-             strcmp(key,"heat") && strcmp(key,"steam"))) { Q.kind=R_CTL_BAD; return; }
+             strcmp(key,"heat") && strcmp(key,"steam") && strcmp(key,"sheat") &&
+             strcmp(key,"hoff") && strcmp(key,"shoff") &&
+             strcmp(key,"purge") && strcmp(key,"soff") && strcmp(key,"flush") &&
+             strcmp(key,"hot") && strcmp(key,"tare"))) { Q.kind=R_CTL_BAD; return; }
         pl_show_receipt((int)v);
         Q.kind=R_CTL; Q.c_ok=true; Q.c_v=v;
         strcpy(Q.c_cmd,"probe"); strcpy(Q.c_code,"rx"); strcpy(Q.c_msg,key);

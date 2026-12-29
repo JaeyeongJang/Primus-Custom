@@ -31,6 +31,121 @@ static void web_post(const char *body, int status, const char *code)
     assert(strstr(web_out, code));
 }
 
+/* Only the LCD can grant a requesting browser control. The PIN login and
+ * the four-digit display number alone must never enable any command. */
+static uint32_t web_pair(char *client_cookie)
+{
+    const char *body="{\"pl\":24,\"cmd\":\"pair\",\"v\":1}";
+    strcpy(submission.ctype,"application/json");
+    snprintf(submission.origin,sizeof submission.origin,"https://%s",nk_mirror_addr());
+    submission.csrf[0]^=1;web_post(body,403,"csrf");submission.csrf[0]^=1;
+    web_post("{\"pl\":24,\"cmd\":\"pair\",\"v\":1,\"cmd\":\"shot\"}",403,"off");
+    web_post(body,200,"pending");
+    assert(!strncmp(reply.set_cookie,"__Host-plc=",11)&&strstr(reply.set_cookie,"Secure; HttpOnly; SameSite=Strict"));
+    assert(!strstr(web_out,"__Host-plc"));
+    char token[64]={0};
+    size_t n=strcspn(reply.set_cookie,";");
+    assert(n<sizeof token);
+    memcpy(token,reply.set_cookie,n);
+    if(client_cookie)strcpy(client_cookie,token);
+    assert(strlen(request.cookie)+n+2<sizeof request.cookie);
+    strcat(request.cookie,"; ");strcat(request.cookie,token);
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":0")&&strstr(web_out,"\"ops\":0,")&&strstr(web_out,"\"pair\":"));
+    assert(!strstr(web_out,token+11));
+    web_post("{\"pl\":23,\"cmd\":\"stop\",\"v\":0,\"rev\":\"00000000\"}",403,"off");
+    show(M_MIRROR);ev_mi_manage(NULL);
+    assert(cur==M_APP&&mi_devices&&mi_shown[0].pending&&mi_shown[0].model==1);
+    uint32_t id=mi_shown[0].id;
+    capture_live("device-request");
+    finger(240,130,0,0,60);
+    assert(ask_o&&mi_choice.id==id);
+    capture_live("device-confirm");
+    ev_ask_yes(NULL);
+    assert(!ask_o&&nk_mirror_ctl()&&nk_mirror_saved()==1);
+    mi_values();capture_live("device-saved");
+    ev_mi_back(NULL);show(M_HOME);ts+=3200;
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":1")&&!strstr(web_out,"\"pair\":"));
+    return id;
+}
+
+/* Separate browsers can share an IP. Closing a session frees a viewer
+ * slot, but must never release an approved browser's place in NVS. */
+static void test_device_registry(const char *saved)
+{
+    unsigned writes=device_writes;
+    pl_device_t rows[PL_DEVICE_ROWS];
+    assert(!nk_mirror_saved()&&!nk_mirror_ctl_set(true));
+    const unsigned models[]={1,2,4,3,1,5};
+    show(M_MIRROR);ev_mi_manage(NULL);
+    mi_values();capture_live("device-empty");
+    for(unsigned k=0;k<=PL_CLIENTS;k++){
+        strcpy(request.cookie,saved);
+        web_request("/session",NULL,200);
+        const char *csrf=strstr(web_out,"\"csrf\":\"");
+        assert(csrf&&strlen(reply.set_cookie)>=36);
+        memcpy(submission.csrf,csrf+8,32);submission.csrf[32]=0;
+        memcpy(request.cookie,reply.set_cookie,36);request.cookie[36]=0;
+        web_request("/live","wi=0",200);
+        assert(strstr(web_out,"\"ctl\":0")&&strstr(web_out,"\"client\":0"));
+        char body[64];
+        snprintf(body,sizeof body,"{\"pl\":24,\"cmd\":\"pair\",\"v\":%u}",models[k]);
+        web_post(body,200,"pending");
+        assert(!strncmp(reply.set_cookie,"__Host-plc=",11));
+        strcat(request.cookie,"; ");
+        strncat(request.cookie,reply.set_cookie,43);
+        web_request("/live","wi=0",200);
+        assert(nk_mirror_devices(rows)==k+1&&rows[0].pending);
+        uint32_t id=rows[0].id;
+        assert(!nk_mirror_device_change(id,false));
+        for(unsigned j=1;j<=k;j++)assert(nk_mirror_code(rows[j].id)!=nk_mirror_code(id));
+        if(k==0){
+            reject_device_save=true;
+            assert(!nk_mirror_device_change(id,true)&&!nk_mirror_ctl());
+            reject_device_save=false;
+            ts+=120000;nk_mirror_tick();
+            assert(!nk_mirror_device_change(id,true)&&!nk_mirror_devices(rows));
+            web_post(body,200,"pending");
+            request.cookie[38]=0;strncat(request.cookie,reply.set_cookie,43);
+            web_request("/live","wi=0",200);
+            assert(nk_mirror_devices(rows)==1&&rows[0].pending);
+            id=rows[0].id;
+        }
+        assert(device_writes==writes+k);
+        if(k==PL_CLIENTS){
+            assert(!nk_mirror_device_change(id,true));
+            mi_values();capture_live("device-full");
+            assert(mi_shown[0].pending&&mi_shown[k].id==rows[k].id);
+            finger(240,130,0,0,40);
+            assert(ask_o&&!ask_cb);
+            capture_live("device-limit");ask_close();
+            finger(230,296,0,-130,60);
+            assert(!ask_o&&lv_obj_get_scroll_y(mi_list)>0);
+            reject_device_save=true;
+            assert(!nk_mirror_device_change(rows[2].id,false)&&nk_mirror_saved()==k);
+            reject_device_save=false;
+            assert(nk_mirror_device_change(rows[2].id,false));
+        }
+        assert(nk_mirror_device_change(id,true)&&!nk_mirror_device_change(id,true));
+        web_request("/live","wi=0",200);
+        assert(strstr(web_out,"\"ctl\":1"));
+        web_request("/logout",NULL,200);
+        if(k==2){mi_values();capture_live("device-list");}
+    }
+    assert(device_writes==writes+PL_CLIENTS+2);
+    assert(nk_mirror_saved()==PL_CLIENTS&&nk_mirror_ctl_set(false));
+    nk_mirror_suspend();nk_mirror_init();nk_mirror_tick();
+    assert(nk_mirror_saved()==PL_CLIENTS&&!nk_mirror_ctl());
+    assert(nk_mirror_ctl_set(true)&&nk_mirror_ctl());
+    nk_mirror_set(false);
+    assert(nk_mirror_devices(rows)==PL_CLIENTS&&nk_mirror_device_change(rows[1].id,false));
+    nk_mirror_set(true);nk_mirror_tick();
+    assert(nk_mirror_saved()==PL_CLIENTS-1);
+    ev_mi_back(NULL);show(M_HOME);
+    puts("PASS 5 slots, scroll, timeout, NVS failure, no polling writes, persisted pause and offline deletion");
+}
+
 static void test_web(ctrl_status_t *st)
 {
     prefs_t prefs;
@@ -54,7 +169,7 @@ static void test_web(ctrl_status_t *st)
     web_request("/", NULL, 403);
     nk_mirror_set(true);
     // A prior installation with a paired account and permission bits set.
-    // Only the web switch can survive reboot, never the permission to write.
+    // Never restore the legacy global permission bit.
     uint8_t old[892];
     assert(load_item("nk_mpair",old,sizeof old));
     old[6] = old[9] = old[10] = 1;
@@ -74,6 +189,10 @@ static void test_web(ctrl_status_t *st)
     show(M_HOME);
     assert(fw_mirror_asset("/a/primus.html",request.client_ip,&bytes,&size,&mime) &&
            !strncmp(mime,"text/html",9) && size && bytes[0]==0x1f);
+    assert(fw_mirror_asset("/a/apple-touch-icon.png",request.client_ip,&bytes,&size,&mime) &&
+           !strcmp(mime,"image/png") && size && bytes[0]==0x1f);
+    assert(fw_mirror_asset("/a/apple-touch-icon-167x167.png",request.client_ip,&bytes,&size,&mime));
+    assert(!fw_mirror_asset("/a/apple-touch-icon.png",0xc0000301,&bytes,&size,&mime));
     assert(!fw_mirror_asset("/a/nk.js",request.client_ip,&bytes,&size,&mime));
     assert(!fw_mirror_asset("/a/primus.html",0xc0000301,&bytes,&size,&mime));
     request.client_ip = 0xc0000301;
@@ -146,7 +265,9 @@ static void test_web(ctrl_status_t *st)
     ts += 3100;
     strcpy(submission.ctype,"application/json");
     web_post(cmd,403,"off");
-    nk_mirror_ctl_set(true);
+    char client[64];
+    uint32_t paired=web_pair(client);
+    submission.origin[0]=0;
     web_post(cmd,403,"origin");
     snprintf(submission.origin,sizeof submission.origin,"https://%s",nk_mirror_addr());
     submission.csrf[0] ^= 1;
@@ -295,7 +416,33 @@ static void test_web(ctrl_status_t *st)
     nk_mirror_tick();
     web_request("/session",NULL,200);
     assert(strstr(web_out,"\"csrf\":"));
+    memcpy(request.cookie,reply.set_cookie,36);request.cookie[36]=0;
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":0")&&strstr(web_out,"\"ops\":0,"));
+    strcat(request.cookie,"; ");strcat(request.cookie,client);
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":1")&&nk_mirror_saved()==1);
+    assert(nk_mirror_ctl_set(false));
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":0")&&strstr(web_out,"\"paused\":1"));
+    assert(nk_mirror_ctl_set(true));
+    assert(!nk_mirror_device_change(paired+1,false));
+    show(M_MIRROR);ev_mi_manage(NULL);
+    finger(240,130,0,0,60);
+    assert(ask_o&&!mi_choice.pending&&mi_choice.id==paired);
+    capture_live("device-remove");
+    ev_ask_yes(NULL);
+    assert(!nk_mirror_saved()&&!nk_mirror_device_change(paired,false));
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"ctl\":0")&&strstr(web_out,"\"client\":0"));
+    web_request("/info",NULL,200);
+    assert(strstr(web_out,"\"edit\":0"));
+    web_post(cmd,403,"off");
+    puts("PASS browser registration, LCD-only approval, reboot, pause and immediate per-device revocation");
+    test_device_registry(saved);
+    strcpy(request.cookie,saved);
     nk_mirror_pin_new();
+    assert(!nk_mirror_saved()&&!nk_mirror_ctl());
     web_request("/session",NULL,200);
     assert(!strcmp(web_out,"{}") && nk_mirror_viewers()==0);
     nk_mirror_set(false);

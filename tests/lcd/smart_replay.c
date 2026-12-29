@@ -5,6 +5,18 @@
 
 static void guards(uint32_t *now, bool *offline, const char *mode)
 {
+    if (!strcmp(mode, "flow_age")) {
+        fd.init=true; sm_drop=true; fd.last_ms=t_now; fd.out=R.flow=0;
+        fd.t_pulse=t_now-900; S.flow=2;
+        assert(pl_model_flow()==1);
+        fd.t_pulse=t_now-1300;
+        assert(pl_model_flow()==0 && S.flow==2);
+        R.flow=.3f;
+        assert(pl_model_flow()==2);
+        R.flow=0;sm_on=false;
+        assert(pl_model_flow()==2);
+        return;
+    }
     if (!strcmp(mode, "trace")) {
         pl_drive_batch_t batch;
         ctrl_brew_stop(NULL);
@@ -83,6 +95,45 @@ void smart_replay(uint32_t *now, float *grams, bool *offline)
     g_prefs.tare_start = false; /* recording begins after the tare */
     t_now = *now;
     assert(ctrl_smart_start(36,30) && sm_on && !tz_on);
+    if (getenv("RUNOFF")) {
+        int kind=atoi(getenv("RUNOFF"));
+        for (int mode=1;mode<=4;mode++) {
+            if (mode>1)pl_trace_start(false);
+            S.act=ACT_BREW; S.phase=PH_MAIN; S.paddle_mode=mode>=3;
+            S.paddle=S.paddle_mode?.75f:0; S.sp_kind=mode==3?SEG_PRESSURE:SEG_FLOW;
+            S.scale=kind!=PL_NO_SCALE; S.taring=false;
+            S.weight=*grams=34.5f; w0=0;
+            if(mode==1){SM.state=2; SM.stop_comp=1.5f;}
+            else pl_finish.comp100=150;
+            for(int i=0;i<50;i++){t_now=*now+=100;pl_trace_tick(false);}
+            act_stop("예측 정지");
+            assert(!S.pump_out && S.act==ACT_NONE);
+            for(int i=1;i<=40;i++){
+                t_now=*now+=100;
+                *grams=34.5f+fminf(i*.2f,1.5f);
+                if(i>=(mode==4?40:22) || (kind==PL_UNSTABLE && i>=22)){
+                    if(kind==PL_MOVED)*grams=-30;
+                    if(kind==PL_LOST)*offline=true;
+                    if(kind==PL_UNSTABLE)*grams+=.1f*(i-22);
+                    if(kind==PL_INTERRUPTED)S.act=ACT_FLUSH;
+                }
+                pl_settle_tick();
+                assert(!S.pump_out);
+            }
+            *offline=false;
+            pl_drive_batch_t b;
+            ctrl_drive_read(&b,0,0);
+            assert(b.finish.state==kind && b.finish.stop_ms==5000 && b.total==51 && b.n==48);
+            assert(b.rows[0].mode==mode && b.rows[0].paddle10==(mode>=3?750:0));
+            assert(b.rows[0].net10==(kind==PL_NO_SCALE?INT16_MIN:345));
+            assert(b.finish.seconds==(mode==1?30:0));
+            if(kind==PL_STABLE){
+                assert(b.finish.settled10==360 && b.finish.stop10==345 && b.finish.comp100==150);
+                assert(b.finish.n==39 && b.finish.ms[38]==3900);
+            }else assert(b.finish.settled10==INT16_MIN);
+        }
+        return;
+    }
     if (getenv("GUARD")) {
         guards(now, offline, getenv("GUARD"));
         return;

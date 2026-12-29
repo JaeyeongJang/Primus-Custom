@@ -71,6 +71,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),T
         expect(page.locator('#footer')).to_contain_text(' ms',timeout=6000)
         assert page.evaluate('rt<500'), 'session setup counted as live RTT'
         page.click('[data-tab="device"]')
+        page.locator('#deviceCards summary').first.click()
         expect(page.locator('#deviceCards')).to_contain_text('13 / 4 ms')
         assert page.evaluate("""()=>{
             for(let i=1;i<=20;i++)liveTiming.record({ms:i,work:3,wait:2})

@@ -71,6 +71,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),IndexedLCD) as s, sync_playwright() as 
     page.click('#syncNow')
     expect(page.locator('#syncState')).to_have_text('오프라인 사용 가능',timeout=12000)
     assert not [v for v in s.calls[before:] if v.startswith('/history')],s.calls[before:]
+    page.click('nav [data-tab=device]')
+    page.click('#signalTests summary')
     s.hold=True
     assert s.waiting.wait(3)
     page.click('[data-probe=shot]')
@@ -79,6 +81,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),IndexedLCD) as s, sync_playwright() as 
     s.release.set()
     expect(page.locator('#ack')).to_contain_text('수신 확인')
     assert s.posts==1 and s.peak==1,(s.peak,s.calls)
+    page.click('nav [data-tab=home]')
     page.evaluate("""()=>{
         window.plotChanges=0
         new MutationObserver(()=>plotChanges++).observe(document.querySelector('#plot'),{childList:true})

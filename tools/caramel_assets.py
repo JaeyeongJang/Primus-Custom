@@ -123,13 +123,14 @@ def generate(ui):
                           ''.join(f.read_text() for f in (ROOT/'firmware/lcd/caramel').glob('*.inc'))))
     # Include native settings strings and weekday abbreviations as well as simulator labels.
     # Only include string literals, not the extensive source annotations.
-    for file in ('ui_naoken.c','ui_naoken_more.inc','ui_naoken_sched.inc','design.inc'):
+    for file in ('ui_naoken.c','ui_naoken_num.inc','ui_naoken_more.inc','ui_naoken_sched.inc','design.inc'):
         body=re.sub(r'/\*.*?\*/|//[^\n]*','',(ui/file).read_text(),flags=re.S)
         ko+=''.join(re.findall('[가-힣]',''.join(re.findall(r'"([^"\n]*)"',body))))
     labels=''.join(sorted(set(ko+ascii_set+'검색등록약동안붓기ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ')))
     numbers=''.join(sorted(set('0123456789 .:-°g초단꺼짐사용안함최대끔')))
     sizes={i:(i,w,labels) for i,w in [(14,700),(15,700),(16,700),(17,400),(18,700),
                                       (19,700),(21,700),(20,800),(22,800),(25,800),(24,800),(26,800),(29,800)]}
+    sizes[88]=(88,900,'MPW')  # WPM startup wordmark only
     sizes[76]=(76,300,numbers)
     sizes[117]=(17,800,labels)
     for i in (27,31,32,33,34,35,37,40,48,49,52,75):

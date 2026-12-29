@@ -7,8 +7,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <link rel="manifest" href="/a/app.webmanifest">
 <link rel="icon" type="image/png" href="/a/icon-192.png">
-<link rel="apple-touch-icon" href="/a/icon-192.png">
+<link rel="apple-touch-icon" sizes="167x167" type="image/png" href="/a/apple-touch-icon-167x167.png">
+<link rel="apple-touch-icon" sizes="180x180" type="image/png" href="/a/apple-touch-icon.png">
 <meta name="theme-color" content="#f6f4ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Primus">
 <title>Primus · 머신 연결 확인</title>
 <style>
@@ -21,7 +24,7 @@ section{margin-top:18px}
 #login{display:flex;gap:10px;margin:20px 0 10px}
 #pin{flex:1;letter-spacing:.1em}
 #login[hidden]+#rememberLabel{display:none}
-#rememberLabel{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
+#rememberLabel{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0;min-height:40px;cursor:pointer}
 #remember{width:18px;height:18px;margin:0}
 #msg{color:var(--ink);font-weight:700;font-size:15px}
 #msg.good{color:#54633d}
@@ -39,7 +42,7 @@ footer{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-si
 </style>
 </head>
 <body>
-<header><div class="flex"><div class="brand"><img src="/a/icon-192.png" alt="">Primus</div><span class="eyebrow">KD360X / LOCAL 0.22</span></div></header>
+<header><div class="flex"><div class="brand"><img src="/a/icon-192.png" alt="">Primus</div><span class="eyebrow">KD360X / LOCAL 0.23</span></div></header>
 <main>
 <div class="flex"><div><h1>머신 연결 확인</h1><p id="addr" class="sub"></p></div><button class="soft" id="exit" hidden>로그아웃</button></div>
 <section class="paper">
@@ -233,5 +236,5 @@ window.onpageshow=e=>{
 }
 resumePage()
 </script>
+</body>
 </html>
-</body></html>

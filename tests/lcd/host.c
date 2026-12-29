@@ -82,7 +82,7 @@ static bool sample(void *s){
  return !no_sample;
 }
 static bool send_scale(int cmd){
-#if defined(PL_AUTO_TARE_TEST) || defined(PL_SMART_REPLAY)
+#if defined(PL_AUTO_TARE_TEST) || defined(PL_SMART_REPLAY) || defined(PL_STEAM_TEST)
  if(cmd==HAL_SCC_TIMER_START || cmd==HAL_SCC_TIMER_STOP)return true;
  scale_tare_at=ts;
 #endif
@@ -92,7 +92,13 @@ static int linkscale(char *k,int n,int *bat){if(k&&n>0)snprintf(k,n,"BLE");if(ba
 static bool local_clock(int64_t *t){*t=1796941818;return true;}
 /* A fresh RAM-only store. No persistence or host machine files. */
 static struct {char key[64];size_t size;void *data;} items[64];
+static bool reject_device_save;
+static unsigned device_writes;
 static bool save_item(const char *key,const void *data,size_t size){
+ if(!strcmp(key,"pl_clients1")){
+  if(reject_device_save)return false;
+  device_writes++;
+ }
  for(int i=0;i<64;i++){
   if(items[i].data&&strcmp(items[i].key,key))continue;
   void *mem=malloc(size);if(!mem)return false;
@@ -159,6 +165,9 @@ static bool local_ip(uint32_t *ip,uint32_t *mask){
 static int local_port(bool on){return on?80:0;}
 #ifndef PL_PREVIOUS_OTA
 #include "local_web.inc"
+#ifdef PL_STEAM_TEST
+#include "web_motion.inc"
+#endif
 #include "web_pipe.inc"
 #endif
 #ifdef PL_CARAMEL_TEST
@@ -185,6 +194,14 @@ int main(){
  const char *boot=getenv("PL_BOOT");
  if(boot){
   prefs_t saved; prefs_defaults(&saved);
+#ifdef PL_CARAMEL_TEST
+  uint8_t style=(boot[0]-'0')*2+boot[1]-'0';
+  if(style)assert(save_item(PL_BOOT_KEY,&style,1));
+  saved.theme=style==2?6:1;
+  /* Simulate existing settings after legacy palette migration. */
+  assert(save_item("thm6",&(uint8_t){6},1));
+  assert(save_item("thm4",&(uint8_t){4},1));
+#endif
   saved.max_flow=boot[1]=='1'?NK_PAD_FMAX:4.3f;
   saved.heat_on=boot[0]=='1';
   saved.steam_keep=boot[1]=='1';
@@ -195,6 +212,10 @@ int main(){
  }
  fw_dll_start(&host);
  if(boot){
+#ifdef PL_CARAMEL_TEST
+  assert(pl_boot_style==(boot[0]==boot[1]?0:boot[0]=='1'?2:1));
+  assert(nk_th()==(pl_boot_style==2?3:6));
+#endif
   assert(lroundf(g_prefs.max_flow*10)==(boot[1]=='1'?90:43));
   assert(pl_home_layout==(boot[0]=='1'));
   assert(g_prefs.heat_on==(boot[0]=='1'));
@@ -209,6 +230,52 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+#ifdef PL_STEAM_TEST
+ extern void steam_test_tick(uint32_t now, bool toggle);
+ if(getenv("PL_WEB_PIPE")){web_pipe_ready(ts);browser_pipe();return 0;}
+ show(M_HOME);
+ static uint16_t prev_frame[480*480];
+ for(int screen=0; screen<3; screen++){
+  st->act=screen==1?ACT_BREW:ACT_NONE;
+  st->brew_s=14.2f;
+  show(screen==0?M_HOME:screen==1?M_BREW:M_BREWING);
+  steam_test_tick(ts,false);
+  page_values(cur);dp_all();
+  memcpy(prev_frame,sc_mem,sizeof prev_frame);
+  steam_test_tick(ts+=1000,false);
+  page_values(cur);
+  assert(memcmp(prev_frame,sc_mem,sizeof prev_frame));
+  memcpy(prev_frame,sc_mem,sizeof prev_frame);
+  dp_all();assert(!memcmp(prev_frame,sc_mem,sizeof prev_frame));
+  capture_live(screen==0?"wand-home":screen==1?"wand-shot":"wand-brew");
+ }
+ steam_test_tick(ts,true);assert(ctrl_steam_elapsed_s()==-1);
+ assert(ctrl_steam_display_s()==12);
+ show(M_BREW);page_values(cur);finger(338,123,0,0,60);
+ assert(ctrl_steam_display_s()==-1&&cur==M_BREW);
+ steam_test_tick(ts+=200,true);assert(ctrl_steam_elapsed_s()==0);
+ steam_test_tick(ts+=59999,false);assert(ctrl_steam_elapsed_s()==59);
+ steam_test_tick(++ts,false);assert(ctrl_steam_elapsed_s()==60);
+ steam_test_tick(ts+=60000,false);assert(ctrl_steam_elapsed_s()==-1);
+ assert(ctrl_steam_display_s()==120);
+ show(M_HOME);page_values(cur);finger(388,194,0,0,60);
+ assert(ctrl_steam_display_s()==-1&&cur==M_HOME);
+ finger(388,194,0,0,60);assert(cur==M_NUM&&N.set==set_steam);
+ extern void steam_trace_test(void);
+ steam_trace_test();
+ g_prefs.wifi_on=true;hal_wifi_power(true);nk_mirror_set(true);nk_mirror_tick();
+ char pin_query[32];snprintf(pin_query,sizeof pin_query,"v=%s&r=0",nk_mirror_pin());
+ web_request("/pin",pin_query,200);
+ snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
+ web_request("/session",NULL,200);
+ snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
+ web_request("/live","from=0&drive=0&di=0&wi=0&wb=0",200);
+ assert(strstr(web_out,"\"wand\":{")&&strstr(web_out,"\"total\":1033,\"ok\":1,\"rows\":[["));
+
+ web_motion_test();
+ puts("PASS steam clock, dismissal, restart, minute rollover, safety timeout and ring history");
+ return 0;
+#endif
 #ifdef PL_RESPONSE_TEST
  extern void response_test(void);
  response_test();
@@ -228,6 +295,17 @@ int main(){
   snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
   web_request("/session",NULL,200);
   snprintf(request.cookie,sizeof request.cookie,"%.36s",reply.set_cookie);
+  if(getenv("RUNOFF")){
+   pl_drive_batch_t b;
+   ctrl_drive_read(&b,0,0);
+   char tail[80];
+   snprintf(tail,sizeof tail,"from=0&drive=%u&di=%u&tail=%u",b.id,b.total,b.id);
+   web_request("/live","from=0&drive=0&di=0&wi=0&wb=0",200);
+   printf("DETAIL %s\n",web_out);
+   web_request("/live",tail,200);
+   printf("LATE %s\n",web_out);
+   return 0;
+  }
   web_request("/shot","from=0",200);
   printf("SHOT %s\n",web_out);
   web_request("/live","from=150&drive=0&di=0",200);

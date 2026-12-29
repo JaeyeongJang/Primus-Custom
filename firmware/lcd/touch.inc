@@ -102,6 +102,7 @@ static void pl_value_gesture(int kind,int dx,int dy,unsigned elapsed,bool releas
         hp.cell=-1;hp.rim=false;pl_preview_dirty(cell);
     }else if(!pl_g.moved){
         if(kind==PL_MODE)ev_h_mode(NULL);
+        else if(kind==PL_STEAM&&(ctrl_steam_running()||ctrl_dismiss_steam()))dp_all();
         else hw_tap(cell);
     }
 }

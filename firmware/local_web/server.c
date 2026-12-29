@@ -19,7 +19,7 @@
 #include "local_https.h"
 #endif
 
-static bool on, srv_up, dev_ok, ctl;
+static bool on, srv_up, dev_ok;
 static uint32_t my_ip, my_mask, seq;
 static char addr[24], dev_id[17];
 static uint8_t dev_code[16];
@@ -60,21 +60,27 @@ static void settings(bool save)
     hal_psram_free(p);
 }
 
+typedef struct { uint32_t id; uint8_t model; char proof[33]; } grant_t;
 typedef struct {
-    char tok[33], csrf[33];
-    uint32_t ip, last_ms, cmd_ms;
+    char tok[33], csrf[33], browser[33], proof[33];
+    grant_t request;
+    uint32_t client,requested_ms;
+    uint32_t ip, last_ms, cmd_ms, steam_id, water_id;
+    struct {uint32_t issued,id; unsigned profile,ops;} tickets[2];
     bool used;
 } ses_t;
 static ses_t ses[NK_MIRROR_MAX];
+#include "clients.inc"
 
 static void close_all(void) { memset(ses, 0, sizeof ses); }
 
 void nk_mirror_init(void)
 {
-    on = srv_up = ctl = false;
+    on = srv_up = false;
     close_all();
     dev_load();
     settings(false);
+    clients_load();
 }
 
 static void stop_server(void)
@@ -87,7 +93,7 @@ static void stop_server(void)
 
 void nk_mirror_suspend(void)
 {
-    on = ctl = false;
+    on = false;
     stop_server();
 }
 
@@ -102,16 +108,12 @@ void nk_mirror_set(bool enabled)
 }
 
 bool nk_mirror_on(void) { return on; }
-bool nk_mirror_ctl(void) { return ctl; }
-void nk_mirror_ctl_set(bool allowed)
-{
-    ctl = on && allowed;
-    nk_log("primus: local writes %s", ctl ? "on" : "off");
-}
 
 void nk_mirror_forget(void)
 {
     nk_mirror_suspend();
+    memset(&grants,0,sizeof grants);
+    bound=false;
     hal_nvs_nk_erase();
     dev_ok = wp_ok = false;
     memset(dev_code, 0, sizeof dev_code);
@@ -123,8 +125,14 @@ void nk_mirror_forget(void)
 
 void nk_mirror_pin_new(void)
 {
-    wp_new();
     close_all();
+    grants_t empty={0};
+    if(!clients_save(&empty)){
+        hal_log("primus: device list reset failed");
+        memset(&grants,0,sizeof grants);
+    }
+    wp_new();
+    clients_bind();
 }
 
 int nk_mirror_viewers(void)
@@ -141,6 +149,12 @@ const char *nk_mirror_addr(void) { return addr; }
 void nk_mirror_tick(void)
 {
     if (!on) return;
+    for(int i=0;i<NK_MIRROR_MAX;i++){
+        ses_t *s=&ses[i];
+        if(!s->used)continue;
+        if(hal_millis()-s->last_ms>=NK_MIRROR_SES_MS)memset(s,0,sizeof *s);
+        else if(s->request.id&&!pending(s))s->request.id=0;
+    }
     uint32_t ip, mask;
     if (hal_wifi_status(NULL) != 2 || !hal_wifi_ip(&ip, &mask)) {
         if (srv_up) stop_server();
@@ -158,6 +172,7 @@ void nk_mirror_tick(void)
 #endif
     int port = hal_mirror_serve(true);
     if (!port) return;
+    clients_bind();
     my_ip = ip;
     my_mask = mask;
 #ifdef PL_DEVICE_HTTPS
@@ -218,24 +233,32 @@ static struct reply_snapshot {
     float sw, t_hw, t_gp, t_st, tgt_hw, tgt_gp, tgt_st, pressure, flow, weight, setpoint;
     float brew_s, preinf_s, shot_ml, fill_pct, preheat_pct, bt, hb, mp, mf;
     uint32_t err, adc_bad, uptime, seq, shots;
-    int hist_n, pi_n;
+    int hist_n, pi_n, steam_elapsed_s;
     bool tare_start, zero_wait;
     char state_name[20], stop[64], prof[40], sc[80], nwhy[96];
     bool c_ok;
-    char c_cmd[8], c_code[12], c_msg[120];
+    char c_cmd[12], c_code[12], c_msg[120];
     float c_v;
-    bool pts, has_smart, with_drive;
+    bool pts, has_smart, with_drive, tail, with_wand;
     int from, n;
     /* shot_pts overwrites exactly n samples. Avoid zeroing the point buffers on every poll. */
     uint16_t p[SHOT_MAX], f[SHOT_MAX], w[SHOT_MAX], sp[SHOT_MAX];
     uint8_t spk[SHOT_MAX];
     pl_smart_sample_t smart[SHOT_MAX];
     pl_drive_batch_t drive;
+    pl_wand_batch_t wand;
+    unsigned ops,purge_ds,device_code,request_code;
+    bool pairing,paused;
+    uint32_t ticket;
+    pl_aux_t aux;
+    pl_brew_live_t brief;
 } Q;
 
 static bool begin_request(const fw_mreq_t *rq)
 {
     memset(&Q, 0, offsetof(struct reply_snapshot, p));
+    Q.aux.op=0;
+    Q.brief.n=0;
     Q.lang = g_prefs.lang;
     if (!on || !srv_up) { Q.kind = R_OFF; return false; }
     if (!same_subnet(rq->client_ip)) { Q.kind = R_SUBNET; return false; }
@@ -265,10 +288,11 @@ void fw_mirror_take(const fw_mreq_t *rq)
         return;
     }
     const ctrl_status_t *s = ctrl_status();
+    Q.ctl_ok=client_allowed(se);
 #include "native/telemetry.inc"
     if (!strcmp(rq->path, "/history") || !strcmp(rq->path, "/info")) {
         if (!se) { Q.kind = R_AUTH; return; }
-        pl_capture(rq, s);
+        pl_capture(rq, s, Q.ctl_ok);
         return;
     }
     if (!strcmp(rq->path, "/prof") || !strcmp(rq->path, "/brew")) {

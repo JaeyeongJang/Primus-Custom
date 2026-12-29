@@ -38,3 +38,66 @@ const char *pl_local_action(const char *cmd, int slot, const char **why)
     pl_local_activity();
     return NULL;
 }
+
+/* /live advertises available actions. Recheck everything on the LCD task.
+ * 1 = selected espresso profile, 2 = stop all, 4 = steam, 8 = timed steam,
+ * 16 = steam stop only, 32 = flush, 64 = hot water,
+ * 128/256 = boiler/steam on, 512/1024 = boiler/steam off. */
+unsigned pl_operations(void){
+    const ctrl_status_t *s=ctrl_status();
+    bool shot=s->act==ACT_BREW&&bw_st!=1;
+    bool water=s->act==ACT_FLUSH||s->act==ACT_HOTWATER;
+    unsigned mask=((shot||water||bw_st==1)?2:0)|(ctrl_steam_running()?18:0);
+    if(pl_screen_reason()||hal_touch_count()||ui_naoken_web_sleep()||
+       !s->have_resp||!s->link_ok||s->err||(s->state!=MS_READY&&s->state!=MS_PREHEAT)||
+       !s->allow_heat||!s->allow_hydraulics||bw_st==1||ctrl_auto_zero_wait())return mask;
+    bool home=cur==M_HOME&&s->act==ACT_NONE&&ctrl_paddle_at_zero();
+    if(home&&!ctrl_steam_running()){
+        if(!g_prefs.heat_on)mask|=128;
+        else{
+            mask|=512;
+            if(g_prefs.steam_on)mask|=1024;
+            else if(g_prefs.steam_power)mask|=256;
+        }
+    }
+    if(s->state!=MS_READY||!g_prefs.heat_on)return mask;
+    if(home&&ctrl_web_water_ready()){
+        mask|=32|64;
+        if(ctrl_web_shot_ready())mask|=1;
+    }
+    bool result=cur==M_BREW&&s->act==ACT_NONE&&ctrl_paddle_at_zero();
+    if((home||result||(cur==M_BREW&&shot))&&ctrl_web_steam_ready())mask|=12;
+    return mask;
+}
+bool pl_operate(unsigned op,uint32_t *session){
+    if(op==2||op==16){
+        ctrl_web_steam_end();
+        if(op==2){
+            ctrl_web_water_end();
+            if(bw_st==1)bw_stop_now();
+            else if(ctrl_status()->act==ACT_BREW)ctrl_brew_stop("웹 정지");
+        }
+        return true;
+    }
+    if(!(pl_operations()&op))return false;
+    if(op==128||op==256||op==512||op==1024){
+        /* Explicit desired state: a late OFF can never turn a heater on. */
+        bool boiler=op==128||op==512,on=op==128||op==256;
+        if((boiler?g_prefs.heat_on:g_prefs.steam_on)==on)return false;
+        pl_local_activity();
+        if(boiler)heat_toggle();else steam_toggle();
+        return (boiler?g_prefs.heat_on:g_prefs.steam_on)==on;
+    }
+    if(op==1){
+        if(ctrl_key_masked())return false;
+        ev_h_play(NULL);
+        return ctrl_status()->act==ACT_BREW;
+    }
+    if(op==32||op==64){
+        *session=ctrl_web_water_start(op==64);
+        return *session!=0;
+    }
+    if(op!=4&&op!=8)return false;
+    *session=ctrl_web_steam(op==8);
+    return *session!=0;
+}

@@ -1,35 +1,38 @@
-/* Both plots use the full width of their card and a common elapsed time. */
+/* All plots use the full width of their card and a common elapsed time. */
 .traces{min-width:0;container-type:inline-size}
 .traceContent{width:100%;min-width:0}
-.traceTools,.zoomGroup,.shotKeys,.piKeys,.curveHead,.traceLegend,.traceLegend button span,.scrubber{display:flex;align-items:center}
+.traceTools,.shotKeys,.piKeys,.curveHead,.traceLegend,.traceLegend button span,.scrubber{display:flex;align-items:center}
 .traceTools{justify-content:space-between;gap:10px;margin-bottom:16px}
 .comparePicker{display:block;position:relative;flex:1;min-width:0;max-width:420px}
-.comparePicker svg,.zoomGroup svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.comparePicker svg{position:absolute;left:12px;top:11px;color:var(--olive)}
-.comparePicker select{height:40px;font-size:13px;padding:0 25px 0 38px;text-overflow:ellipsis}
+.comparePicker svg,.traceTools button svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.comparePicker svg{position:absolute;left:12px;top:13px;color:var(--olive)}
+.comparePicker select{height:var(--control-height);font-size:14px;padding:0 25px 0 38px;text-overflow:ellipsis}
 .comparePicker select:disabled{color:var(--secondary);opacity:1}
-.zoomGroup{flex:none;gap:2px}
-.zoomGroup button,.scrubber button{height:38px;min-width:38px;display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;color:var(--coffee);font-size:20px;line-height:1}
-.zoomGroup output{min-width:34px;text-align:center;font-size:13px;font-weight:700}
-.zoomGroup button[data-tool=fit],.scrubber button{font-size:12px;padding:0 10px}
-.zoomGroup button:is([data-tool=wide],[data-tool=fit]){margin-left:5px}
-.zoomGroup button[data-tool=wide]{color:#fff;background:var(--olive);border-color:var(--olive)}
+.traceTools button[data-tool=wide]{flex:none;height:var(--control-height);width:var(--control-height);border-radius:var(--control-radius);display:grid;place-items:center;color:#fff;background:var(--olive)}
 .shotKeys,.piKeys{flex-wrap:wrap;gap:7px 18px;font-size:12px;margin:-3px 0 16px}
 .shotKeys{background:#f6f4ee;padding:10px 13px;border-radius:8px}
 .shotKeys>span{min-width:0;overflow-wrap:anywhere}
-.shotKeys button{margin-left:auto;font-size:12px;color:var(--coffee);text-decoration:underline;text-underline-offset:3px}
+.shotKeys button{min-height:40px;margin-left:auto;font-size:12px;color:var(--coffee);text-decoration:underline;text-underline-offset:3px}
 .lineKey{display:inline-block;margin-right:6px;width:17px;border-top:2px solid currentColor;vertical-align:middle;flex-shrink:0}
 .lineKey.dashed{border-top-style:dashed}
 .piKeys{gap:6px 10px}
 .piKeys>*{display:inline-flex;align-items:center;gap:7px;border-radius:6px;font-size:12px;background:#f5ede2;color:#824e23;min-height:30px;padding:5px 10px}
+.piKeys>button{min-height:40px}
 .piKeys>button:before{content:'';height:13px;border-left:2px dashed currentColor}
+.piKeys .wandEnd{color:#724275;background:#f4edf4}
 .piKeys .ref{background:#ebedf2;color:#515c73}
 .curveBlock+.curveBlock{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
-.curveHead{justify-content:space-between;gap:8px;margin:0 0 6px;flex-wrap:wrap}
-.curveHead h3{margin:0;font-size:15px;font-weight:700}
-.curveHead .axisNote{color:var(--secondary);font-size:11px}
+.curveHead{margin-bottom:6px}
+.curveHead h3{margin:0;font-size:16px;font-weight:700}
+.valueScale{text-anchor:middle;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.valueScale .minor{font-size:.92em;font-weight:400}
+.valueScale.dense{font-size:10.5px}
+.axisUnit{font-size:11px;letter-spacing:-.04em}
+.axisUnit rect{fill-opacity:.055;stroke:currentColor;stroke-opacity:.28}
+@container (min-width:650px){.valueScale{font-size:13px}}
 .traceArea{position:relative;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline-offset:3px}
 .traceSvg{display:block;width:100%;overflow:visible;font-size:11px;fill:var(--secondary);pointer-events:none}
+.massReading{font-weight:700;paint-order:stroke fill;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
 .tracePin{position:absolute;pointer-events:none;width:1px;background:#544f45c9}
 .tracePin strong,.tracePin i{position:absolute;left:50%;transform:translate(-50%,-50%)}
 .tracePin strong{top:100%;margin-top:14px;padding:2px 6px;border-radius:4px;background:var(--ink);color:#fff;font-size:11px;white-space:nowrap;box-shadow:0 0 0 4px var(--paper)}
@@ -41,13 +44,14 @@
 .traceLegend button span:after{content:"";margin-left:auto;width:8px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-2px) rotate(-45deg);flex-shrink:0}
 .traceLegend button[aria-pressed=false] span:after{width:10px;height:10px;border-width:1px;border-radius:50%;transform:none}
 .traceLegend button b,.traceLegend button small{color:var(--tone)}
-.curveHead .axisNote,.traceSvg [data-axis]{font-weight:700}
-.traceHelp button{font-weight:700;margin-left:8px;color:var(--coffee);text-decoration:underline;text-underline-offset:3px;padding:5px}
+.traceHelp{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.traceHelp button:disabled{visibility:hidden}
+.traceHelp button{min-height:40px;white-space:nowrap;font-weight:700;color:var(--coffee);text-decoration:underline;text-underline-offset:3px;padding:5px}
 .traceHelp button:hover{color:var(--ink)}
-#metrics .metric:nth-child(2),#temps .metric:first-child{--tone:#b15d36}
+#metrics .metric:nth-child(2),#temps .metric:first-child{--tone:#a85833}
 #metrics .metric:nth-child(3){--tone:#327895}
-#metrics .metric:nth-child(4){--tone:#678234}
-#temps .metric:nth-child(1){--tone:#c56829}
+#metrics .metric:nth-child(4){--tone:#5e762f}
+#temps .metric:nth-child(1){--tone:#a95923}
 #temps .metric:nth-child(2){--tone:#187a72}
 #temps .metric:nth-child(3){--tone:#86508a}
 #metrics .metric:nth-child(n+2) strong,#metrics .metric:nth-child(n+2) em,#temps strong,#temps em{color:var(--tone)}
@@ -55,62 +59,52 @@
 .traceLegend button .lineKey{margin:0;width:13px}
 .traceLegend button .lineKey.dashed{border-top-style:dotted}
 .traceLegend button b{display:block;font-size:14px;margin-top:4px;font-weight:700;white-space:nowrap;letter-spacing:-.025em}
-.traceLegend button small{display:none;white-space:nowrap;font-size:11px;line-height:1.8}
+.traceLegend button small{display:none;white-space:nowrap;font-size:12px;line-height:1.8}
 .comparing .traceLegend button small{display:block}
 .traceLegend button[aria-pressed=false]{background:transparent;border-style:dashed}
-.traceLegend button[aria-pressed=false] span,.traceLegend button[aria-pressed=false] b,.traceLegend button[aria-pressed=false] small{color:var(--secondary);opacity:.73}
-.traceLegend button[aria-pressed=false] span{text-decoration:line-through}
+.traceLegend button[aria-pressed=false] span,.traceLegend button[aria-pressed=false] b,.traceLegend button[aria-pressed=false] small{color:var(--secondary)}
 .missingTemp,.traceHelp{font-size:12px;margin:6px 0 0;color:var(--secondary);line-height:1.65}
 .missingTemp{margin-top:13px}
 .scrubber{gap:12px;margin-top:15px;font-size:12px}
-.scrubber input{padding:0;flex:1;height:30px;min-width:44px;margin:0;cursor:ew-resize;background:transparent;border:none}
+.scrubber input{padding:0;flex:1;height:40px;min-width:44px;margin:0;cursor:ew-resize;background:transparent;border:none}
 .scrubber output{min-width:65px;font-weight:700;color:var(--coffee);white-space:nowrap}
-.scrubber button{height:32px}
 #wideTraces{width:min(1170px,97vw);max-height:96dvh;padding:0 24px 20px}
 #wideTraces .dialogHeading{margin-bottom:16px}
-#wideTitle{font-size:19px;max-width:calc(100% - 56px)}
+#wideTitle{font-size:20px;max-width:calc(100% - 56px)}
 #wideView .comparePicker{max-width:560px}
 @media(hover:hover){
- .traceLegend button:hover,.zoomGroup button:not(:disabled,[data-tool=wide]):hover,.scrubber button:not(:disabled):hover{background:var(--light)}
+ .traceLegend button:hover{background:var(--light)}
  .piKeys button:hover{text-decoration:underline}
 }
 @container (max-width:600px){
  .traceLegend button{padding:7px 8px}
  .traceLegend button b{font-size:13px}
  .traceTools{gap:5px}
- .traceLegend button span{font-size:11px}
- .traceLegend button small{font-size:10px}
+ .traceLegend button span{gap:4px}
 }
 @container (max-width:470px){
  .traceTools{flex-wrap:wrap;gap:8px}
- .comparePicker{min-width:100%;max-width:none}
- .comparePicker select{font-size:14px}
- .zoomGroup{width:100%;gap:3px}
- .zoomGroup button{min-width:40px}
- .zoomGroup button[data-tool=wide]{margin-left:auto}
+ .comparePicker{min-width:0;max-width:none}
  .traceLegend{gap:5px}
  .traceLegend button{flex:1 1 28%;padding:7px 6px}
- .traceLegend button b{font-size:12px}
- .traceLegend button small{font-size:10px}
  .traceLegend button:has(~button:nth-child(4):last-child),.traceLegend button:nth-child(4):last-child{flex:1 1 42%}
- .curveHead h3{font-size:14px}
- .curveHead .axisNote{font-size:10px}
- .traceSvg{font-size:10px}
  .scrubber{gap:6px}
  .shotKeys{gap:6px}
  .shotKeys>span{width:100%}
  .piKeys{gap:6px}
- .piKeys>*{font-size:11px;padding:6px 7px;gap:5px}
- .traceHelp{font-size:11px}
+ .piKeys>*{padding:6px 7px;gap:5px}
  .traceLegend button .lineKey{width:10px}
- .traceLegend button span:after{display:none}
 }
 @container (max-width:290px){
  .traceLegend button{flex-basis:42%}
- .traceLegend button small{font-size:11px}
- .traceLegend button b{font-size:13px}
 }
 @media(max-width:700px){
  #wideTraces{max-width:100vw;width:100vw;max-height:100dvh;border:none;border-radius:0;padding-inline:12px}
- #wideTitle{font-size:16px}
 }
+
+.steamSolo .curveBlock[data-plot=steam]{padding:0;border:none;margin-top:0}
+.steamSolo{position:relative}
+.steamSolo .traceTools{position:absolute;top:0;right:0;margin:0}
+.steamSolo .curveHead{padding-right:54px;min-height:44px}
+#wideView .steamSolo .curveHead{padding-right:0;min-height:0}
+.steamSolo .traceHelp{margin-bottom:12px}

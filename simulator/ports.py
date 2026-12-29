@@ -66,9 +66,15 @@ s=replace_once(p.read_text(),'static float run_dose(void) { return ctrl_shot_dos
     return ctrl_shot_dose();
 }''')
 s=replace_once(s,'s->paddle_mode ? "" : pr->name','s->paddle_mode ? "" : sim_goals>=0 ? "스마트 추출" : pr->name')
-s=replace_once(s,'ev_b_again(lv_event_t *e) { (void)e;',
-               'ev_b_again(lv_event_t *e) { (void)e; sim_goals=-1;')
 p.write_text(s)
+
+sub('ui_naoken_home','else if (i == 1) set_tw(hp.tw);','''else if(i==1){
+        if(g_prefs.target_weight>0)set_tw(hp.tw);
+        else{
+            if(hp.tw>0)g_prefs.tw_last=hp.tw;
+            remember_pause(hp.tw>0);
+        }
+    }''')
 
 # Five rows on the new canvas. The LVGL hit test and fling use the same step.
 sub('ui_naoken_list','#define GL_N (cur==M_DIAG?5:4)',

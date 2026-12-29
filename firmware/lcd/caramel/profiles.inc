@@ -7,7 +7,7 @@ typedef struct {
     bool flow;
 } card_curve_t;
 static struct {
-    int count,pos,tab;
+    int count,pos,tab,shift;
     char history[64];
     uint32_t source[3];
     card_curve_t line[3];
@@ -56,6 +56,7 @@ static void prof_values(void){
     pv_make();
     if(cur!=M_PROF)return;
     bool partial=scene_ok(M_PROF)&&cards.tab==p_tab&&prev.empty==pv.empty;
+    if(!partial)cards.shift=0;
     bool history=p_tab==TAB_HIST;
     int idx[PROFILE_COUNT];
     int count=history?mk_hist_count():prof_shown(idx),pos=history?p_hk:p_k;

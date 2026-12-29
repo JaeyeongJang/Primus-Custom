@@ -5,6 +5,7 @@ the committed files and does not start a browser or require these build tools.
 """
 from pathlib import Path
 import io
+import re
 import shutil
 
 from fontTools import subset
@@ -45,20 +46,25 @@ def icons():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         page = browser.new_page()
-        for size in (192, 512):
+        for size in (167, 180, 192, 512):
+            filename={167:'apple-touch-icon-167x167.png',180:'apple-touch-icon.png'}.get(size,f'icon-{size}.png')
             page.set_viewport_size(dict(width=size, height=size))
             page.set_content('<style>body{margin:0}svg{display:block}</style>'+mark)
-            page.screenshot(path=str(D / f'icon-{size}.png'))
+            page.screenshot(path=str(D / filename))
         browser.close()
 
 
 def fonts():
     # Include every interface string. User profile names not in this set
     # fall back to the local Korean system font, without contacting a CDN.
-    files = [D/'index.html', D.parent/'check.html', *D.glob('*.js')]
+    files = [D/'index.html', D.parent/'check.html', *D.glob('*.js'), *D.glob('*.css')]
     chars = set(map(chr, range(32, 127))) | set('가나다라마바사아자차카타파하한글원두에티오피아내추럴콜롬비아케냐과테말라브라질디카페인라떼블렌드클래식롱샷오늘의기본여름봄커피')
     for path in files:
         chars.update(path.read_text(encoding='utf-8'))
+    # Statuses and lock reasons are supplied by the controller, not by JS.
+    for path in [D.parent/'commands.inc', D.parent/'monitor.inc', *(D.parent/'local_web').glob('*.inc')]:
+        for literal in re.findall(r'"([^"\n]*[가-힣][^"\n]*)"', path.read_text(encoding='utf-8')):
+            chars.update(literal)
     for name, source in [('regular', 'bRg'), ('bold', 'cBd')]:
         font = TTFont(FONTS / f'{source}.woff2', recalcTimestamp=False)
         sub = subset.Subsetter()

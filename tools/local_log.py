@@ -87,7 +87,7 @@ def translations(ui, write):
         '    { "진단 로그 켜기", "Enable local log" },',
         r'    { "동작과 오류를 머신에만 기록합니다.\n외부 전송은 없습니다.\n끄거나 재시작하면 지워집니다.\n기록을 시작할까요?", "Keep events and errors on the machine?\nNothing is uploaded.\nTurning logging off or restarting clears the log." },',
         r'    { "모든 브라우저에서 로그아웃됩니다.\n다시 연결하려면 새 PIN이 필요합니다.\n새 PIN을 만들까요?", "Sign out all browsers and create a new PIN?" },',
-        r'    { "프로필 저장·선택과 저울 영점을\n웹에서 허용할까요?\n추출은 머신에서만 시작합니다.", "Allow profile edits, selection and tare?\nStart extraction on the machine." },',
+        r'    { "웹에서 예열·추출·스팀·출수와\n프로필·저울 조작을 허용할까요?\n뜨거운 물과 증기에 주의하세요.", "Allow heating, shots, steam, water, profiles\nand scale controls on the web?\nBeware of hot water and steam." },',
         '    { "웹 QR", "Web QR" },',
         '    { "인증서", "Certificate" },',
     ])

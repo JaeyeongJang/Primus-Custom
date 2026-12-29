@@ -141,7 +141,9 @@ static int board_read(uint8_t *buf,int n){
 }
 static int reboot;
 static void restart_sim(void){reboot=1;}
-API(start) int start(uint32_t unix_s){
+#include "../firmware/lcd/caramel/eta.inc"
+API(start) int start(uint32_t unix_s,int cold){
+ if(cold)boiler=group=steam=26;
  host.millis=time_ms;host.wall_ms=time_ms;host.ota=ota_mock;host.random=random_word;host.device_id=identity;
  host.psram_size=mem;host.psram_alloc=malloc;host.psram_free=free;host.log=js_log;host.lcd_flush=flush;
  host.scale_sample=sample;host.scale_command=scale_cmd;host.scale_link=scale_link;host.scale_weight=weigh;
@@ -161,7 +163,13 @@ API(start) int start(uint32_t unix_s){
  if(!p.target_weight)load("sim:weight-paused",&sim_weight_paused,sizeof sim_weight_paused);
  epoch=unix_s-25;
  fw_dll_start(&host);
+ // A simulated, registered browser used Primus Demo. Rejoin the virtual
+ // network on a warm restart only when Wi-Fi was left enabled.
+ if(nk_mirror_saved()&&g_prefs.wifi_on)wifi=true;
  return (int)pixels;
+}
+API(steamPage) void sim_steam_page(void){
+ if(sim_next&&!ov_o&&!confirm_wait&&!rb_note)pl_steam_flip();
 }
 API(advance) int advance(int ms){
  while(ms>0){int d=ms>10?10:ms;ms-=d;now+=d;plant(d*.001f);
@@ -171,7 +179,12 @@ API(advance) int advance(int ms){
    else if(g_prefs.aoff_screen){if(!so_on)so_enter("auto-off preview");preview_pending=0;}
    else{clock_tick();if(cur==M_CLOCK)preview_pending=0;}
   }
+  int steam_before=ctrl_steam_elapsed_s();
   fw_dll_loop();
+  if(steam_before!=ctrl_steam_elapsed_s())dirty=1;
+  int a=pl_coffee_eta.seconds,b=pl_steam_eta.seconds;
+  pl_warm_tick(ctrl_status());
+  if(a!=pl_coffee_eta.seconds||b!=pl_steam_eta.seconds)dirty=1;
   if(sim_goals>=0&&ctrl_status()->act!=ACT_BREW&&cur!=M_BREW)sim_goals=-1;}
  int f=dirty;dirty=0;return f;
 }
@@ -219,6 +232,7 @@ API(shortcut) int quick(int cmd){
  return 1;
 }
 #include "view.inc"
+#include "device.inc"
 
 // Defer the scale action until release so a swipe across the badge cannot
 // accidentally tare the cup or change the scale preference.
@@ -270,6 +284,7 @@ API(pourAction) void pour_action(int action,int value){
 }
 
 // Browser-specific presentation only. Keep the classic tab's row geometry.
+API(hideSteam) void hide_steam(void){if(ctrl_dismiss_steam())dirty=1;}
 API(activity) void sim_activity(void){
  if(!sim_next||so_on)return;
  ctrl_user_activity();

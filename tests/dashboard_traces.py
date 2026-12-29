@@ -48,6 +48,12 @@ def exercise(pw, engine, out):
             el.value=t;el.dispatchEvent(new Event('input',{bubbles:true}))
         }""", t)
 
+    def plot_height(root):
+        heights = root.locator(".traceSvg:visible").evaluate_all(
+            "plots=>plots.map(p=>p.getBoundingClientRect().height)")
+        assert len(heights) == 2 and heights[0] == heights[1], heights
+        return heights[0]
+
     live = page.locator("#liveTraces")
     saved = page.locator("#savedTraces")
     pick = live.locator("[data-compare]")
@@ -56,6 +62,60 @@ def exercise(pw, engine, out):
         wait("connected && info && profiles && br && result")
         page.evaluate("async()=>{await document.fonts.ready}")
         expect(page.locator("#temperaturePlot [data-line]")).to_have_count(3)
+        # Unit labels sit directly above their scales. The initial markers
+        # coincide with the last point of the main series, not a goal.
+        assert live.evaluate("""root=>{
+          const units={pressure:'bar',flow:'mL/s',weight:'g',boiler:'°C',steam:'°C'}
+          return Object.entries(units).every(([key,unit])=>{
+            const meter=root.querySelector('[data-series='+key+']')
+            const scale=meter.closest('.valueScale')
+            const label=scale.querySelector('.axisUnit text')
+            const tip=root.querySelector('[data-line='+key+'][data-ref="0"]+circle')
+            return label.textContent===unit&&
+              label.getAttribute('x')===scale.querySelector('[data-axis] text').getAttribute('x')&&
+              meter.getAttribute('visibility')==='visible'&&
+              meter.querySelector('circle').getAttribute('cy')===tip.getAttribute('cy')
+          })
+        }""")
+        # Show integer midpoints only. Do not round fractional half ticks
+        # into duplicates, even when the temperature span is very narrow.
+        def labels(key):
+            return live.locator(f"[data-axis={key}] text").all_text_contents()
+
+        assert labels("pressure") == list(map(str,range(13)))
+        assert labels("flow") == list(map(str,range(9)))
+        assert labels("weight") == list(map(str,range(0,41,5)))
+        assert labels("boiler") == list(map(str,range(90,95)))
+        assert labels("steam") == list(map(str,range(170,179)))
+        normal = plot_height(live)
+        assert page.evaluate("""height=>{
+          const box=document.createElement('div')
+          box.style.width='290px'
+          document.body.append(box)
+          try{
+            for(const flow of [false,true]){
+              const max=flow?8:12
+              box.innerHTML=profileGraph([[0,0],[9,max]],290,9,[],flow)
+              if(box.querySelector('svg').getBoundingClientRect().height!==height||
+                 [...box.querySelectorAll('[data-axis] text')].map(n=>n.textContent).join()!==
+                    Array.from({length:max+1},(_,j)=>j).join())return false
+            }
+            box.replaceChildren()
+            showTraces(box,{mode:'espresso',points:[[0,0,0,0],[.1,.01,.01,0]],
+              temps:[[0,92,92,175],[.1,92.1,92,175]]})
+            const plots=[...box.querySelectorAll('.traceSvg')]
+            if(plots.length!==2||plots.some(g=>g.getBoundingClientRect().height!==height))return false
+            const temp=[...box.querySelectorAll('[data-axis=boiler] text')].map(n=>+n.textContent)
+            if(new Set(temp).size!==temp.length||temp.some(v=>!Number.isInteger(v*2)))return false
+            showTraces(box,null)
+            return box.querySelector('.traceSvg').getBoundingClientRect().height===height
+          }finally{box.remove()}
+        }""", normal)
+        live.locator('[data-trace]').evaluate_all("buttons=>buttons.forEach(b=>b.click())")
+        expect(live.locator("[data-line]")).to_have_count(0)
+        assert plot_height(live) == normal
+        tool("all")
+        assert plot_height(live) == normal
         assert page.evaluate("""() => ['pressure','flow','weight','boiler','steam'].every(key=>{
             const el=sel=>document.querySelector('#liveTraces '+sel)
             const color=getComputedStyle(el('[data-line='+key+']')).stroke
@@ -82,6 +142,14 @@ def exercise(pw, engine, out):
         wait("!live.zero_wait && live.scr===1")
         assert page.evaluate("!run && history.length===5")
         assert page.evaluate("""() => {
+            for(const elapsed of [0,9,60,119,-1,undefined]){
+                live.steam_elapsed_s=elapsed
+                home()
+                const temps=$('temps').textContent, foot=$('monitorFoot').textContent
+                if(elapsed>=0){
+                    if(!temps.includes('사용 중 '+clock(elapsed))||!foot.includes('스팀 '+clock(elapsed)))return false
+                }else if(temps.includes('사용 중')||foot.includes('스팀 '))return false
+            }
             const diag={mode:'brew',points:[]}
             const data={id:34,from:0,total:1,brew:1,ok:1,rows:[[100,5,-1,4000,8,720,2700,210,3900,3500,2600,3600,0,1]]}
             captureDrive(diag,{...data,id:33,running:0})
@@ -92,6 +160,32 @@ def exercise(pw, engine, out):
                diag.drive[0].join()!=='100,brew,,4,8,720,2.7,210,3.9,3.5,2.6,3.6,0,1')return false
             captureDrive(diag,{...data,id:35})
             if(!diag.drivePartial||diag.drive.length!==1)return false
+            for(const mode of [1,2,3,4]){
+                const r={mode:'espresso',points:[[0,0,0,34.5]]}
+                const d={id:23,from:0,total:1,running:0,brew:0,ok:1,
+                    rows:[[100,mode,-1,2000,8,720,2700,210,3900,3500,2600,3600,0,1]],
+                    detail:[[345,70,750,125,360,3,1,55]],finish:[30,360,29120,345,150,1,-32768]}
+                captureDrive(r,d);captureDrive(r,d)
+                if(r.diagnostics.length!==1||r.diagnostics[0].join()!=='100,34.5,70,75,125,36,main,1,5.5')return false
+                if(shotWeight(r)!==34.5||r.outcome.status!=='pending')return false
+                if(captureFinish(r,{...d,id:24}))return false
+                const last=result, saved=history,write=saveHistory
+                try{
+                    let record
+                    saveHistory=()=>{record=structuredClone(history[0])}
+                    r.completedShot=8
+                    result=r;history=[r]
+                    updateRunoff({shot:8,act:mode===1?4:0,drive:{...d,rows:[],finish:[30,360,29120,345,150,2,360],tail:[[100,348],[3900,360]]}})
+                    if(record.outcome.status!=='stable'||shotWeight(record)!==36)return false
+                    if(shotWeight({...r,outcome:{status:'no_scale',settled_g:null,stop_g:null}})!==null)return false
+                }finally{
+                    result=last;history=saved
+                    saveHistory=write
+                }
+                const file=exportShot(r)
+                if(file.diagnosticColumns.length!==9||file.runoffColumns.length!==2||
+                    file.record.outcome.runoff[0][1]!==34.8||shotWeight(r)!==36||r.points[0][3]!==34.5)return false
+            }
             const original=run
             try{
                 run={mode:'espresso',points:[],temps:[]}
@@ -133,11 +227,13 @@ def exercise(pw, engine, out):
         live.locator("[data-trace=flow]").click()
         expect(live.locator("[data-line=flow]")).to_have_count(0)
         expect(live.locator("[data-axis=flow]")).to_have_count(0)
+        expect(live.locator("[data-series=flow]")).to_have_count(0)
         live.locator("[data-trace=flow]").click()
         live.locator("[data-trace=steam]").click()
         expect(live.locator("[data-line=steam]")).to_have_count(0)
         live.locator("[data-trace=boiler]").click()
-        expect(live.locator("[data-axis=group]")).to_have_count(5)
+        assert len(labels("group")) in (5,9)
+        expect(live.locator("[data-series=group]")).to_have_attribute("visibility","visible")
         tool("all")
         live.locator('button[data-edge="6"]').click()
         expect(live.locator(".tracePin:visible")).to_have_count(2)
@@ -149,22 +245,31 @@ def exercise(pw, engine, out):
         scrub(12.5)
         val = page.evaluate("result.temps.find(t=>t[0]===12.5)[1].toFixed(1)")
         expect(live.locator("[data-trace=boiler] b")).to_have_text(val+" °C")
-        tool("more")
-        tool("more")
-        tool("more")
-        expect(live.locator(".zoomText")).to_have_text("8×")
+        assert live.evaluate("""root=>{
+          const p=root._traces
+          return p.blocks.every(block=>[...block.meters].every(m=>{
+            const key=m.dataset.series
+            const d=block.visible.find(k=>k.key===key)
+            const row=(d.temp?result.temps:result.points).find(r=>r[0]===12.5)
+            const y=block.geometry.y(row[d.col],d.axis)
+            return Math.abs(y-Number(m.querySelector('circle').getAttribute('cy')))<.06
+          }))
+        }""")
+        expect(live.locator(".zoomText,[data-tool=more],[data-tool=less],[data-tool=fit]")).to_have_count(0)
         scrub(31.5)
         expect(live.locator("[data-trace=pressure] b")).to_have_text("—")
+        expect(live.locator("[data-series=pressure]")).to_have_attribute("visibility","hidden")
         assert "bar" in live.locator("[data-trace=pressure] small").inner_text()
-        tool("less")
-        tool("fit")
+        page.locator("#plot").press("Escape")
         expect(live.locator(".tracePin:visible")).to_have_count(0)
+        expect(live.locator("[data-series=pressure]")).to_have_attribute("visibility","visible")
         wait("cloud.filter(r=>r.points).length===3")
         assert not pick.locator("option").filter(has_text="프리셋").count()
         scrub(12.5)
         shot("comparison", "#monitor")
         tool("wide")
         expect(page.locator("#wideTraces")).to_be_visible()
+        assert plot_height(page.locator("#wideView")) >= normal
         check_width()
         shot("analysis","#wideTraces")
         page.click("#wideClose")
@@ -172,6 +277,7 @@ def exercise(pw, engine, out):
         for w in (320,375,390,432,768,920,1024,1380):
             page.set_viewport_size(dict(width=w,height=1480))
             wait("Math.abs(document.querySelector('#plot svg').viewBox.baseVal.width - $('plot').clientWidth)<2")
+            assert plot_height(live) == normal
             check_width()
             if w == 390:
                 shot("mobile-comparison", "#monitor")
@@ -183,6 +289,7 @@ def exercise(pw, engine, out):
         tool("uncompare")
         expect(live.locator("[data-line][data-ref='1']")).to_have_count(0)
         tab("history")
+        assert plot_height(saved) == normal
         saved.locator("[data-compare]").select_option("0")
         expect(saved.locator("[data-line=group]")).to_have_count(2)
         shot("records")
@@ -192,11 +299,34 @@ def exercise(pw, engine, out):
         assert exported["record"]["piEnd"] == 6 and len(exported["record"]["temps"]) == 57
         assert exported["temperatureColumns"] == ["s","boiler_c","grouphead_c","steam_c"]
         page.click('[data-record="2"]')
-        expect(saved.locator(".piKeys")).to_be_hidden()
+        expect(saved.locator(".piKeys")).to_contain_text("프리인퓨전 미실시")
+        assert page.evaluate("""()=>{
+          const r={mode:'espresso',smart:true,points:[[0],[.1],[.2]],temps:[]}
+          if(infusionNote(r,false)!=='프리인퓨전 정보 없음')return false
+          captureEspresso(r,{pi_n:0,hist_n:1},false)
+          if(infusionNote(r,false)!=='프리인퓨전 미실시')return false
+          captureEspresso(r,{pi_n:2,hist_n:2},false)
+          if(infusionNote(r,false)!=='프리인퓨전 중 종료')return false
+          captureEspresso(r,{pi_n:2,hist_n:3},false)
+          return infusionEnd(r)===.2&&!infusionNote(r,false)
+        }""")
         page.click("[data-source=machine]")
         expect(saved.locator(".missingTemp")).to_be_visible()
         expect(saved.locator('svg [data-time="6"]')).to_have_count(1)
-        expect(saved.locator("[data-line=weight]")).to_have_count(0)
+        expect(saved.locator("[data-line=weight]")).to_have_count(1)
+        expect(saved.locator(".massReading")).to_contain_text("36.0 g")
+        assert page.evaluate("""()=>{
+            const orig=archive
+            const missing={...orig,points:orig.points.map(p=>p.slice())}
+            missing.points[5][1]+=1
+            if(!archiveWeight(orig).linked||archiveWeight(missing).linked||orig.points[5][3]!==null)return false
+            showTraces($('savedTraces'),missing)
+            const chart=$('savedTraces')
+            const ok=chart.querySelector('[data-final="0"]')&&!chart.querySelector('[data-line=weight]')&&
+              chart.querySelector('.massReading').textContent.includes('36.0 g')
+            showTraces(chart,orig)
+            return !!ok
+        }""")
         saved.locator("[data-compare]").select_option("1")
         expect(saved.locator("[data-line=group]")).to_have_count(1)
         expect(saved.locator(".missingTemp")).to_contain_text("기준")
@@ -249,6 +379,7 @@ def exercise(pw, engine, out):
         page.click("#demoShot")
         wait("live.zero_wait && live.scr===3 && !run")
         wait("run?.mode==='brew' && run.temps.length>4")
+        assert plot_height(live) == normal
         pick.select_option("0")
         assert not pick.locator("option").filter(has_text="Espresso").count()
         expect(live.locator("[data-line=steam]")).to_have_count(2)
@@ -265,7 +396,7 @@ def exercise(pw, engine, out):
         expect(saved.locator("[data-line=group]")).to_have_count(2)
         assert not errors, errors
         assert set(requests) == {URL}, requests
-        print("PASS", engine, "auto-tare, axis colors, filters, PI, temperature and BLE, cursor, 8x, overlay,"
+        print("PASS", engine, "auto-tare, axis colors, filters, PI, temperature and BLE, cursor, fullscreen, overlay,"
               " legacy history, export, reload, shot + brew, offline, 320–1420px")
     finally:
         if errors:

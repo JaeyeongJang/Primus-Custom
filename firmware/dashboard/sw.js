@@ -1,11 +1,35 @@
 // Public shell only. Keep session, PIN, measurements and commands network-only.
 const prefix='primus-ui-', cache=prefix+'__REVISION__'
-const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png','regular.woff2','bold.woff2']
+const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png','apple-touch-icon-167x167.png','apple-touch-icon.png','regular.woff2','bold.woff2']
 const urls=files.map(path=>new URL(path,self.location.href).href)
+const fingerprints=__FINGERPRINTS__
+const copies=new Map()
+async function acceptCopy(body){
+ if(typeof body!=='string'||body.length>512000)return
+ const bytes=new TextEncoder().encode(body)
+ const digest=await crypto.subtle.digest('SHA-256',bytes)
+ const hash=btoa(String.fromCharCode(...new Uint8Array(digest)))
+ const i=files.findIndex(name=>name.endsWith('.html')&&fingerprints[name]===hash)
+ if(i>=0)copies.set(urls[i],bytes)
+}
 async function download(c,url){
+ const bytes=copies.get(url)
+ if(bytes){
+  copies.delete(url)
+  return c.put(url,new Response(bytes,{headers:{'Content-Type':'text/html; charset=utf-8',
+   'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}}))
+ }
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
  try{
-  const r=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',signal:ctl.signal})
+  const name=files[urls.indexOf(url)]
+  const request={credentials:'omit',redirect:'error',signal:ctl.signal,integrity:'sha256-'+fingerprints[name]}
+  // Reuse only same-build public assets. A stale browser cache entry must
+  // never replace a newer font or image when the URL is unchanged.
+  let r
+  if(/\.(png|woff2)$/.test(name)){
+   try{r=await fetch(url,{...request,cache:'force-cache'})}catch{}
+  }
+  if(!r)r=await fetch(url,{...request,cache:'reload'})
   if(!r.ok)throw Error('Missing app asset')
   await c.put(url,r)
  }finally{clearTimeout(timer)}
@@ -13,7 +37,7 @@ async function download(c,url){
 async function fill(){
  const c=await caches.open(cache)
  // Serial fetches respect the LCD's limited open sockets.
- for(const url of urls){
+ for(const url of [urls[2],urls[0],urls[1],...urls.slice(3)]){
   if(await c.match(url))continue
   try{await download(c,url)}
   catch{
@@ -30,6 +54,10 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  await self.clients.claim()
 })()))
 self.addEventListener('message',e=>{
+ if(e.data?.type==='initial-shell'&&self.registration.installing){
+  e.waitUntil(acceptCopy(e.data.body))
+  return
+ }
  if(e.data!=='verify-shell'||!e.ports[0])return
  e.waitUntil(fill().then(()=>e.ports[0].postMessage(true),()=>e.ports[0].postMessage(false)))
 })

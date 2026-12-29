@@ -18,7 +18,7 @@ assert len(points) == 182 and all(p[0] == i/10 for i,p in enumerate(points))
 assert points[-1][:6] == [18.1,1.4,0,2.9,None,6]
 data = ''.join(f'{t} {p} {q} {w} {f}\n' for t,p,q,w,_,f,*rest in points)
 
-folder = Path(os.getenv('LCD_OBJECTS',root/'build/host22')).resolve()
+folder = Path(os.getenv('LCD_OBJECTS',root/'build/host23')).resolve()
 subprocess.run(['bash','-euc','''P=$PWD; D=$1; unit=smart_replay; define=PL_SMART_REPLAY
 . tests/lcd/controller_host.sh''','replay',folder], cwd=root, check=True)
 
@@ -32,7 +32,22 @@ def run(**flags):
     return test.stdout.splitlines()
 
 
-for case in ('trace','cap','stale','loss','over','invalid','inlet','paddle'):
+for kind in (0,2,3,4,5,6):
+    if kind != 2:
+        run(RUNOFF=str(kind))
+        continue
+    lines = run(RUNOFF='2', PL_WEB='1')
+    response=json.loads(next(line[7:] for line in lines if line.startswith('DETAIL ')))
+    assert response['steam_elapsed_s']==-1
+    assert response['wand']['ok'] and response['wand']['total']==0
+    full, late = [json.loads(next(line[len(tag):] for line in lines if line.startswith(tag)))['drive']
+                  for tag in ('DETAIL ', 'LATE ')]
+    assert len(full['detail']) == len(full['rows']) == 48 and full['detail'][0][0:3] == [345,0,750]
+    assert late['rows'] == [] and 'detail' not in late
+    assert full['finish'] == late['finish'] and late['finish'][3:] == [345,150,2,360]
+    assert len(late['tail']) == 39 and late['tail'][-1] == [3900,360]
+print('PASS scale off, stable, unstable, disconnect, cup moved and interrupted on all four espresso modes')
+for case in ('trace','flow_age','cap','stale','loss','over','invalid','inlet','paddle'):
     run(GUARD=case)
     print('PASS', case)
 
@@ -58,6 +73,7 @@ assert all(a[1] == b[5] for a,b in zip(fixed, points))
 shot, = [json.loads(s[5:]) for s in full if s.startswith('SHOT ')]
 live, = [json.loads(s[5:]) for s in full if s.startswith('TAIL ')]
 diag=live['drive']
+assert len(diag['detail'])==len(diag['rows']) and diag['finish'][:2]==[30,360]
 assert not diag['running'] and diag['ok'] and diag['from']==0 and diag['total']==len(points)+1 and len(diag['rows'])==48
 assert all(row[1]==1 and row[4]==model[i][4] and row[11]==round(points[i][2]*1000)
            for i,row in enumerate(diag['rows']))

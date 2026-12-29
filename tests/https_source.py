@@ -44,15 +44,21 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'httpd_ssl_start(&msrv,&tls)' in server and 'httpd_ssl_stop(msrv)' in server
     assert '"/primus.cer",HTTP_GET,sendRoot' in server
     assert 'id->rootLen' in server and 'tls.prvtkey_pem=id->key' in server
+    assert 'pl_https_root_id(void)' in server and 'primus::fingerprint' in server
     machine=(FW/'src/web/nk_mirror.c').read_text()
     assert 'https://%s/a/check.html' in machine and 'pl_https_prepare(dev_id)' in machine
     assert 'http://%s' not in machine and 'nkw=%s; Path=/; Secure;' in machine
+    assert 'return pl_https_root_id();' in machine and 'PL_DEVICE_HTTPS 1' in machine
+    assert '"__Host-plc="' in machine and 'Secure; HttpOnly; SameSite=Strict;' in machine
     lcd=(FW/'src/ui/ui_naoken.c').read_text()
     assert 'pl_https_hide_cert()' in lcd and '"인증서", ev_mi_cert' in lcd
     mirror=(tmp/'src/web/nk_mirror.c').read_text()
     assert 'http://%s' not in mirror and 'https://%s/a/check.html' in mirror
     assert 'nkm=%s; Path=/; Secure;' in mirror and 'nkw=%s; Path=/; Secure;' in mirror
+    assert '#define PL_PRIVATE_ISSUER "' in mirror and 'return PL_PRIVATE_ISSUER;' in mirror
+    assert 'PRIVATE KEY' not in mirror
     for name,value in assets().items():
+        assert b'demoChange' not in value and b'demoDevices' not in value
         assert (FW/'web'/name).read_bytes()==value
         assert "'/a/"+name+"'" in (FW/'tools/embed_web.py').read_text()
         assert b'PRIVATE KEY' not in value
