@@ -2,8 +2,28 @@ static int pl_slider_x(float v){
     float span=N.max-N.min;
     return PL_SLIDER_X+(span>0?lroundf(PL_SLIDER_W*fmaxf(0,fminf(1,(v-N.min)/span))):0);
 }
+static unsigned pl_goal_bit(void){
+    if(N.back!=M_SMART)return 0;
+    return N.set==sm_set_s?PL_TIME_GOAL:N.set==sm_set_g?PL_WEIGHT_GOAL:0;
+}
 static unsigned control_color(void){
-    return N.set==set_steam?CORAL:pl_limit_key()?PL_MINT:N.set==set_tw?PL_GOLD:GOLD;
+    return N.set==set_steam?CORAL:pl_limit_key()?PL_MINT:(N.set==set_tw||pl_goal_bit()==PL_WEIGHT_GOAL)?PL_GOLD:GOLD;
+}
+static void pl_goal_switch(void){
+    bool on=pl_targets&pl_goal_bit();
+    unsigned c=control_color();
+    tile(240,125,190,44,22,PL_CARD,on?c:PL_EDGE);
+    neo(213,125,117,on?c:SAND,on?"사용 중":"사용 안 함");
+    pl_toggle_at(295,125,on,c);
+}
+static void pl_goal_toggle(void){
+    unsigned next=pl_targets^pl_goal_bit();
+    uint8_t value=pl_goal_record(next);
+    if(!hal_store_save("pl-smart",&value,1)){
+        ask("스마트 추출","목표 설정을 저장하지 못했습니다",NULL,NULL);return;
+    }
+    pl_targets=next;
+    dp_all();
 }
 static void pl_mark(float v,int shift){
     int x=pl_slider_x(v);
@@ -52,7 +72,8 @@ static void pl_slider_paint(void){
     dot(x,266,17,dl_c(D_FACE));dot(x,266,14,c);dot(x,266,6,NIGHT);
     if(md_vis(38,316,442,353)){
         const ctrl_status_t *s=ctrl_status();
-        if(N.set==set_steam)neo(240,337,18,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
+        if(pl_goal_bit())neo(240,337,15,SAND,pl_targets&pl_goal_bit()?"스마트 추출에 적용":"값만 저장하고 추출에 사용하지 않음");
+        else if(N.set==set_steam)neo(240,337,18,SAND,fmt("스팀 온도  %s°C",pl_steam_valid(s)?pl_reading(s,2):"—"));
         else if(N.set==set_brew_temp||N.set==bs_tm_set||N.back==M_BREWING)neo(240,337,15,SAND,pl_heat_text(s));
         else if(N.back==M_BRSTEP)neo(240,337,15,SAND,fmt("약 %.0f초 주입  ·  총 %.0f g",(double)bw_dur(bp(),bw_edit),(double)bp_total(bp())));
         else if(n_has_def)neo(240,337,15,GOLD,fmt("기본값 %s",num_txt(n_def)));

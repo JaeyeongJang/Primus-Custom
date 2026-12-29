@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/'tools'))
 from ota13 import update_core
 from firmware import replace
+from smart_goals import with_goals, DEVICE
 from local_log import local_header, local_source
 from primus_web import local_slots
 
@@ -31,6 +32,8 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
             assert not (build/name).exists(), 'Removed Internet service key was restored'
             continue
         expected = vendor.read(name)
+        if name.endswith('/mk_smart.c') and (build/name).read_bytes()!=expected:
+            expected = with_goals(expected.decode().replace('\r\n','\n'), DEVICE).encode()
         if Path(name).name in ('profiles.c', 'profiles.h', 'prefs.c', 'prefs.h'):
             source = expected
             expected = local_slots(Path(name).name, source)

@@ -33,6 +33,7 @@ int nk_mirror_viewers(void) { return 1; }
 void *hal_psram_alloc(size_t n) { return calloc(1,n); }
 void hal_psram_free(void *p) { free(p); }
 bool ctrl_steam_running(void) { return false; }
+unsigned pl_smart_targets(void) {return 1;}
 int ui_naoken_web_screen(void) { return 1; }
 int hal_scale_link(char *k,int n,int *bat) { snprintf(k,n,"Bookoo"); *bat=75; return 2; }
 int hal_scale_stage(int *e) { *e=0; return 6; }
@@ -89,6 +90,7 @@ subprocess.run(['gcc','-std=c11','-I',fw/'src/core','-I',fw.parent/'fw_common/sr
 body = subprocess.check_output([exe]).decode()
 assert 'must-not-be-returned' not in body
 info,busy,cold,hot,empty = map(json.loads,body.splitlines())
+assert info['sm_goals']==1
 assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36
 assert busy['err']=='busy' and cold['seq']==118 and hot['seq']==119 and len(hot['points'])==160

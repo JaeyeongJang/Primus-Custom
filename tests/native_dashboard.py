@@ -104,6 +104,10 @@ def exercise(engine, browser, proc):
         expect(page).to_have_url(origin+'/a/primus.html')
         wait("connected && info?.edit && profiles && br && detail")
         assert page.evaluate("!locked() && br.ps.length===3 && profiles.list.length>=2")
+        assert page.evaluate('info.sm_goals===3')
+        labels=page.evaluate('''[0,1,2,3].map(sm_goals=>smartTargets({sm_goals,sm_s:30,sm_g:36}))''')
+        assert labels[0]=='직접 정지' and labels[3]==labels[1]+' / '+labels[2]
+        assert labels[1].endswith(' s') and labels[2].endswith(' g')
         page.click('nav [data-tab=brew]')
         page.click('[data-preset="2"]')
         page.click('#editB')

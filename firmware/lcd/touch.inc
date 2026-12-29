@@ -237,6 +237,7 @@ static void pl_sensor(lv_event_t *e){
     pl_sensors=next;
     dp_all();
 }
+unsigned pl_smart_targets(void){return 3;} /* Original skin always uses both. */
 static void pl_smart_go(lv_event_t *e){
     if(!pl_ready()||ctrl_key_masked()){ask("스마트 추출","예열 · 패들 원위치 확인",NULL,NULL);return;}
     ev_sm_go(e);

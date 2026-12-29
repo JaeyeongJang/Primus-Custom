@@ -49,25 +49,15 @@ sub('design','''    }else if(N.set==set_tw){
 p=ui/'sliders.inc'
 p.write_text(p.read_text().split('static const char *pl_weight_value')[0]+Path(__file__).with_name('details.inc').read_text())
 
-# Only the browser copy offers runs with optional goals. Keep the original
-# smart algorithm for paired goals and retain its sensor and time checks.
+# Exercise the same optional stop conditions as the device.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
+from smart_goals import SIMULATOR, with_goals
 model=Path('src/core/mk_smart.c').read_text()
+(ui.parent/'sim_smart.c').write_text(with_goals(model, SIMULATOR))
+
 def replace_once(s,old,new):
  assert s.count(old)==1,old
  return s.replace(old,new)
-model=replace_once(model, 'if (w >= W || (cp > 0 && w + cp >= W)) STOP(2);',
-                   'if ((sim_goals & 2) && (w >= W || (cp > 0 && w + cp >= W))) STOP(2);')
-model=replace_once(model, '    /* common terms */', '''
-    if (sim_goals >= 0 && sim_goals != 3) {
-        if ((sim_goals & 1) && el >= T * 1000) STOP(7);
-        s->flow = 1.5;
-        s->cap = el < 5000 ? 3.0 : 9.0;
-        return s->state;
-    }
-    /* common terms */''')
-model=replace_once(model,'s->flow = clampf_(W / T, 0.5, 1.5);',
-                   's->flow = sim_goals >= 0 && sim_goals != 3 ? 1.5 : clampf_(W / T, 0.5, 1.5);')
-(ui.parent/'sim_smart.c').write_text('extern int sim_goals;\n'+model)
 # Keep the history record and both LCDs consistent for the simulated shot.
 p=ui/'ui_naoken.c'
 s=replace_once(p.read_text(),'static float run_dose(void) { return ctrl_shot_dose(); }',

@@ -3,15 +3,25 @@ static void milk_smart(void){
     for(int i=0;i<2;i++){
         int x=155+170*i;unsigned c=i?PL_GOLD:GOLD;
         dl_box(x-77,93,154,100,21,PL_CARD);
-        neo(x,118,117,c,i?"목표 무게":"목표 시간");
-        measure(x,162,37,140,i?fmt("%.1f",(double)g_prefs.sm_g):fmt("%.0f",(double)g_prefs.sm_s),i?"g":"s",INK,c);
+        bool on=pl_targets&(1u<<i);
+        neo(x,118,117,on?c:SAND,i?"목표 무게":"목표 시간");
+        if(!on)neo(x,162,19,SAND,"설정 안 함");
+        else measure(x,162,37,140,i?fmt("%.1f",(double)g_prefs.sm_g):fmt("%.0f",(double)g_prefs.sm_s),i?"g":"s",INK,c);
     }
-    float fd=0,end=0;int hold=0;bool full=false;
-    bool plan=mk_smart_plan(g_prefs.sm_s,g_prefs.sm_g,&fd,&end,&hold,&full)&&full;
-    fit_label(240,225,16,330,SAND,plan?fmt("첫 방울 %.1f초 · 예상 %.1f초",(double)fd,(double)end):"목표 경로 · 기록 수집 중");
-    stroke(90,279,390,279,1,PL_EDGE);
-    for(int i=0;i<300;i+=11)stroke(90+i,279-32*i/300,95+i,279-32*(i+5)/300,2,GOLD);
-    dot(390,247,4,PL_GOLD);pl_scale(322);
+    if(pl_targets==PL_BOTH_GOALS){
+        float fd=0,end=0;int hold=0;bool full=false;
+        bool plan=mk_smart_plan(g_prefs.sm_s,g_prefs.sm_g,&fd,&end,&hold,&full)&&full;
+        fit_label(240,225,16,330,SAND,plan?fmt("첫 방울 %.1f초 · 예상 %.1f초",(double)fd,(double)end):"목표 경로 · 기록 수집 중");
+        stroke(90,279,390,279,1,PL_EDGE);
+        for(int i=0;i<300;i+=11)stroke(90+i,279-32*i/300,95+i,279-32*(i+5)/300,2,GOLD);
+        dot(390,247,4,PL_GOLD);
+    }else{
+        const char *stop=pl_targets==PL_TIME_GOAL?"시간 도달 시 정지":
+            pl_targets==PL_WEIGHT_GOAL?"무게에 맞춰 예측 정지":"직접 정지";
+        neo(240,232,19,pl_targets?INK:CORAL,stop);
+        neo(240,268,15,SAND,"목표 유량 1.5 mL/s  ·  최대 120초");
+    }
+    pl_scale(322);
     float grams;keys(false,pl_ready()&&mk_scale_weight(&grams),false);
 }
 static void milk_clock(void){

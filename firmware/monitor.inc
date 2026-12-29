@@ -1,6 +1,7 @@
 /* Included by nk_mirror.c. One HTTP worker owns pjs through the response.
    Take bounded snapshots under the LCD lock and serialize after release. */
 #include <math.h>
+extern unsigned pl_smart_targets(void);
 extern int pl_history_read(int, mk_shot_t *, uint32_t *, bool);
 
 #define PL_STATUS(X) \
@@ -26,6 +27,7 @@ typedef struct {
     int battery, scale_link, viewers;
     char scale[24], registered[32];
     int model, permission;
+    unsigned sm_goals;
 } pl_info_t;
 #undef PL_FIELD
 typedef struct {
@@ -49,6 +51,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s)
 #undef PL_S
 #undef PL_P
         x->permission = nk_mirror_ctl();
+        x->sm_goals = pl_smart_targets();
         x->model = mk_scale_registered() ? g_scale_rec.model : 0;
         snprintf(x->registered, sizeof x->registered, "%s", x->model ? g_scale_rec.name : "");
         x->viewers = nk_mirror_viewers();

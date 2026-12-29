@@ -442,4 +442,37 @@ static void ev_cl_alarm(lv_event_t *e){
         out.write(fragment('autooff')+fragment('clean'))
     from lcd_cleanup import clean_caramel
     clean_caramel(ui)
+    # Install optional Smart goals on the Caramel device path only.
+    from smart_goals import with_goals, DEVICE
+    model=fw/'src/core/mk_smart.c'
+    model.write_text(with_goals(model.read_text(), DEVICE))
+    edit('ui_naoken.c',
+         ('static float run_dose(void) { return ctrl_shot_dose(); }',fragment('smart')),
+         ('s->paddle_mode ? "" : pr->name','s->paddle_mode ? "" : pl_smart_shot ? "스마트 추출" : pr->name'),
+         ('    last_act = s->act;', '    if(s->act!=ACT_BREW)pl_smart_shot=false;\n    last_act = s->act;'))
+    edit('ui_naoken_shot.inc',
+         ('if (run && !s->paddle_mode && !strcmp(t, "추출 중")', 'if (run && !pl_smart_shot && !s->paddle_mode && !strcmp(t, "추출 중")'),
+         ('    if (!run && h && h->name[0]) L2_ADD', """    if (run && pl_smart_shot && !s->paddle_mode) {
+        if(pl_targets==PL_BOTH_GOALS)snprintf(l2,n,"%.0f초 · %g g",(double)g_prefs.sm_s,(double)tg);
+        else if(pl_targets==PL_TIME_GOAL)snprintf(l2,n,"%.0f초 도달 시 정지",(double)g_prefs.sm_s);
+        else if(pl_targets==PL_WEIGHT_GOAL)snprintf(l2,n,"%g g 예측 정지",(double)tg);
+        else snprintf(l2,n,"직접 정지");
+        return;
+    }
+    if (!run && h && h->name[0]) L2_ADD"""))
+    edit('pl_native.inc',
+         ('"목표 시간 · 초"', '"목표 시간"'), ('"목표 무게 · g"', '"목표 무게"'),
+         ('{ brew_screen_owned = true; show(M_BREW); }', """{
+        pl_smart_shot=true;
+        pl_smart_grams=pl_targets&PL_WEIGHT_GOAL ? g_prefs.sm_g : 0;
+        brew_screen_owned=true; show(M_BREW);
+    }"""))
+    edit('touch.inc',
+         (('unsigned pl_smart_targets(', 'static void pl_build_aux('),fragment('smart_start')),
+         ('static void pl_build_aux(void){','static void pl_build_aux(void){\n    pl_load_goals();'))
+    edit('design.inc',
+         ('    }else if(pl_heat_key()){','    }else if(pl_goal_bit()){pl_goal_switch();\n    }else if(pl_heat_key()){'),
+         ('    if(N.set==set_tw&&!g_prefs.scale_off){','    if(pl_goal_bit()){pl_goal_toggle();return;}\n    if(N.set==set_tw&&!g_prefs.scale_off){'),
+         ('vis(pl_heat_area,pl_heat_key()||N.set==set_tw);','vis(pl_heat_area,pl_heat_key()||N.set==set_tw||pl_goal_bit());'),
+         ('pl_heat_area=dk_area(f,240,125,180,44','pl_heat_area=dk_area(f,240,125,190,44'))
     generate(ui)
