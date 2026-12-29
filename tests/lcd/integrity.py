@@ -13,6 +13,7 @@ from smart_drive import controller, header
 from smart_goals import with_goals, DEVICE
 from local_log import local_header, local_source
 from primus_web import local_slots
+import linear_profile
 
 
 def records(data):
@@ -37,13 +38,19 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
         if name.endswith(('/ctrl.c', '/ctrl.h')):
             original = expected.decode().replace('\r\n','\n')
             adapt = controller if name.endswith('/ctrl.c') else header
-            expected = adapt(original, replace).encode()
+            changed = linear_profile.controller(original, replace) if name.endswith('/ctrl.c') else original
+            expected = adapt(changed, replace).encode()
             if name.endswith('/ctrl.c'):
-                # Keep the brewing drive, pressure guard and inlet watcher verbatim.
+                # Only the step planner may opt in to the new timeline. Keep
+                # pressure guards, dosing, thermal cutoffs and brewing untouched.
+                start = 'static bool mk_steps_setpoint('
+                end = original.index('\n}', original.index(start)) + 2
+                assert changed.startswith(original[:original.index(start)])
+                assert changed.endswith(original[end:])
                 for start, end in [('static bool pump_guard(void)', 'static uint8_t br_drive(float tgt)'),
                                    ('static uint8_t br_drive(float tgt)', 'static void brew_step(float dt)'),
                                    ('static int mk_inlet_watch(', 'static void tank_check(')]:
-                    assert original[original.index(start):original.index(end,original.index(start))].encode() in expected
+                    assert changed[changed.index(start):changed.index(end,changed.index(start))].encode() in expected
         if name.endswith(('/ctrl.c','/ctrl.h','/pressure.c','/pressure.h')):
             original = expected.decode().replace('\r\n','\n')
             expected = response_control(Path(name).name,original,replace).encode()
@@ -62,13 +69,23 @@ with ZipFile(root/'vendor/Naoken_src_20261227_194_9.zip') as vendor:
             source = expected
             expected = local_slots(Path(name).name, source)
             if name.endswith('/profiles.c'):
-                # Setpoints, persistence and the actual editor are unchanged.
+                # Web service cleanup must not touch the step controller or storage.
                 assert source[source.index(b'float profile_duration('):source.index(b'static bool T_on;')] in expected
                 assert source[source.index(b'bool mk_prof_used('):] in expected
             if name.endswith('.h'):
                 # The persisted record layout is unchanged.
                 assert records(expected) == records(source)
             assert not any(symbol in expected for symbol in (b'MK_PROF_TEMP', b'mk_prof_temp_', b'g_br_tmp_prev'))
+            if name.endswith(('/profiles.c', '/profiles.h')):
+                adapt = linear_profile.storage if name.endswith('/profiles.c') else linear_profile.header
+                wire = expected.decode().replace('\r\n', '\n')
+                new = adapt(wire, replace)
+                # No reordering, version change or extra records. The new tag
+                # occupies only existing padding (also static-asserted by C).
+                old = new.replace(' char timeline[3];','').replace(' n, linear;',' n;')
+                old = old.replace('    bool        linear;','')
+                assert records(old.encode()) == records(wire.encode())
+                expected = new.encode()
         if name.endswith('/nk_syslog.c'):
             original = expected.decode().replace('\r\n','\n')
             expected = local_source(original, replace).encode()

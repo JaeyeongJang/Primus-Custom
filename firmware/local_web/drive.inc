@@ -12,6 +12,12 @@ static void pl_write_drive(wb_t *b)
             r->disp_f, r->adc_stale, r->link);
     }
     put(b, "]");
+    if (d->n || Q.tail) {
+        put(b,",\"local\":\"%u.%u\"",PL_MAJOR,PL_MINOR);
+        if (d->smart) put(b,",\"smart\":1,\"drop_ms\":%lu",(unsigned long)d->drop_ms);
+        if (Q.have_profile) put(b,",\"profile\":{\"cur\":%u,\"rev\":\"%08lx\"}",
+            Q.profile_slot,(unsigned long)Q.profile_rev);
+    }
     if (!d->brew && d->total) {
         if (d->n) {
             put(b,",\"detail\":[");
@@ -59,6 +65,7 @@ static void pl_write_wand(wb_t *b)
         put(b,"]}");
     }
     const pl_wand_batch_t *w=&Q.wand;
+    put(b,",\"board_ms\":%lu,\"pump_cmd\":%u",(unsigned long)Q.board_ms,Q.pump_cmd);
     put(b,",\"ops\":%u,\"ticket\":\"%08lx\",\"purge_ds\":%u",Q.ops,(unsigned long)Q.ticket,Q.purge_ds);
     if(Q.pairing){
         put(b,",\"client\":%u",Q.device_code);

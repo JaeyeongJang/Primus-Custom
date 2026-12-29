@@ -109,8 +109,9 @@ def exercise(pw, name, out):
         wait("connected && !!info")
         tab("home")
         page.click("#demoShot")
-        wait("run?.points.length>10")
-        assert page.evaluate("run.name==='오늘의 블렌드' && run.points[0][4]===2.5")
+        wait("run?.points.length>80")
+        assert page.evaluate("""run.name==='오늘의 블렌드' && run.points[0][4]===0 &&
+            run.points[40][4]===1.25 && run.points[80][4]===2.5""")
         check("mobile-live")
         page.click("#demoShot")
         wait("!run && live.scr===1")

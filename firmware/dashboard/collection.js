@@ -130,13 +130,19 @@ function espressoDetail(d,width){
  const pi=d.pi||[],kind=d.k??d.gf
  const [pts,duration,grid]=curve(d)
  const pre=pi[0]?fmt(pi[1]?pi[3]:pi[2],' '+unit(pi[1]))+' · '+(pi[0]===1?pi[4]+' s':pi[5]+' mL')+' · 대기 '+pi[6]+' s':'꺼짐'
- const steps=(d.s||[]).map(([v,t,r,c,hi,e],i)=>[pad(i+1),v,t?t+' s':'조건',r+' s',c?(c===1?'':hi?'≥ ':'≤ ')+e+['',' g',' bar',' mL/s'][c]:'—'])
+ let start=0
+ const steps=(d.s||[]).map(([v,t,r,c,hi,e],i)=>{
+  const time=start+r
+  start+=t
+  return [pad(i+1),t?time+' s':'조건',v,c?(c===1?'':hi?'≥ ':'≤ ')+e+['',' g',' bar',' mL/s'][c]:'—']
+ })
  return ['<p class="sub">'+(kind?'유량':'압력')+' 제어 · '+(d.s?.some(row=>!row[1])?'조건에 따라 종료':fmt(duration,' s'))+(d.tg?' · 목표 '+fmt(d.tg,' g'):'')+'</p>'+
   profileGraph(pts,width,duration,grid,kind),
   rows([['추출 목표',d.tg?fmt(d.tg,' g'):'꺼짐'],['프리인퓨전',pre],['최대 '+kindLabel(d),fmt(d.m??pList().find(p=>p.i===d.i)?.mx,' '+unit(kind))],...(d.sc!=null?[['저울',d.sc?'사용 · 최대 '+fmt(d.w,' g',0):'사용 안 함']]:[])])+
-  (steps.length?'<h3>단계별 설정</h3><div class="scroll">'+table(['단계',unit(kind),'시간','램프','종료값'],steps)+'</div>':'<p class="sub">머신에서 제공한 목표 곡선입니다.</p>')]
+  (steps.length?'<h3>단계별 설정</h3><div class="scroll">'+table(['단계','도달 시각',unit(kind),'종료값'],steps)+'</div>':'<p class="sub">머신에서 제공한 목표 곡선입니다.</p>')]
 }
-// Machine snapshots use its own samples. Web drafts draw each ramp and hold.
+// Prefer exact linear targets through the last hold. Older machine profiles
+// continue using their own samples.
 // A zero-duration condition has no known end time, so stop the preview there.
 // A profile is a single planned target. Unlike a recording, long straight
 // sections between sparse control points have no missing measurements.
@@ -166,7 +172,7 @@ function profileGraph(points,width,duration,grid,flow){
  return svg+`</svg><div class="legend"><span style="color:${color}">목표 · ${unit(flow)}</span></div>`
 }
 function curve(d){
- if(d.g&&!jobs['e'+d.i])return [d.g.map((v,i)=>[d.gt*i/d.g.length,v]),d.gt,d.gb||[]]
+ if(d.g&&(!d.linear||!d.s)&&!jobs['e'+d.i])return [d.g.map((v,i)=>[d.gt*i/d.g.length,v]),d.gt,d.gb||[]]
  const pts=[],grid=[]
  let t=0,prev=0
  const point=v=>pts.push([t,v])
@@ -174,7 +180,7 @@ function curve(d){
   if(t)grid.push(t)
   point(ramp?prev:v)
   if(!seconds)break
-  if(ramp){t+=ramp;point(v)}
+  if(ramp){t+=ramp;point(v);if(ramp<seconds)grid.push(t)}
   t+=seconds-ramp;point(v);prev=v
  }
  return [pts,t,grid]
@@ -225,14 +231,14 @@ function brewDetail(p,active){
 }
 
 function template(b){
- // Merge the two equal pressure plateaus while preserving the 32 s recipe.
- if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[3,8,0,0,0,0],[9,24,2,0,0,0]]}
+ // Reach 3 bar at 8 s and 9 bar at 10 s, then hold through 32 s.
+ if(!b)return {k:0,m:9,sc:1,w:40,pi:[0,0,2,1.2,4,5,0],s:[[3,8,8,0,0,0],[9,24,2,0,0,0]]}
  return {t:92,g:[40,100,80,80],s:[0,30,75,120],f:[4,4,4,4],ri:[0,0,0,0]}
 }
 function recipeData(b,d){
  if(b)return {n:d.g.length,t:d.t,g:d.g,s:d.s,f:d.f,ri:d.ri,ro:d.g.map((g,j)=>g/d.f[j]>4?2.5:0)}
  const tail=d.s.at(-1)
- return {k:d.k,m:d.m,mlo:1,mhi:d.k?8:12,w:d.w,sc:d.sc,pi:d.pi,s:d.s,tg:d.sc&&tail[3]===1?tail[5]:0}
+ return {k:d.k,m:d.m,mlo:1,mhi:d.k?8:12,w:d.w,sc:d.sc,pi:d.pi,s:d.s,...(d.linear?{linear:1}:{}),tg:d.sc&&tail[3]===1?tail[5]:0}
 }
 function suggestedName(name,b,avoidMachine=true){
  const existing=new Set(recipeList(b).map(r=>r.title))
@@ -249,7 +255,7 @@ function suggestedName(name,b,avoidMachine=true){
 function startRecipe(b,copy,item){
  if(!dbAvailable()||sending)return
  const title=item?item.title:copy?suggestedName((copy===currentRecipe(b)?.d?currentRecipe(b).title:b?brewName(preset):copy.n)||'프로필',b):''
- showEditor({library:true,b,title,item,base:recipeData(b,item?.d||copy||template(b))})
+ showEditor({library:true,b,title,item,fresh:!item&&!copy,base:recipeData(b,item?.d||copy||template(b))})
 }
 // Compare the exact stored object before replacing or removing it in another
 // tab. Never put a command, a selected machine slot or credentials in a recipe.
@@ -286,6 +292,7 @@ async function saveRecipe(data){
   Object.assign(shelves[k],{local:true,id:result.id})
   $('find'+k).value='';text('msg'+k,'')
   closeDialog($('editor'))
+  if(data.record)showTab(b?'brew':'espresso')
   text('saved',title+' · 내 보관함에 저장했습니다.')
   render()
   $(b?'presets':'profiles').scrollTop=0
@@ -313,7 +320,7 @@ function transferRequest({b,d,title},{i,rev}){
   return {cmd:'bsend',v:i,rev,bt:d.t,bp}
  }
  return {cmd:rev?'psend':'padd',v:i,rev,nh:encodedName(title),pi:d.pi.join(','),
-  k:d.k,m:d.m,sc:d.sc,w:d.w,s:d.s.map(r=>r.join(',')).join(';')}
+  k:d.k,m:d.m,sc:d.sc,w:d.w,linear:d.linear,s:d.s.map(r=>r.join(',')).join(';')}
 }
 function recipeMatches({b,d,title},value){
  return value&&(b||value.n===title)&&equal(d,recipeData(b,value))

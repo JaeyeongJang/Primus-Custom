@@ -1,10 +1,14 @@
 #!/bin/bash
-# Run with the 0.22 client compiled by tests/lcd/ota-client.sh. Never contacts a machine.
+# Run with the 0.23 client compiled by tests/lcd/ota-client.sh. Never contacts a machine.
 set -eu
 python tests/ota.py
-export PL_IMAGE="$PWD/firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin"
+export PL_IMAGE="$PWD/firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin"
 export PL_HEADER_PATH="$PWD/ota/kd360x.plm"
-TEST_APP="${LCD_OBJECTS:-$PWD/build/ota-client22}/test22"
+export PL_CURRENT_BUILD=20261229_16_7_T
+export PL_EXPECT_VERSION=0.24
+export PL_EXPECT_FEED="https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"
+export PL_EXPECT_URL="https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin"
+TEST_APP="${PL_TEST_APP:-$PWD/build/bridge/0.23/host/client}"
 mkdir -p build/ota13
 cd build/ota13
 for sc in ok corrupt digest cut build noack interrupted; do

@@ -131,6 +131,9 @@
  const shots=records.map((name,i)=>{
   const seconds=[28,32,24][i],pi=[6,4,0][i]
   return {name,time:Date.now()-1000*(180+i*86400),mode:'espresso',temp:93-i,end:'목표 무게 도달',
+   ...(i===2?{smart:true,firmware:'Primus 미리보기',preview:true,end:'예측 정지',drop_ms:4700,
+    outcome:{target_s:25,target_g:36,stop_ms:24000,stop_g:34,predicted_extra_g:1.85,
+     settled_g:36.2,status:'stable',runoff:[[200,34.8],[600,35.5],[1200,36],[3100,36.2],[3900,36.2]]}}:{}),
    piEnd:pi||null,piSamples:pi*10,points:range(seconds*10+1,j=>sample(j,i,seconds,pi)),
    temps:range(seconds*2+1,j=>temperatures(j/2,i,93-i))}
  })
@@ -151,6 +154,17 @@
    await saveHistory()
   }else await loadGraphs(neededGraphs(history[0]))
   if(history[0].points)result=history[0]
+  el('demoReview').disabled=false
+  if(el('demo').hasAttribute('data-review')){
+   result=shots[2]
+   el('controlDetails').open=true
+  }
+ }
+ el('demoReview').onclick=()=>{
+  if(active||run||!online)return
+  result=shots[2]
+  el('controlDetails').open=true
+  showTab('home')
  }
  const info=()=>({edit:+!!state.client,recipe_api:1,scale_link:2,scale_kind:'BOOKOO',model:1,registered:'BOOKOO Mini',battery:86,scale_stage:6,scale_error:0,links:1,
   viewers:1,wifi_dbm:-48,age_ms:24,frames:++frames,tare_g:0,tare_ms:tare,tare_start:state.autoTare,slots:[3,2,1,...Array(17).fill(0)],
@@ -162,7 +176,7 @@
   if(!online||active==='ended')return
   if(zeroing()){
    clearTimeout(zeroTimer)
-   active='';el('demoShot').textContent='추출 시연';el('demoHeat').disabled=el('demoCup').disabled=false
+   active='';el('demoShot').textContent='추출 시연';el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=false
    wake();return
   }
   if(active==='running'){finishDemo();wake();return}
@@ -176,7 +190,7 @@
   }
   // Simulate a steady cup, one tare, then the machine's clock reset. The
   // scale reports gross mass if automatic zero is disabled. Shot mass is net.
-  el('demoHeat').disabled=el('demoCup').disabled=true
+  el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=true
   const wait=state.autoTare&&(brewMode||activeE().sc)
   demoDrive++
   started=Date.now()+(wait?1600:0)
@@ -196,7 +210,7 @@
   setTimeout(()=>{
    weight+=brewMode?brewData().got:trace[Math.floor(frozen*10)]?.[3]||0
    active=''
-   el('demoHeat').disabled=el('demoCup').disabled=!online
+   el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online
    el('demoShot').disabled=!online
    el('demoShot').textContent=tab==='brew'?'브루잉 시연':'추출 시연'
    wake()
@@ -314,11 +328,13 @@
   const from=+q.get('wb')===boot?+q.get('wi'):0
   warmState(l)
   l.aux=doseData()
+  l.board_ms=l.uptime_ms;l.pump_cmd=l.act===1?35:0
   if(pendingCode&&Date.now()>=expires)deviceList()
   l.client=state.client;l.pair=pendingCode||undefined
   l.ctl=+!!state.client;l.ops=l.ctl?machineOps():0;l.rdy=!!(machineOps()&1);l.ticket='00000001';l.purge_ds=purgeDs
   l.wand={boot,from,total:steamRows.length,ok:1,rows:steamRows.slice(from,from+20)}
   if(active)l.drive={id:demoDrive,origin_ms:1450000+started-uptime,previewRate:brewMode?4:1,from:0,total:0,ok:1,rows:[],brew:+brewMode,running:+(active==='running')}
+  if(active&&!brewMode)l.drive.profile={cur:state.selected,rev:activeE().rev}
   if(wandTimer){
    const point=steamRows.at(-1)
    l.t_st=point[3];l.tgt_st=point[4]
@@ -355,7 +371,7 @@
  }
  function command(req){
   const {cmd,v}=req
-  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg,aux:['purge','flush','hot'].includes(cmd)?doseData():undefined})
+  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg,applied_ms:code==='accepted'?1450000+Date.now()-uptime:undefined,aux:['purge','flush','hot'].includes(cmd)?doseData():undefined})
   const bad=()=>json({ok:false,code:'conflict',msg:'가상 머신의 프로필을 확인하세요.'})
   if(req.pl===24&&cmd==='pair'&&!state.client&&!pendingCode){
    pendingCode=1000+Math.floor(Math.random()*9000)
@@ -418,6 +434,7 @@
    if(req.s){
     for(const k of ['m','sc','w','k'])d[k]=req[k]
     d.mhi=d.k?8:12
+    if(req.linear)d.linear=1;else delete d.linear
     d.s=req.s.split(';').map(r=>r.split(',').map(Number))
     d.tg=d.sc&&d.s.at(-1)[3]===1?d.s.at(-1)[5]:0
    }
@@ -442,7 +459,14 @@
     const slot=Number(q.get('slot')),r=shots[slot]
     if(!r)return json({empty:true})
     const data={slot,seq:3-slot,n:r.points.length,duration:r.points.at(-1)[0],name:r.name,final:r.points.at(-1)[3],target:36,drop_ms:4900}
-    if(q.has('from'))Object.assign(data,{from,points:r.points.slice(from,from+160).map(([t,p,f,,sp])=>[t,p,f,sp].map(n=>Math.round(n*100)).concat(t<r.piEnd?128:0))})
+    if(q.has('from')){
+     if(!from&&r.smart)data.smart_result={end:r.end,drop_ms:r.drop_ms,finish:[25,360,24000,340,185,2,362]}
+     const rows=r.points.slice(from,from+160)
+     data.from=from
+     data.points=rows.map(([t,p,f,,sp])=>[t,p,f,sp].map(n=>Math.round(n*100)).concat(t<r.piEnd?128:0))
+     // Include both legacy slots and the newer machine weight format.
+     if(slot===1)data.w=rows.map(p=>Math.round(p[3]*100))
+    }
     return json(data)
    }
    case '/shot':return json({shot,...pointData(from,200)})
@@ -469,7 +493,7 @@
  }
  el('demoOnline').onclick=()=>{
   online=!online
-  el('demoHeat').disabled=el('demoCup').disabled=!online||!!active
+  el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online||!!active
   el('demoShot').disabled=!online||active==='ended'
   el('demoOnline').textContent=online?'연결 끊기':'다시 연결'
   window.dispatchEvent(new Event(online?'online':'offline'))

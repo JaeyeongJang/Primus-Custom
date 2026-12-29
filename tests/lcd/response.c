@@ -8,6 +8,7 @@ int ctrl_steam_elapsed_s(void){return -1;}
 int ctrl_steam_display_s(void){return -1;}
 bool ctrl_dismiss_steam(void){return false;}
 bool ctrl_repeat_smart(void){return false;}
+bool ctrl_smart_result(pl_shot_result_t *out){return false;}
 int ctrl_purge_ds(void){return 15;}
 bool ctrl_purge_save(int ds){abort();}
 bool ctrl_web_water_ready(void){return false;}

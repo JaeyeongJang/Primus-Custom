@@ -260,6 +260,31 @@ def exercise(pw, engine, out):
         expect(live.locator("[data-trace=pressure] b")).to_have_text("—")
         expect(live.locator("[data-series=pressure]")).to_have_attribute("visibility","hidden")
         assert "bar" in live.locator("[data-trace=pressure] small").inner_text()
+        # A drag to the edge, and a tap on the already rightmost thumb
+        # after clearing, both need a visible pin. The second has no input.
+        slider = live.locator(".scrubber input")
+        slider.scroll_into_view_if_needed()
+        box = slider.bounding_box()
+        mid = box["y"]+box["height"]/2
+        edge = box["x"]+box["width"]-2
+        page.mouse.move(box["x"]+box["width"]/2,mid)
+        page.mouse.down()
+        page.mouse.move(edge,mid,steps=7)
+        page.mouse.up()
+        expect(live.locator(".tracePin:visible")).to_have_count(2)
+        assert live.evaluate("root=>root._traces.atEnd&&root._traces.cursor===root._traces.view.duration")
+        slider.press("Escape")
+        expect(live.locator(".tracePin:visible")).to_have_count(0)
+        page.mouse.click(edge-5,mid)
+        expect(live.locator(".tracePin:visible")).to_have_count(2)
+        scrub(12.5)
+        live.locator(".scrubber input").press("End")
+        expect(live.locator(".tracePin:visible")).to_have_count(2)
+        assert live.evaluate("""root=>{
+          const p=root._traces
+          return p.cursor===p.view.duration&&p.scrub.value===p.scrub.max&&p.blocks.every(b=>
+            Math.abs(parseFloat(b.pin.style.left)-p.view.x(p.view.duration)/p.view.width*100)<.01)
+        }""")
         page.locator("#plot").press("Escape")
         expect(live.locator(".tracePin:visible")).to_have_count(0)
         expect(live.locator("[data-series=pressure]")).to_have_attribute("visibility","visible")

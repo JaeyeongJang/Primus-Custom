@@ -29,5 +29,12 @@ int main()
     assert(pl_old_session_fetch(&r));
     r.accept = "text/html";
     assert(!pl_old_session_fetch(&r));
+    assert(!strcmp(pl_touch_icon("/apple-touch-icon.png"),"/a/apple-touch-icon.png"));
+    assert(!strcmp(pl_touch_icon("/apple-touch-icon-152x152-precomposed.png"),"/a/apple-touch-icon-152x152.png"));
+    assert(!strcmp(pl_touch_icon("/apple-touch-icon-167x167.png"),"/a/apple-touch-icon-167x167.png"));
+    assert(!strcmp(pl_touch_icon("/a/apple-touch-icon-180x180.png"),"/a/apple-touch-icon.png"));
+    assert(!strcmp(pl_touch_icon("/apple-touch-icon-512x512.png"),"/a/icon-512.png"));
+    assert(!strcmp(pl_touch_icon("/a/icon-512.png"),"/a/icon-512.png"));
+    assert(!pl_touch_icon("/a/apple-touch-icon-167x167.png.old")&&!pl_touch_icon("/live")&&!pl_touch_icon("/ctl"));
     puts("PASS root routing for Safari, Chromium, generic clients and cached PWA fetches");
 }

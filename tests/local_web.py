@@ -42,11 +42,11 @@ subprocess.run([sys.executable, FW / 'tools/embed_web.py'], cwd=FW, check=True)
 assert before == table.read_bytes(), 'Non-deterministic asset generation'
 arrays = re.findall(r'static const uint8_t file(\d+)\[\] = \{([^}]*)\};', before.decode())
 entries = re.findall(r'\{ "([^"]+)", "([^"]+)", file(\d+), sizeof file\3 \}', before.decode())
-assert len(arrays) == len(entries) == len(MIME) == 10
+assert len(arrays) == len(entries) == len(MIME) == 11
 assert {url: mime for url,mime,_ in entries} == {'/a/'+name:mime for name,mime in MIME.items()}
 assert {p.relative_to(FW / 'web').as_posix() for p in (FW / 'web').rglob('*') if p.is_file()} == set(MIME)
 raw = assets()
-for width, name in [(167,'apple-touch-icon-167x167.png'),(180,'apple-touch-icon.png')]:
+for width, name in [(152,'apple-touch-icon-152x152.png'),(167,'apple-touch-icon-167x167.png'),(180,'apple-touch-icon.png'),(512,'icon-512.png')]:
     assert raw[name][16:24]==width.to_bytes(4,'big')*2
     assert name.encode() in raw['sw.js'] and name.encode() in raw['app.webmanifest']
     for page in ['primus.html','check.html']:
@@ -55,7 +55,7 @@ total = 0
 for url, mime, index in entries:
     name = url.removeprefix('/a/')
     packed = bytes(map(int, re.findall(r'\d+', dict(arrays)[index])))
-    data = gzip.decompress(packed)
+    data = packed if mime=='image/png' else gzip.decompress(packed)
     assert data == (FW / 'web' / name).read_bytes() == raw[name]
     if mime.startswith('text/html'):
         assert b"'/session'" in data and b'window.NK' not in data
@@ -66,4 +66,4 @@ route = root / 'build/test-web-route'
 assert '#include "pl_routing.inc"\n' in (PORT/'web_esp32.cpp').read_text()
 subprocess.run(['c++','-std=c++11','-Wall','-Werror', '-I',PORT,root/'tests/routing.cpp','-o',route],check=True)
 subprocess.run([route],check=True)
-print(f'PASS {len(entries)} Primus PWA assets, {total:,} gzip bytes, no legacy website or remote dispatcher')
+print(f'PASS {len(entries)} Primus PWA assets, {total:,} embedded bytes, no legacy website or remote dispatcher')

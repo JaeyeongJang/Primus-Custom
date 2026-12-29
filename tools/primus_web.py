@@ -53,11 +53,13 @@ def parts(source, replace):
             char did[12], pos[12];
             if (*qget(rq->query,"wi",pos,sizeof pos)) {
                 Q.with_wand = true;
+                Q.board_ms=ctrl_board_ms();
+                Q.pump_cmd=s->pump_out;
                 if(Q.scr==3)pl_brew_snapshot(&Q.brief);
                 ctrl_web_aux(&Q.aux);
                 Q.ops=Q.ctl_ok?pl_operations():0;
                 Q.pairing=bound;
-                Q.paused=grants.paused;
+                Q.paused=nk_mirror_paused();
                 Q.device_code=registered(se)?nk_mirror_code(se->client):0;
                 Q.request_code=requested(se)?nk_mirror_code(se->client):0;
                 Q.purge_ds=ctrl_purge_ds();
@@ -82,6 +84,7 @@ def parts(source, replace):
                 Q.with_drive = true;
                 char tail[12];
                 ctrl_drive_read(&Q.drive, strtoul(did,NULL,10), strtoul(pos,NULL,10));
+                pl_capture_profile();
                 Q.tail = *qget(rq->query,"tail",tail,sizeof tail) && strtoul(tail,NULL,10)==Q.drive.id;
             }
 """)
@@ -95,7 +98,8 @@ def parts(source, replace):
                      'static mk_steps_t *st; if (!st) st = (mk_steps_t *)hal_psram_alloc(sizeof *st);',
                      'mk_steps_t *st = pl_steps(i);')
     writer = replace(writer, 'mk_prof_get_steps(i, st);',
-                     r'put(&b, ",\"rev\":\"%08lx\"", (unsigned long)pl_espresso_rev(i, st));')
+                     r'put(&b, ",\"rev\":\"%08lx\"", (unsigned long)pl_espresso_rev(i, st));'
+                     r' if (st->linear) put(&b, ",\"linear\":1");')
     points = block('static bool shot_pts(', 'void fw_mirror_take(')
     sample = '        Q.spk[i] = s->hist_spk[j];'
     points = replace(points, sample, sample + """
@@ -127,7 +131,7 @@ static void put_pts(""")
 
 def server_source(source, replace, device_https):
     text = (LOCAL / 'server.c').read_text(encoding='utf8')
-    for name in ['clients.inc', 'session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'drive.inc', 'response.inc', 'commands.inc']:
+    for name in ['clients.inc', 'client_store.inc', 'session.inc', 'fields.inc', 'profile_fields.inc', 'post.inc', 'drive.inc', 'response.inc', 'commands.inc']:
         path = (SRC if name == 'commands.inc' else LOCAL) / name
         text = replace(text, f'#include "{name}"', path.read_text(encoding='utf8').rstrip())
     for name, snippet in parts(source, replace).items():
@@ -182,6 +186,12 @@ def local_slots(name, raw):
         line('sizeof(profile_t) * (PROFILE_COUNT + 1)', '        size_t sz = sizeof(profile_t) * PROFILE_COUNT;')
     elif name == 'profiles.h':
         text = splice(text, '/* work log 462 [', 'float mk_pmax_default(')
+        line('void mk_hist_clear(void)', '''void mk_hist_clear(void);
+void pl_history_stage(const float *, int, const uint8_t *);
+void pl_history_refresh(void);
+void pl_history_flush(void);
+void pl_history_delete(int);
+void pl_history_clear(void);''')
     elif name == 'prefs.c':
         text = without_lines(text, 'int g_br_tmp_prev = -1;')
         line('p->profile == MK_PROF_TEMP', '    if (p->profile >= PROFILE_COUNT) p->profile = 0;')
@@ -213,6 +223,16 @@ def install_lcd(fw, replace, write, device_https):
     code = replace(code, 'case M_MIRROR: case M_MPAIR:', 'case M_MIRROR:')
     connection = (SRC / 'pwa/connection.inc').read_text(encoding='utf8')
     code = splice(code, '/* ' + '-' * 60 + ' 웹 연결 (was', 'uint32_t ui_naoken_confirm_ms;', connection + '\n')
+    # Both QR codes have fixed black/white canvases. Move the manual update
+    # code too, avoiding a second buffer and the LVGL 9.6 canvas teardown.
+    start = code.index('    d_code = lv_qrcode_create(d_qr);')
+    init = code[start:code.index('    d_text = gt_label(f,', start)]
+    once = replace(init, '    lv_obj_center(d_code);\n', '')
+    code = replace(code, init, '''    if (d_code) lv_obj_set_parent(d_code, d_qr);
+    else {
+''' + ''.join('    ' + line for line in once.splitlines(keepends=True)) + '''    }
+    lv_obj_center(d_code);
+''')
     write(ui / 'pl_qr.inc', (SRC / 'pwa/lcd.inc').read_bytes())
     if device_https:
         code = '#define PL_DEVICE_HTTPS 1\n#include "../web/local_https.h"\n' + code
@@ -232,21 +252,34 @@ def configure(fw, port, replace, write, device_https, native):
     install_assets(fw, replace, write)
     path = port / 'web_esp32.cpp'
     code = replace(path.read_text(), 'httpd_resp_set_hdr(r, "Cache-Control", "max-age=86400");',
-                   'httpd_resp_set_hdr(r, "Cache-Control", (strstr(ct, "font/") || strstr(ct, "image/png")) ? "private, max-age=0" : "no-store");')
+                   'httpd_resp_set_hdr(r, "Cache-Control", png ? "private, max-age=86400" : strstr(ct,"font/") ? "private, max-age=0" : "no-store");')
     write(port / 'pl_routing.inc', (LOCAL / 'routing.inc').read_bytes())
     marker = 'static esp_err_t mirror_any(httpd_req_t *r)'
     code = replace(code, marker, '#include "pl_routing.inc"\n' + marker)
     marker = '    memcpy(mrq.path, u, pl);'
     code = replace(code, marker, marker + """
-    if (r->method == HTTP_GET && (!strcmp(mrq.path,"/apple-touch-icon.png") ||
-        !strcmp(mrq.path,"/apple-touch-icon-precomposed.png")))
-        strcpy(mrq.path,"/a/apple-touch-icon.png");
+    const char *touch=(r->method==HTTP_GET||r->method==HTTP_HEAD) ? pl_touch_icon(mrq.path) : nullptr;
+    if (r->method==HTTP_HEAD && !touch) {
+        httpd_resp_set_status(r,"404 Not Found");
+        return httpd_resp_send(r,"",0);
+    }
+    if (touch) snprintf(mrq.path,sizeof mrq.path,"%s",touch);
     if (r->method == HTTP_GET && !q) {
         if (!strcmp(mrq.path, "/") && pl_old_session_fetch(r))
             strcpy(mrq.path, "/session/v0");
         else if (!strcmp(mrq.path, "/a/") || !strcmp(mrq.path, "/a"))
             strcpy(mrq.path, "/");
     }""")
+    code = replace(code, 'if (r->method == HTTP_GET && !strncmp(mrq.path, "/a/", 3))',
+                   'if (touch || (r->method == HTTP_GET && !strncmp(mrq.path, "/a/", 3)))')
+    code = replace(code, 'httpd_resp_set_hdr(r, "Content-Encoding", "gzip");', r'''const bool png=!strcmp(ct,"image/png");
+        if (r->method==HTTP_HEAD) {
+            char hdr[192];
+            int n=snprintf(hdr,sizeof hdr,"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: %u\r\n"
+                "Cache-Control: private, max-age=86400\r\n\r\n",(unsigned)gn);
+            return png && n>0 && n<(int)sizeof hdr && httpd_send(r,hdr,n)==n ? ESP_OK : ESP_FAIL;
+        }
+        if (!png) httpd_resp_set_hdr(r,"Content-Encoding","gzip");''')
     write(path, code)
 
 
@@ -292,6 +325,24 @@ def local_profiles(ui, c, more, replace, write):
                '/* ' + '-' * 60 + ' new firmware confirm')
     c = splice(c, '    bp_tmp_tick();', '    /* a shot started by the paddle')
     c = replace(c, '#include "ui_naoken_more.inc"', '#include "ui_naoken_more.inc"\n#include "pl_profiles.inc"')
+
+    # The existing shot writer and record ABI are unchanged. Associate the
+    # measured weights only after the native writer has assigned its slot.
+    c = replace(c, '            mk_hist_add(&last_shot);', '''            if(ctrl_repeat_smart())
+                snprintf(last_shot.name,sizeof last_shot.name,"%s","스마트 추출");
+            mk_hist_add(&last_shot);
+            pl_history_stage(s->hist_w, s->hist_n, ctrl_scale_samples());''')
+    anchor = '    /* a shot started by the paddle or the machine:'
+    c = replace(c, anchor, '''    pl_history_refresh();
+    if (s->act == ACT_NONE && !g_nk_safe && !dfu_open && !confirm_wait &&
+        (s->state == MS_READY || s->state == MS_STANDBY || s->state == MS_PREHEAT) &&
+        !ctrl_steam_running() && !ctrl_auto_zero_wait() && update_status()->st == UPD_IDLE &&
+        ui_naoken_web_screen() != 3) pl_history_flush();
+''' + anchor)
+    c = replace(c, 'mk_hist_delete(p_hk);', 'pl_history_delete(p_hk);')
+    c = replace(c, 'mk_hist_clear();', 'pl_history_clear();')
+    more = replace(more, 'while (mk_hist_count()) mk_hist_delete(0);',
+                   'while (mk_hist_count()) pl_history_delete(0);')
 
     # Keep the local schedule editor, brewing presets, and LCD controls.
     # There is no Internet-driven temporary slot or write API for schedules.

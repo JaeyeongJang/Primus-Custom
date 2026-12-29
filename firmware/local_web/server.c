@@ -3,6 +3,7 @@
 #include "nk_mirror.h"
 #include "nk_web_assets.h"
 #include "../core/ctrl.h"
+#include "../core/pl_channel.h"
 #include "../core/prefs.h"
 #include "../core/profiles.h"
 #include "../core/nkset.h"
@@ -119,20 +120,26 @@ void nk_mirror_forget(void)
     memset(dev_code, 0, sizeof dev_code);
     dev_id[0] = 0;
     memset(&WP, 0, sizeof WP);
+    hal_store_remove(PL_DEVICE_FILE);
+    hal_store_remove(PL_DEVICE_FILE ".tmp");
+    client_legacy=client_unreadable=client_hold=false;
+    client_issue=PL_CLIENT_OK;
     hal_store_remove("nk_mpair");
     hal_store_remove("nk_wpin");
 }
 
-void nk_mirror_pin_new(void)
+bool nk_mirror_pin_new(void)
 {
-    close_all();
-    grants_t empty={0};
-    if(!clients_save(&empty)){
+    if(!clients_clear()){
+        client_pause_on_error();
         hal_log("primus: device list reset failed");
-        memset(&grants,0,sizeof grants);
+        return false;
     }
+    close_all();
+    client_hold=false;
     wp_new();
     clients_bind();
+    return true;
 }
 
 int nk_mirror_viewers(void)
@@ -233,13 +240,17 @@ static struct reply_snapshot {
     float sw, t_hw, t_gp, t_st, tgt_hw, tgt_gp, tgt_st, pressure, flow, weight, setpoint;
     float brew_s, preinf_s, shot_ml, fill_pct, preheat_pct, bt, hb, mp, mf;
     uint32_t err, adc_bad, uptime, seq, shots;
+    uint32_t board_ms, applied_ms;
+    uint8_t pump_cmd;
     int hist_n, pi_n, steam_elapsed_s;
     bool tare_start, zero_wait;
     char state_name[20], stop[64], prof[40], sc[80], nwhy[96];
     bool c_ok;
     char c_cmd[12], c_code[12], c_msg[120];
     float c_v;
-    bool pts, has_smart, with_drive, tail, with_wand;
+    bool pts, has_smart, with_drive, tail, with_wand, have_profile;
+    unsigned profile_slot;
+    uint32_t profile_rev;
     int from, n;
     /* shot_pts overwrites exactly n samples. Avoid zeroing the point buffers on every poll. */
     uint16_t p[SHOT_MAX], f[SHOT_MAX], w[SHOT_MAX], sp[SHOT_MAX];
@@ -254,6 +265,7 @@ static struct reply_snapshot {
     pl_brew_live_t brief;
 } Q;
 
+static void pl_capture_profile(void);
 static bool begin_request(const fw_mreq_t *rq)
 {
     memset(&Q, 0, offsetof(struct reply_snapshot, p));

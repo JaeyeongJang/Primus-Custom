@@ -108,6 +108,8 @@ typedef struct {
     uint8_t phase, step, cap10;
 
 } pl_drive_row_t;
+/* Stable wire values shared with the web archive. */
+enum { PL_NO_SCALE, PL_SETTLING, PL_STABLE, PL_UNSTABLE, PL_LOST, PL_MOVED, PL_INTERRUPTED };
 typedef struct {
     uint32_t stop_ms;
     int16_t stop10, comp100, settled10, goal10;
@@ -117,11 +119,21 @@ typedef struct {
 } pl_finish_t;
 typedef struct {
     pl_finish_t finish;
-    uint32_t id, from, total, origin_ms;
-    uint8_t n, brew, available, running;
+    uint32_t id, from, total, origin_ms, drop_ms;
+    uint8_t n, brew, available, running, smart;
     pl_drive_row_t rows[PL_BATCH];
 } pl_drive_batch_t;
-void ctrl_drive_read(pl_drive_batch_t *batch, uint32_t id, uint32_t from);''')
+void ctrl_drive_read(pl_drive_batch_t *batch, uint32_t id, uint32_t from);
+/* Compact measurement summary. The native profile/history ABI is unchanged. */
+typedef struct {
+    uint32_t id, origin_ms, stop_ms, drop_ms;
+    int16_t stop10, comp100, settled10, goal10;
+    uint16_t major, minor;
+    uint8_t seconds, state;
+    char reason[90];
+} pl_shot_result_t;
+uint32_t ctrl_board_ms(void);
+bool ctrl_smart_result(pl_shot_result_t *out);''')
     assert name == 'ctrl.c'
     text = tune(text,replace)
     inc = (Path(__file__).resolve().parents[1]/'firmware/drive_trace.inc').read_text()
@@ -138,7 +150,12 @@ void ctrl_drive_read(pl_drive_batch_t *batch, uint32_t id, uint32_t from);''')
 int ctrl_steam_elapsed_s(void) {
     return st_run ? (int)((t_now - t_st0) / 1000u) : -1;
 }""")
-    edit('void ctrl_init(lcdlink_t *link)\n{','''static uint32_t web_water_id;
+    # Track the arrival timestamp, not the time a queued frame was removed
+    # from the link task. A pre-command frame cannot confirm a later stop.
+    edit('R = rr; resp_fields();', 'R = rr; pl_board_ms=ta; resp_fields();')
+    edit('        fl.rx = g_link->stats.rx_ok;', '        pl_board_ms=t_now;\n        fl.rx = g_link->stats.rx_ok;')
+    edit('void ctrl_init(lcdlink_t *link)\n{','''static uint32_t web_water_id, pl_board_ms;
+uint32_t ctrl_board_ms(void){return pl_board_ms;}
 static bool pl_smart_origin;
 bool ctrl_repeat_smart(void){return pl_smart_origin && !S.paddle_mode;}
 static void pl_wand_init(void);
@@ -151,7 +168,7 @@ void ctrl_init(lcdlink_t *link)
 {
 ''')
     edit('    br_on = true; sm_on = true;', '    pl_smart_origin=true; br_on = true; sm_on = true;')
-    edit('    S.boots = ++boot_n;', '    S.boots = ++boot_n;\n    pl_smart_origin=false; web_water_id=0; pl_trace_init(); pl_wand_init();')
+    edit('    S.boots = ++boot_n;', '    S.boots = ++boot_n;\n    pl_smart_origin=false; web_water_id=pl_board_ms=0; pl_trace_init(); pl_wand_init();')
     edit('    if (sm_on) pl_smart_reset();', '''    if (S.act == ACT_BREW) pl_trace_stop(pour_done);
     if (sm_on) pl_smart_reset();''')
     edit('    act_start(ACT_BREW);','    act_start(ACT_BREW);\n    pl_smart_origin=false; if (!br_pour) pl_trace_start(false);')
@@ -163,5 +180,7 @@ void ctrl_brewing_session_end(void) { if (pl_pours) pl_running = false;''')
     edit('    act_step(dt);','    act_step(dt);\n    pl_trace_tick(false);\n    pl_settle_tick(); pl_wand_tick(); web_water_tick();')
     edit('if (S.weight + corr >= tw) { wl_note', 'if (S.weight + corr >= tw) { pl_finish.comp100 = pl_fixed(corr,100); wl_note')
     edit('S.weight, clampf(S.pressure, 0, 15), fmaxf(S.flow, 0)', 'S.weight, clampf(S.pressure, 0, 15), pl_model_flow()')
+    edit('act_stop(r >= 2 && r <= 6 ? why[r] : "추출 완료");',
+         'act_stop(r == 7 ? "목표 시간 도달" : r >= 2 && r <= 6 ? why[r] : "추출 완료");')
     edit('    if (S.bloom) { S.pump_out = 0;', '    pl_active_cap = maxp;\n    if (S.bloom) { S.pump_out = 0;')
     return text

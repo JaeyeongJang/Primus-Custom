@@ -71,7 +71,7 @@ static uint32_t web_pair(char *client_cookie)
 }
 
 /* Separate browsers can share an IP. Closing a session frees a viewer
- * slot, but must never release an approved browser's place in NVS. */
+ * slot, but must never release an approved browser's saved grant. */
 static void test_device_registry(const char *saved)
 {
     unsigned writes=device_writes;
@@ -124,16 +124,40 @@ static void test_device_registry(const char *saved)
             assert(!ask_o&&lv_obj_get_scroll_y(mi_list)>0);
             reject_device_save=true;
             assert(!nk_mirror_device_change(rows[2].id,false)&&nk_mirror_saved()==k);
+            assert(!nk_mirror_ctl()&&nk_mirror_paused()&&nk_mirror_client_issue()==PL_CLIENT_WRITE);
+            assert(!nk_mirror_ctl_set(true)&&!nk_mirror_ctl());
             reject_device_save=false;
             assert(nk_mirror_device_change(rows[2].id,false));
+            assert(!nk_mirror_ctl()&&nk_mirror_ctl_set(true));
         }
         assert(nk_mirror_device_change(id,true)&&!nk_mirror_device_change(id,true));
         web_request("/live","wi=0",200);
         assert(strstr(web_out,"\"ctl\":1"));
         web_request("/logout",NULL,200);
+        if(k==0){
+            /* Reboot with the exact 0.23 layout: the first browser is in
+             * NVS only. The next approval must preserve its proof. */
+            uint8_t file[272],restored[240];
+            assert(load_item("pl_clients2",file,sizeof file));
+            assert(save_item("pl_clients1",file,240));
+            assert(save_item("pl_clients2",file,1));
+            nk_mirror_suspend();nk_mirror_init();nk_mirror_tick();
+            assert(nk_mirror_saved()==1&&nk_mirror_ctl());
+            assert(load_item("pl_clients1",restored,sizeof restored)&&!memcmp(restored,file,240));
+            writes++; /* the sentinel in the mock file store */
+        }
+        if(k==1){
+            uint8_t file[272],old[240];
+            assert(load_item("pl_clients2",file,sizeof file));
+            assert(!load_item("pl_clients1",old,sizeof old)&&nk_mirror_saved()==2);
+            writes++; /* one durable baseline before retiring V1 */
+        }
         if(k==2){mi_values();capture_live("device-list");}
     }
-    assert(device_writes==writes+PL_CLIENTS+2);
+    assert(device_writes==writes+PL_CLIENTS+3);
+    reject_device_save=true;
+    assert(!nk_mirror_ctl_set(false)&&!nk_mirror_ctl()&&nk_mirror_paused());
+    reject_device_save=false;
     assert(nk_mirror_saved()==PL_CLIENTS&&nk_mirror_ctl_set(false));
     nk_mirror_suspend();nk_mirror_init();nk_mirror_tick();
     assert(nk_mirror_saved()==PL_CLIENTS&&!nk_mirror_ctl());
@@ -143,7 +167,44 @@ static void test_device_registry(const char *saved)
     nk_mirror_set(true);nk_mirror_tick();
     assert(nk_mirror_saved()==PL_CLIENTS-1);
     ev_mi_back(NULL);show(M_HOME);
-    puts("PASS 5 slots, scroll, timeout, NVS failure, no polling writes, persisted pause and offline deletion");
+    puts("PASS V1 migration, 5 slots, scroll, timeout, storage failure, no polling writes, persisted pause and offline deletion");
+}
+
+/* Exercise the native compressor, history ring, HAL and live web formatter
+ * together. The first sample is a real zero and sample 6 has no scale. */
+static void test_history_weight(void)
+{
+    static ctrl_status_t samples;
+    mk_shot_t shot;
+    const uint8_t valid[]={0xbf,0x1f};
+    assert(mk_hist_count()==0);
+    samples.hist_n=13;
+    samples.scale=true;
+    samples.weight=3;
+    for(int i=0;i<samples.hist_n;i++){
+        samples.hist_sp[i]=8;
+        samples.hist_p[i]=7;
+        samples.hist_w[i]=i*.25f;
+    }
+    shot_from_ctrl(&shot,&samples);
+    assert(shot.n==5&&shot.t[2]==60&&shot.t[4]==120);
+    mk_hist_add(&shot);
+    pl_history_stage(samples.hist_w,samples.hist_n,valid);
+    web_request("/history","slot=0",200);
+    assert(strstr(web_out,"\"n\":5")&&!strstr(web_out,"\"w\":"));
+    web_request("/history","slot=0&from=0",200);
+    assert(strstr(web_out,"\"w\":[0,75,null,225,300]"));
+    ts+=4101;
+    pl_history_flush();
+    uint8_t file[32+2*5];
+    assert(load_item("plw00",file,sizeof file));
+    web_request("/history","slot=0&from=2",200);
+    assert(strstr(web_out,"\"w\":[null,225,300]"));
+    pl_history_delete(0);
+    assert(!load_item("plw00",file,sizeof file));
+    web_request("/history","slot=0",200);
+    assert(strstr(web_out,"\"empty\":true"));
+    puts("PASS native shot compression, weight validity, /history, deferred save and delete");
 }
 
 static void test_web(ctrl_status_t *st)
@@ -190,7 +251,7 @@ static void test_web(ctrl_status_t *st)
     assert(fw_mirror_asset("/a/primus.html",request.client_ip,&bytes,&size,&mime) &&
            !strncmp(mime,"text/html",9) && size && bytes[0]==0x1f);
     assert(fw_mirror_asset("/a/apple-touch-icon.png",request.client_ip,&bytes,&size,&mime) &&
-           !strcmp(mime,"image/png") && size && bytes[0]==0x1f);
+           !strcmp(mime,"image/png") && size>=8 && !memcmp(bytes,"\x89PNG\r\n\x1a\n",8));
     assert(fw_mirror_asset("/a/apple-touch-icon-167x167.png",request.client_ip,&bytes,&size,&mime));
     assert(!fw_mirror_asset("/a/apple-touch-icon.png",0xc0000301,&bytes,&size,&mime));
     assert(!fw_mirror_asset("/a/nk.js",request.client_ip,&bytes,&size,&mime));
@@ -262,6 +323,7 @@ static void test_web(ctrl_status_t *st)
     st->hist_n=0;
     web_request("/shot",NULL,200);
     assert(strstr(web_out,"\"p\":[]"));
+    test_history_weight();
     ts += 3100;
     strcpy(submission.ctype,"application/json");
     web_post(cmd,403,"off");
@@ -310,6 +372,7 @@ static void test_web(ctrl_status_t *st)
     snprintf(pset,sizeof pset,"{\"pl\":9,\"cmd\":\"pset\",\"v\":%d,\"m\":10,\"sc\":1,\"w\":40,\"k\":0,\"s\":\"2.5,5,1,0,0,0;9,25,2,1,1,37\"}",slot);
     web_post(pset,200,"\"ok\":true");
     assert(ui_naoken_prof_goal(slot)==37 && manual==g_prefs.target_weight);
+    assert(!g_profiles[slot].linear);
     web_request("/prof",NULL,200);
     assert(strstr(web_out,"\"tg\":37"));
     snprintf(pset,sizeof pset,"{\"pl\":9,\"cmd\":\"pset\",\"v\":%d,\"tg\":38,\"nh\":\"41\"}",slot);
@@ -334,6 +397,15 @@ static void test_web(ctrl_status_t *st)
 #define PL_TEST_BODY "\"pi\":\"0,0,2,1.2,4,5,0\",\"m\":9,\"sc\":1,\"w\":40,\"k\":0,"
     const char *add_fmt = "{\"pl\":9,\"cmd\":\"padd\",\"v\":%d,\"nh\":\"%s\"," PL_TEST_BODY "\"s\":\"%s\"}";
     const char *good_row = "3,4,0,0,0,0;9,25,2,1,1,34";
+    const char *linear_fmt = "{\"pl\":9,\"cmd\":\"padd\",\"v\":%d,\"nh\":\"41\"," PL_TEST_BODY "\"linear\":1,\"s\":\"%s\"}";
+    const char *bad_times[] = {"3,8,2,0,0,0;9,10,10,0,0,0", "3,8,8,0,0,0;9,113,10,0,0,0", "5,5,0.5,0,0,0"};
+    for (size_t i=0; i<sizeof bad_times/sizeof *bad_times; i++) {
+        snprintf(add,sizeof add,linear_fmt,free_slot,bad_times[i]);
+        web_post(add,200,"range");
+        assert(mk_prof_count()==count_before && g_prefs.profile==selected_before);
+    }
+    snprintf(add,sizeof add,"{\"pl\":9,\"cmd\":\"pset\",\"v\":%d,\"linear\":1,\"nh\":\"41\"}",slot);
+    web_post(add,400,"bad");
     snprintf(add,sizeof add, add_fmt, free_slot, "41","9,0,0,0,0,0");
     web_post(add,200,"noend");
     const char *off_grid[] = {"10,2,0,0,0,0","3,0.5,0,0,0,0","3,2,3,0,0,0",
@@ -441,7 +513,7 @@ static void test_web(ctrl_status_t *st)
     puts("PASS browser registration, LCD-only approval, reboot, pause and immediate per-device revocation");
     test_device_registry(saved);
     strcpy(request.cookie,saved);
-    nk_mirror_pin_new();
+    assert(nk_mirror_pin_new());
     assert(!nk_mirror_saved()&&!nk_mirror_ctl());
     web_request("/session",NULL,200);
     assert(!strcmp(web_out,"{}") && nk_mirror_viewers()==0);

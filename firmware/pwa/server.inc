@@ -122,8 +122,10 @@ extern "C" int hal_mirror_serve(bool on) {
         return failStart("HTTPS 시작 실패");
     }
     static const httpd_uri_t getRoute={"/*",HTTP_GET,mirror_any,nullptr};
+    static const httpd_uri_t iconHead={"/*",HTTP_HEAD,mirror_any,nullptr};
     static const httpd_uri_t postRoute={"/ctl",HTTP_POST,mirror_any,nullptr};
     if (httpd_register_uri_handler(msrv,&getRoute)!=ESP_OK ||
+        httpd_register_uri_handler(msrv,&iconHead)!=ESP_OK ||
         httpd_register_uri_handler(msrv,&postRoute)!=ESP_OK) return failStart("HTTPS 연결 실패");
     primus::status="HTTPS";
     return 443;

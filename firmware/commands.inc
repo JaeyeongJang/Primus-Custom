@@ -66,6 +66,12 @@
     extra &= ~FIELD(K_REV);
     if (transfer && (create == !!revision)) { Q.kind = R_CTL_BAD; return; }
     if (espresso) {
+        if (extra & FIELD(K_LINEAR)) {
+            if (fields.number[K_LINEAR] != 1 || (extra & steps) != steps) {
+                Q.kind = R_CTL_BAD; return;
+            }
+            extra &= ~FIELD(K_LINEAR);
+        }
         if (!extra || extra & ~(FIELD(K_NH) | FIELD(K_PI) | steps) ||
             (transfer && extra != (FIELD(K_NH) | FIELD(K_PI) | steps)) ||
             ((extra & steps) && (extra & steps) != steps)) {

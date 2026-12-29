@@ -1,5 +1,6 @@
 /* Fixed 10 Hz session clock, independent of the 90 s LCD shot history.
  * Capture while the LCD lock is held. Never allocate or format in a tick. */
+#include "pl_channel.h"
 #define PL_RING 1200u
 static pl_drive_row_t *pl_ring;
 static uint32_t pl_id, pl_origin, pl_count, pl_last;
@@ -11,7 +12,6 @@ static struct {
     float base, previous;
 } pl_tail;
 
-enum { PL_NO_SCALE, PL_SETTLING, PL_STABLE, PL_UNSTABLE, PL_LOST, PL_MOVED, PL_INTERRUPTED };
 static int16_t pl_fixed(float n, int factor)
 {
     return isfinite(n) && fabsf(n)*factor < 32767 ? (int16_t)lroundf(n*factor) : INT16_MIN;
@@ -165,6 +165,8 @@ void ctrl_drive_read(pl_drive_batch_t *b, uint32_t id, uint32_t from)
     b->finish=pl_finish;
     b->id = pl_id;
     b->origin_ms = pl_origin;
+    b->smart = pl_smart_origin && !pl_pours;
+    b->drop_ms = b->smart && sm_drop ? (uint32_t)lroundf(sm_t_drop*1000.f) : 0;
     b->total = pl_count;
     b->brew = pl_pours;
     b->available = pl_ring != NULL;
@@ -175,4 +177,21 @@ void ctrl_drive_read(pl_drive_batch_t *b, uint32_t id, uint32_t from)
     b->n = 0;
     while (from < pl_count && b->n < PL_BATCH)
         b->rows[b->n++] = pl_ring[from++ % PL_RING];
+}
+
+/* Read-only copy for a deferred history save, under the usual LCD lock. */
+bool ctrl_smart_result(pl_shot_result_t *out)
+{
+    if (!pl_id || pl_pours || pl_running || !ctrl_repeat_smart() || !pl_finish.stop_ms) return false;
+    *out=(pl_shot_result_t){
+        .id=pl_id, .origin_ms=pl_origin, .stop_ms=pl_finish.stop_ms,
+        .drop_ms=sm_drop?(uint32_t)lroundf(sm_t_drop*1000.f):0,
+        .seconds=pl_finish.seconds, .goal10=pl_finish.goal10,
+        .stop10=pl_finish.stop10, .comp100=pl_finish.comp100,
+        .state=pl_finish.state, .settled10=pl_finish.settled10,
+        .major=PL_MAJOR, .minor=PL_MINOR
+    };
+    if (S.stop_reason && strlen(S.stop_reason)<sizeof out->reason)
+        strcpy(out->reason,S.stop_reason);
+    return true;
 }

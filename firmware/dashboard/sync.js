@@ -92,7 +92,18 @@ async function cacheItem(key,value){
   await transaction((s,t)=>{
    s.get('owner').onsuccess=e=>{
     if(e.target.result!==owner)return t.abort()
-    s.put(value,key);s.put(time,'time')
+    const put=()=>{s.put(value,key);s.put(time,'time')}
+    // Another tab may have attached a JSON curve while this tab was
+    // downloading pages. Preserve it only for the exact same legacy shot.
+    if(!key.startsWith('record:')||value.machineWeight||value.localGrams)return put()
+    s.get(key).onsuccess=read=>{
+     const stored=read.target.result
+     if(stored?.localGrams&&sameSlot(stored,value)){
+      value.localGrams=stored.localGrams
+      weightCache.delete(value)
+     }
+     put()
+    }
    }
   })
   lastSaved=time
@@ -174,7 +185,7 @@ async function upload(){
  const job=nextJob(),{b,i,base,req,expected,title}=job,key=jobKey(b,i)
  if(document.hidden)return
  if(!owner||job.owner!==owner||!Number.isInteger(i)||i<0||req.v!==i||
-    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','rev','bt','bp']:['cmd','v','rev','pi','nh','m','sc','w','k','s']).includes(k)))return
+    req.cmd!==(b?'bset':'pset')||Object.keys(req).some(k=>!(b?['cmd','v','rev','bt','bp']:['cmd','v','rev','pi','nh','m','sc','w','k','s','linear']).includes(k)))return
  const matches=v=>v&&Object.keys(expected).every(k=>equal(expected[k],v[k]))
  const read=async()=>{
   if(b){await side('brew');return br.ps[i]}
@@ -248,16 +259,28 @@ async function archiveStep(){
  const r=partial.get(item.seq)||{...item,points:[],flags:[]},from=r.points.length
  const page=await get('/history?slot='+item.slot+'&from='+from)
  if(token!==generation||page.err==='busy')return
+ if(page.err==='settling'){due.slot=Date.now()+1100;return}
  if(page.seq!==item.seq||page.from!==from||!Array.isArray(page.points)||from+page.points.length>item.n||(!page.points.length&&from<item.n)){
   resetArchive();due.slot=Date.now()+3000;return
  }
- for(const [t,p,f,sp,flag] of page.points){
-  r.points.push([t/100,p/100,f/100,null,flag&1?null:sp/100,flag&1?sp/100:null])
+ // A legacy history page has no w array. Never attach partially
+ // received weights if pages from a slot do not agree.
+ const weighed=Array.isArray(page.w)&&page.w.length===page.points.length&&
+  page.w.every(g=>g===null||Number.isInteger(g)&&g>=0&&g<=60000)
+ if(!from)archiveAnalysis(r,page)
+ if(!from&&weighed)r.machineWeight=true
+ if(r.machineWeight&&!weighed){
+  for(const p of r.points)p[3]=null
+  delete r.machineWeight
+ }
+ for(const [i,[t,p,f,sp,flag]] of page.points.entries()){
+  const g=r.machineWeight&&page.w[i]!=null?page.w[i]/100:null
+  r.points.push([t/100,p/100,f/100,g,flag&1?null:sp/100,flag&1?sp/100:null])
   r.flags.push(flag)
  }
  if(r.points.length<item.n){partial.set(item.seq,r);return}
  partial.delete(item.seq);Object.assign(item,r);selectRecord()
- await cacheItem('record:'+item.seq,r)
+ await cacheItem('record:'+item.seq,item)
 }
 function comparison(j){
  if(!['conflict','uncertain','review'].includes(jobState(j)))return ''

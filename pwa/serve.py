@@ -39,7 +39,8 @@ class Handler(BaseHTTPRequestHandler):
     def send_payload(self, code, data, mime, cookie):
         self.send_response(code)
         public_asset = code == 200 and self.path in self.server.files and mime.startswith(('font/', 'image/png'))
-        self.send_header('Cache-Control', 'private, max-age=0' if public_asset else 'no-store')
+        cache='private, max-age=86400' if mime=='image/png' else 'private, max-age=0'
+        self.send_header('Cache-Control', cache if public_asset else 'no-store')
         self.send_header('Content-Type', mime)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
@@ -47,7 +48,8 @@ class Handler(BaseHTTPRequestHandler):
         if cookie:
             self.send_header('Set-Cookie', cookie)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command!='HEAD':
+            self.wfile.write(data)
 
     def do_GET(self):
         server = self.server
@@ -57,9 +59,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         headers = {}
         body = None
-        if self.command == 'GET':
-            if self.path in ('/apple-touch-icon.png','/apple-touch-icon-precomposed.png'):
-                self.path='/a/apple-touch-icon.png'
+        if self.command in ('GET','HEAD'):
+            icon=re.fullmatch(r'/(?:a/)?apple-touch-icon(?:-(76x76|120x120|152x152|167x167|180x180|192x192|512x512))?(?:-precomposed)?\.png',
+                              self.path.split('?',1)[0])
+            large=re.fullmatch(r'/(?:a/)?icon-(192|512)\.png',self.path.split('?',1)[0])
+            if large or icon and icon[1] in ('192x192','512x512'):
+                self.path='/a/icon-'+(large[1] if large else icon[1][:3])+'.png'
+            elif icon:
+                size={'76x76':'-152x152','152x152':'-152x152','167x167':'-167x167'}.get(icon[1],'')
+                self.path='/a/apple-touch-icon'+size+'.png'
+            elif self.command=='HEAD':
+                return self.reply(404)
             if self.path in server.files:
                 return self.reply(200, server.files[self.path], MIME[self.path[3:]])
             if not READ.fullmatch(self.path):
@@ -135,6 +145,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.close()
 
     do_POST = do_GET
+    do_HEAD = do_GET
 
 
 def make_server(target, bind='127.0.0.1', port=8787, tls=None):

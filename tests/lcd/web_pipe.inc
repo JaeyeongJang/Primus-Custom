@@ -15,6 +15,7 @@ static bool read_line(char *out, size_t cap)
 
 #ifdef PL_STEAM_TEST
 extern void web_pipe_ready(uint32_t now);
+extern void web_pipe_frame(uint32_t now);
 #endif
 /* Input injected by the PC test driver, separate from the HTTP adapter. */
 static void lcd_input(const char *event)
@@ -98,11 +99,14 @@ static void browser_pipe(void)
         READ(submission.body);
 #undef READ
         submission.len = strlen(submission.body);
+#ifdef PL_STEAM_TEST
+        if(!strcmp(request.path,"/live")){ts+=100;web_pipe_frame(ts);}
+#endif
         const uint8_t *body;
         size_t len;
         const char *mime;
         if (fw_mirror_asset(request.path,request.client_ip,&body,&len,&mime)) {
-            printf("200 %zu gzip\n%s\n\n\n",len,mime);
+            printf("200 %zu %s\n%s\n\n\n",len,!strcmp(mime,"image/png")?"raw":"gzip",mime);
         } else {
             if (!strcmp(request.method,"POST")) {
                 ts += 800;

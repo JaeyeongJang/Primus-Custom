@@ -268,9 +268,14 @@ static void caramel_test(ctrl_status_t *st){
  TAP(188,313,M_NUM);TAP(375,202,M_NUM);assert(pi_dirty);TAP(240,395,M_HOME);assert(!pi_dirty);
  assert(neo_width(18,"수요일 · 출수/스팀 · 세척 알림 · 자동 꺼짐")>0);
  char frame[24];
+ lv_obj_t *web_qr=mi_qr, *update_qr=d_code;
+ lv_draw_buf_t *web_pixels=lv_canvas_get_draw_buf(web_qr), *update_pixels=lv_canvas_get_draw_buf(update_qr);
+ assert(web_pixels && update_pixels);
  for(int i=0;i<8;i++){
     pl_theme_open(M_PLSET);finger(111+86*(i%4),194+88*(i/4),0,0,60);ts+=120;lv_timer_handler();
     assert(nk_th()==i&&!rb_note);
+    assert(mi_qr==web_qr && lv_obj_get_parent(mi_qr)==mi_box && lv_canvas_get_draw_buf(mi_qr)==web_pixels);
+    assert(d_code==update_qr && lv_obj_get_parent(d_code)==d_qr && lv_canvas_get_draw_buf(d_code)==update_pixels);
     assert(cur==M_PLTHEME&&pl_boot_style==PL_SIGNATURE);
     TAP(344,115,M_PLTHEME);
     sprintf(frame,"startup-%d-3",i);FRAME(frame);

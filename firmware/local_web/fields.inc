@@ -2,7 +2,7 @@
  * rows. Keep spans into the HAL buffer only for this request, never copy the
  * whole body or search it repeatedly while the LCD is locked. */
 enum field_id {
-    K_PL, K_V, K_BT, K_M, K_SC, K_W, K_K,
+    K_PL, K_V, K_BT, K_M, K_SC, K_W, K_K, K_LINEAR,
     K_CMD, K_KEY, K_BP, K_NH, K_PI, K_S, K_REV, K_COUNT
 };
 #define FIELD(k) (1u << (k))
@@ -38,7 +38,7 @@ static bool decimal(const char **cursor, float *value)
 static bool read_fields(const char *p, fields_t *f)
 {
     static const char *const names[K_COUNT] = {
-        "pl", "v", "bt", "m", "sc", "w", "k", "cmd", "key", "bp", "nh", "pi", "s", "rev"
+        "pl", "v", "bt", "m", "sc", "w", "k", "linear", "cmd", "key", "bp", "nh", "pi", "s", "rev"
     };
     memset(f, 0, sizeof *f);
     if (*p++ != '{') return false;

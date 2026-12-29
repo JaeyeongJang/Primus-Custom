@@ -5,8 +5,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root/'tools'))
+from primus_version import VERSION
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('capture', type=Path)
 parser.add_argument('--csv', type=Path)
@@ -44,6 +47,7 @@ for kind in (0,2,3,4,5,6):
                   for tag in ('DETAIL ', 'LATE ')]
     assert len(full['detail']) == len(full['rows']) == 48 and full['detail'][0][0:3] == [345,0,750]
     assert late['rows'] == [] and 'detail' not in late
+    assert full['local']==late['local']==VERSION and not full.get('smart')
     assert full['finish'] == late['finish'] and late['finish'][3:] == [345,150,2,360]
     assert len(late['tail']) == 39 and late['tail'][-1] == [3900,360]
 print('PASS scale off, stable, unstable, disconnect, cup moved and interrupted on all four espresso modes')

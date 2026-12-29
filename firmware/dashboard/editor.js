@@ -89,9 +89,10 @@ $('pairButton').onclick=async()=>{
 }
 function motionAvailable(op){
  if(!motionAccess())return false
+ if(stopUnverified()&&controlCheck.op==='stop'&&op!=='stop')return false
  if(dose&&op==='end'+dose.kind)return motionPending!=='stop'&&motionPending!==op
  if(op==='stop'||op==='soff')return motionPending!=='stop'&&(op==='stop'||motionPending!=='soff'&&!!(live.ops&16))
- if(dose)return false
+ if(dose||!boardCurrent(live)||live.err||controlCheck&&!controlCheck.done)return false
  return !document.hidden&&tab==='home'&&Date.now()-stamp<2500&&!sending&&
   !motionPending&&Date.now()>=cooldown&&!!(live.ops&operationBits[op])
 }
@@ -119,7 +120,7 @@ function stopDock(activity,access,fresh){
  if(dock.parentNode!==parent)parent.append(dock)
  const {steam,shot,state}=activity
  const active=activity.active||!!run
- const show=active&&(access||!connected||!!$('stopAlert').textContent)
+ const show=stopUnverified()||active&&(access||!connected||!!$('stopAlert').textContent)
  dock.hidden=!show
  document.documentElement.classList.toggle('withStop',show)
  if(!show){
@@ -128,7 +129,8 @@ function stopDock(activity,access,fresh){
  }
  const point=shot&&!live.zero_wait?run?.points.at(-1):null
  dock.querySelector('[data-stop=soff]').hidden=!steam||!shot
- text('stopState',!access||fresh<=0?'머신에서 직접 정지':motionPending==='stop'?'정지 요청 중':
+ text('stopState',!access||fresh<=0||$('stopAlert').textContent?'머신에서 직접 정지':
+  stopUnverified()?(motionPending?'정지 요청 중':'정지 확인 중'):
   state||'상태 확인 중')
  if(!dose||point||!access||fresh<=0)text('stopValues',!access||fresh<=0?'상태 미확인':point?fmt(point[0],' s')+(num(point[3])?' · '+fmt(point[3],' g'):''):
   steam&&live.steam_elapsed_s>=0?clock(live.steam_elapsed_s):'')
@@ -139,6 +141,7 @@ function machineControls(){
  const {shot,steam,aux}=activity
  const fresh=2500-(Date.now()-stamp)
  const known=connected&&fresh>0
+ controlStatus(activity,enabled,known)
  stopDock(activity,enabled,fresh)
  clearTimeout(motionExpiry)
  if(known)motionExpiry=setTimeout(machineControls,fresh+1)
@@ -163,7 +166,7 @@ function machineControls(){
   b.setAttribute('aria-pressed',known?String(!!on):'mixed')
  }
  text('motionState',motionPending?(motionNames[motionPending]||'정지')+' 요청 중':!connected?'연결 대기':fresh<=0?'상태 확인 중':
-  live.pair?'승인 대기':!enabled?(live.paused&&live.client?'조작 일시 중지':'읽기 전용'):
+  !boardCurrent(live)?'메인보드 확인 중':live.pair?'승인 대기':!enabled?(live.paused&&live.client?'조작 일시 중지':'읽기 전용'):
   activity.state?activity.state:
   !live.heat?'가열 꺼짐':live.state===2?'예열 중':live.ops&1?'추출 준비':live.ops&4?'스팀 준비':'대기')
  for(const b of machineKeys){
@@ -193,15 +196,16 @@ function machineControls(){
 async function operate(op){
  if(!motionAvailable(op))return
  const ending=op.startsWith('end')
- const stop=op==='stop'||op==='soff'||ending,seq=++motionSequence
+ const stop=isStopping(op),seq=++motionSequence
  const rev=ending?dose.id:stop?'00000000':live.ticket
  motionPending=op
- text('stopAlert','')
+ beginControlCheck(op)
  machineControls()
  text('motionResult','')
  try{
   const a=await writeOnce({pl:23,cmd:op,v:0,rev})
   if(seq===motionSequence){
+   controlReceipt(a.code==='accepted',a.code,a.aux?.id,a.applied_ms)
    if(a.code==='accepted'&&(a.aux||ending||op==='stop'||op==='soff'&&dose?.kind==='purge')){
     doseRevision++
     setDose(a.aux)
@@ -214,15 +218,14 @@ async function operate(op){
     })
    }
    text('motionResult',a.code==='accepted'?'':'머신 상태를 확인하세요.')
-   if(stop&&a.code!=='accepted')text('stopAlert','정지 미확인 · 즉시 머신에서 직접 정지하세요.')
   }
  }catch(e){
+  if(seq===motionSequence)controlReceipt(false,e.code)
   if(seq===motionSequence&&ending&&e.code==='changed'){
    text('motionResult','이미 끝났거나 다른 동작으로 바뀌었습니다.')
    return
   }
-  if(seq===motionSequence&&stop)text('stopAlert','정지 미확인 · 즉시 머신에서 직접 정지하세요.')
-  if(seq===motionSequence)text('motionResult',stop?'정지 미확인 · 즉시 머신에서 직접 정지하세요.':e.code==='busy'?'머신 상태가 바뀌었어요. LCD와 연결을 확인하세요.':e.message)
+  if(seq===motionSequence)text('motionResult',stop?manualStop:e.code==='busy'?'머신 상태가 바뀌었어요. LCD와 연결을 확인하세요.':e.message)
  }finally{
   if(seq===motionSequence){
    motionPending='';cooldown=Date.now()+750
@@ -392,113 +395,118 @@ const field=(label,id,v,min,max,step=1)=>'<label>'+label+'<input required type="
 const choice=(label,id,v,items)=>'<label>'+label+'<select id="'+id+'">'+items.map((t,i)=>'<option value="'+i+'" '+(i===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
 const val=id=>Number($(id).value)
 const stepLimit=()=>draft.b?13:120
-function addRow(row){
- const list=$('steps'),n=list.children.length,b=draft.b,id='r'+n+'_'
+function addPour(row){
+ const list=$('steps'),n=list.children.length,id='r'+n+'_'
  if(n>=stepLimit())return
- const [x,t,r,c,h,e]=row||(b?[40,n?Math.min(600,val('r'+(n-1)+'_1')+30):0,4,0]:[2,5,0,0,0,0])
- const contents=b?
-  field('주입량 g',id+0,x,5,500,5)+field('시작 시각 s',id+1,t,0,n?600:0,5)+field('유량 mL/s',id+2,r,.5,10,.5)+field('램프업 s',id+3,c,0,600,.5):
-  field('목표 '+unit(draft.base.k),id+0,x,0,draft.base.mhi,.1)+field('시간 s',id+1,t,1,120,.5)+field('램프 s',id+2,r,0,120,.5)+
-  choice('종료 조건',id+3,c,['없음','무게 g','압력 bar','유량 mL/s'])+choice('방향',id+4,h,['이하','이상'])+field('종료값',id+5,e,0,100,.1)
- list.insertAdjacentHTML('beforeend','<fieldset><legend></legend><button type="button" class="dropStep">'+icon('trash')+'삭제</button><div class="inputs'+(b?' brewFields':'')+'">'+contents+'</div></fieldset>')
- if(b&&!n)$(id+1).readOnly=true
+ const [x,t,r,c]=row||[40,n?Math.min(600,val('r'+(n-1)+'_1')+30):0,4,0]
+ const contents=field('주입량 g',id+0,x,5,500,5)+field('시작 시각 s',id+1,t,0,n?600:0,5)+
+  field('유량 mL/s',id+2,r,.5,10,.5)+field('램프업 s',id+3,c,0,600,.5)
+ list.insertAdjacentHTML('beforeend','<fieldset><legend></legend><button type="button" class="dropStep">'+icon('trash')+'삭제</button><div class="inputs brewFields">'+contents+'</div></fieldset>')
+ if(!n)$(id+1).readOnly=true
 }
-function labelGoal(){
- const list=$('steps')
- if(!list)return
- const n=list.children.length
+function labelPours(){
+ const list=$('steps'),n=list.children.length
  $('add').disabled=n>=stepLimit()
- // Re-index in place so deleting a middle step keeps unsaved values and selections.
  Array.from(list.children).forEach((row,j)=>{
-  const label=draft.b?j?j+'차 주입':'적심':(j+1)+'단계'
+  const label=j?j+'차 주입':'적심'
   row.querySelector('legend').textContent=label
   const remove=row.querySelector('.dropStep')
   remove.setAttribute('aria-label',label+' 삭제')
   remove.disabled=n===1
   const inputs=row.querySelectorAll('input,select')
   inputs.forEach((input,i)=>input.id='r'+j+'_'+i)
-  if(draft.b&&!j){
+  if(!j){
    inputs[1].value=0;inputs[1].max=0;inputs[1].readOnly=true
   }
  })
  text('stepCount',n+' / '+stepLimit())
- if(draft.b)return
- for(const [j,row] of Array.from(list.children).entries()){
-  const c=val('r'+j+'_3'),last=j===n-1&&c===1
-  const input=row.querySelector('label:last-child input')
-  input.id=last?'tg':'r'+j+'_5'
-  input.parentElement.firstChild.nodeValue=last?'목표 무게 g':(['종료값','종료 무게 g','종료 압력 bar','종료 유량 mL/s'][c])
-  input.disabled=!c
-  input.step=c===1?.5:.1
-  input.min=[0,.5,.5,.1][c];input.max=[100,100,12,8][c]
-  const direction=$('r'+j+'_4')
-  direction.disabled=c<2
-  for(const opt of direction.options)opt.textContent=c<2?(c?'도달':'—'):(+opt.value?'이상':'이하')
+}
+function showPours(d){
+ d.g.forEach((g,j)=>addPour([g,d.s[j],d.f[j],d.ri[j]]))
+ labelPours()
+ $('add').onclick=()=>{
+  addPour();labelPours()
+  if(draft.record)reviewPours()
+  $('steps').lastElementChild.scrollIntoView({block:'center'})
  }
+ $('steps').onclick=e=>{
+  const button=e.target.closest('.dropStep')
+  if(!button||sending||$('steps').children.length<=1)return
+  const row=button.closest('fieldset'),next=row.nextElementSibling||row.previousElementSibling
+  row.remove();labelPours()
+  if(draft.record)reviewPours()
+  next.tabIndex=-1;next.focus({preventScroll:true})
+ }
+}
+function stageOptions(){
+ const k=draft.base.k
+ text('limitLabel',draft.timeline.span+'초 · 최대 '+val('top')+' '+unit(k)+(val('useScale')?'':' · 저울 꺼짐'))
+}
+function changeStageMode(){
+ if(draft.record)changeRecordKind(val('kind'))
+ const k=val('kind'),hi=k?8:12
+ draft.base={...draft.base,k,mhi:hi}
+ const top=$('top')
+ top.parentElement.firstChild.nodeValue='최대 '+unit(k)
+ top.max=hi
+ // Match mk_pmax_default on a pristine template. Never rewrite a saved
+ // recipe or a target that the user has already adjusted.
+ if(draft.fresh&&!draft.editedSteps){
+  top.value=k?6:9
+  draft.timeline.rows.forEach(({v},j)=>v[0]=Math.min(draft.base.s[j][0],val('top')))
+ }
+ if(Number(top.value)>hi)top.value=hi
+ draft.timeline.bind()
+ draft.timeline.draw()
+ stageOptions()
 }
 function openEdit(b){
  const i=b?preset:selected,d=b?project(true,i,br.ps[i]):detail
  showEditor({b,i,base:d,previous:jobs[jobKey(b,i)],title:b?brewName(i):d.n})
 }
 function showEditor(data){
+ $('editForm').style.height=''
  draft=data
  const {b,base:d,library,title,previous}=draft,p=d.pi
- text('editTitle',library?(b?'브루잉':'에스프레소')+' 프로필 '+(draft.item?'수정':'추가'):title+' 수정')
+ text('editTitle',draft.record?'기록으로 프로필 만들기':library?(b?'브루잉':'에스프레소')+' 프로필 '+(draft.item?'수정':'추가'):title+' 수정')
  text('saved','')
  text('feedback',previous&&jobState(previous)==='review'?
   '이전 수정본의 목표는 '+previous.req.tg+' g입니다. 마지막 단계의 종료 조건을 확인해 주세요.':'')
  const editable=b||(!d.b&&d.s)
- const name=(library||(!b&&!d.b))?'<label class="wide">프로필 이름<input id="nm" required autocomplete="off" maxlength="'+(b?32:24)+'" placeholder="예) '+(b?'과테말라 핸드드립':'오늘의 에스프레소')+'" value="'+esc(library?title:d.n)+'"></label>':''
- let s='<div class="inputs">'+name
- if(b)s+=field('목표 온도 °C','bt',d.t,70,98)
- else if(editable){
-  if(library)s+=choice('제어 방식','kind',d.k,['압력','유량'])
-  s+=field('최대 '+unit(d.k),'top',d.m,d.mlo,d.mhi,.5)+choice('저울','useScale',d.sc,['사용 안 함','사용'])+field('최대 무게 g','wmax',d.w,10,100)
+ const name=(library||(!b&&!d.b))?'<label'+(b?' class="wide"':'')+'>프로필 이름<input id="nm" required autocomplete="off" maxlength="'+(b?32:24)+'" placeholder="예) '+(b?'과테말라 핸드드립':'오늘의 에스프레소')+'" value="'+esc(library?title:d.n)+'"></label>':''
+ let s=''
+ if(b){
+  s='<div class="inputs">'+name+field('목표 온도 °C','bt',d.t,70,98)+'</div>'+
+   (draft.record?'<div id="recordCurve"></div><p class="sub" id="recordBasis">추출 당시 저장한 주입 계획입니다.</p>':'')+
+   '<div class="stepsBar"><h3>주입 순서 <span class="sub" id="stepCount"></span></h3><small>최소 1개</small></div>'+
+   '<p class="sub">적심은 0초에 시작합니다. 유량은 0.5~9 mL/s이고 10을 입력하면 최대 유량을 사용합니다.</p>'+
+   '<div id="steps"></div><button type="button" id="add" class="soft">'+icon('plus')+'주입 추가</button>'
+ }else{
+  if(editable){
+   s='<div class="profileMeta">'+name+(library?choice('제어 방식','kind',d.k,['압력','유량']):'')+'</div>'+
+    timelineMarkup(d)+'<details id="stageOptions"><summary>추출 설정 <span id="limitLabel" class="sub"></span></summary><div class="inputs profileLimits">'+
+    field('추출 시간 s','profileTime',1,1,120,.5)+field('최대 '+unit(d.k),'top',d.m,d.mlo,d.mhi,.5)+choice('저울','useScale',d.sc,['사용 안 함','사용'])+
+    field('최대 무게 g','wmax',d.w,10,100)+'</div></details>'
+  }
+  s+='<details '+(p[0]||!editable?'open':'')+'><summary>프리인퓨전 <span id="piLabel" class="sub"></span></summary><div class="inputs">'+
+   choice('종료 기준','pi0',p[0],['꺼짐','시간','부피'])+choice('방식','pi1',p[1],['압력','유량'])+
+   field('압력 bar','pi2',p[2],0,6,.1)+field('유량 mL/s','pi3',p[3],0,6,.1)+field('시간 s','pi4',p[4],0,30)+field('부피 mL','pi5',p[5],0,60)+field('대기 s','pi6',p[6],0,30)+'</div></details>'
+  if(!editable)s+='<p class="sub">기본 프로필의 단계는 보관함에 복사한 뒤 수정할 수 있습니다.</p>'
  }
- s+='</div>'
- if(!b)s+='<details '+(p[0]||!editable?'open':'')+'><summary>프리인퓨전 <span id="piLabel" class="sub"></span></summary><div class="inputs">'+
-  choice('종료 기준','pi0',p[0],['꺼짐','시간','부피'])+choice('방식','pi1',p[1],['압력','유량'])+
-  field('압력 bar','pi2',p[2],0,6,.1)+field('유량 mL/s','pi3',p[3],0,6,.1)+field('시간 s','pi4',p[4],0,30)+field('부피 mL','pi5',p[5],0,60)+field('대기 s','pi6',p[6],0,30)+'</div></details>'
- $('fields').innerHTML=s+(editable?
-  '<div class="stepsBar"><h3>'+(b?'주입 순서':'추출 단계')+' <span class="sub" id="stepCount"></span></h3><small>최소 1개</small></div><p class="sub">'+
-  (b?'적심은 0초에 시작합니다. 유량은 0.5~9 mL/s이고 10을 입력하면 최대 유량을 사용합니다.':'단계 시간은 1~120초입니다. 마지막 단계의 종료 조건을 무게로 설정하면 목표 무게로 사용합니다.')+
-  '</p><div id="steps"></div><button type="button" id="add" class="soft">'+icon('plus')+(b?'주입 추가':'단계 추가')+'</button>':
-  '<p class="sub">기본 프로필의 단계는 보관함에 복사한 뒤 수정할 수 있습니다.</p>')
- if(!b){
+ $('fields').innerHTML=s
+ if(b)showPours(d)
+ else{
   $('pi0').onchange=()=>text('piLabel',['꺼짐','시간','부피'][val('pi0')])
   $('pi0').onchange()
- }
- if($('steps')){
-  const rows=b?d.g.map((g,j)=>[g,d.s[j],d.f[j],d.ri[j]]):d.s
-  rows.forEach(addRow)
-  labelGoal()
-  $('steps').onchange=labelGoal
-  $('add').onclick=()=>{
-   addRow();labelGoal()
-   $('steps').lastElementChild.scrollIntoView({block:'center'})
-  }
-  $('steps').onclick=e=>{
-   const button=e.target.closest('.dropStep')
-   if(!button||sending||$('steps').children.length<=1)return
-   const row=button.closest('fieldset'),next=row.nextElementSibling||row.previousElementSibling
-   row.remove();labelGoal()
-   next.tabIndex=-1;next.focus({preventScroll:true})
-  }
-  if($('kind'))$('kind').onchange=()=>{
-   const k=val('kind'),hi=k?8:12
-   draft.base={...draft.base,k,mhi:hi}
-   const top=$('top')
-   top.parentElement.firstChild.nodeValue='최대 '+unit(k)
-   top.max=hi
-   if(Number(top.value)>hi)top.value=hi
-   for(let j=0;j<$('steps').children.length;j++){
-    const input=$('r'+j+'_0')
-    input.parentElement.firstChild.nodeValue='목표 '+unit(k)
-    input.max=hi
-   }
+  if(editable){
+   draft.timeline=new StageTimeline()
+   stageOptions()
+   if($('kind'))$('kind').onchange=changeStageMode
   }
  }
  refreshControls();showDialog($('editor'));$('editor').scrollTop=0
+ if(b&&draft.record)reviewPours()
+ draft.timeline?.draw()
 }
 $('editE').onclick=()=>openEdit(false)
 $('editB').onclick=()=>openEdit(true)
@@ -566,17 +574,32 @@ function centerField(dlg,input){
 }
 window.addEventListener('resize',()=>{
  const field=document.activeElement
+ if($('editor').open){
+  draft?.timeline?.draw()
+  if(draft?.b&&draft.record)reviewPours()
+ }
  if($('editor').open&&field.matches('#fields [aria-invalid=true]'))centerField($('editor'),field)
 })
 function rejectField(id,message){
+ if(draft.timeline&&!$(id)){
+  const step=id.match(/^r(\d+)_/)
+  if(step||id==='tg')draft.timeline.focusRow(step?+step[1]:draft.timeline.rows.length-1)
+ }
  revealField($(id),message)
  throw Error('표시한 항목을 확인하세요.')
+}
+function clearFieldWarning(){
+ if($('feedback').textContent==='표시한 항목을 확인하세요.'&&!$('fields').querySelector('[aria-invalid=true]'))text('feedback','')
 }
 $('fields').oninput=e=>{
  const field=e.target
  if(!field.matches('input,select')||e.isComposing)return
  markField(field,fieldMessage(field,false))
- if($('feedback').textContent==='표시한 항목을 확인하세요.')text('feedback','')
+ if(draft.timeline){
+  draft.timeline.update(field)
+  if(field.closest('#stageOptions'))stageOptions()
+ }else if(draft.b&&draft.record&&field.closest('#steps'))reviewPours()
+ clearFieldWarning()
 }
 $('fields').oncompositionend=e=>markField(e.target,fieldMessage(e.target,false))
 $('editForm').noValidate=true
@@ -589,7 +612,12 @@ function sameProfile(a,b){
 function changes({b,i,base:d,library}){
  const req={cmd:b?'bset':'pset',v:i},expected={}
  if(d.rev)req.rev=d.rev
- const rows=Array.from($('steps')?.children||[],row=>Array.from(row.querySelectorAll('input,select'),e=>Number(e.value)))
+ const timeline=draft.timeline
+ let rows=timeline?.values()||Array.from($('steps')?.children||[],row=>Array.from(row.querySelectorAll('input,select'),e=>Number(e.value)))
+ // Preserve the exact step program of a legacy slot when merely renaming,
+ // copying it or editing its pre-infusion. Never mutate the stored arrays.
+ const legacy=timeline?.legacy&&timeline.kind===draft.base.k&&equal(rows,timeline.legacy)
+ if(legacy)rows=draft.base.s.map(row=>row.slice())
  if($('steps')&&!rows.length)throw Error('한 단계 이상 입력하세요.')
  if(b){
   rows.forEach(([g,t,f,r],j)=>{
@@ -614,13 +642,14 @@ function changes({b,i,base:d,library}){
   if(rows.length){
    const m=val('top'),sc=val('useScale'),w=val('wmax')
    for(const row of rows)if(!row[3])row[4]=row[5]=0
-   if(library||!equal(rows,d.s)||m!==d.m||sc!==d.sc||w!==d.w){
+   if(library||!equal(rows,d.s)||m!==d.m||sc!==d.sc||w!==d.w||(!legacy&&!d.linear)){
     rows.forEach(([x,t,r,c,,e],j)=>{
-     if(x>m)rejectField('r'+j+'_0','목표가 최대값 '+m+' '+unit(d.k)+'을 넘습니다.')
-     if(t<1||r>t)rejectField('r'+j+'_2','램프 시간은 단계 시간 이하여야 합니다.')
+     if(x>m)rejectField('r'+j+'_0','추출 설정의 최댓값은 '+m+' '+unit(d.k)+'입니다.')
+     if(t<1||(!legacy&&r<1)||r>t)rejectField('r'+j+'_1','막대 사이를 1초 이상 띄우세요.')
      if(c===1&&!sc)rejectField('useScale',(j+1)+'단계에서 무게로 종료하려면 저울을 사용하세요.')
      if(c===1&&(e<.5||e>w||!Number.isInteger(e*2)))rejectField(j===rows.length-1?'tg':'r'+j+'_5','0.5~'+w+' g 범위에서 0.5 g 단위로 입력하세요.')
     })
+    if(!legacy)req.linear=expected.linear=1
     Object.assign(req,{m,sc,w,k:d.k,s:rows.map(r=>r.join(',')).join(';')})
     const last=rows[rows.length-1]
     Object.assign(expected,{m,sc,w,k:d.k,s:rows,tg:sc&&last[3]===1?last[5]:0})
@@ -634,11 +663,13 @@ function changes({b,i,base:d,library}){
 $('editForm').onsubmit=e=>{
  e.preventDefault()
  if(sending||$('save').disabled)return
+ draft.timeline?.commitTimes()
  for(const field of $('fields').querySelectorAll('input,select')){
   const error=fieldMessage(field,true)
   if(error)return revealField(field,error)
   if(field.hasAttribute('aria-invalid'))markField(field,'')
  }
+ if(draft.timeline&&!draft.timeline.validate())return
  if(draft.library)return saveRecipe(draft)
  const {i,b,title,base}=draft
  if(queueMode(draft))return enqueue(draft)

@@ -6,6 +6,11 @@ from pathlib import Path
 FILES = {}  # populated by prepare()
 
 
+def pack_asset(raw, mime):
+    # Home-screen icon fetches may come from the OS, without Accept-Encoding.
+    return raw if mime == 'image/png' else gzip.compress(raw, 9, mtime=0)
+
+
 def embed(root, files):
     if not files:
         raise ValueError('Run prepare() to supply the Primus asset list')
@@ -15,7 +20,7 @@ def embed(root, files):
         name = url.removeprefix('/a/')
         if url != '/a/' + name or name != Path(name).name:
             raise ValueError(url)
-        packed = gzip.compress((root / 'web' / name).read_bytes(), 9, mtime=0)
+        packed = pack_asset((root / 'web' / name).read_bytes(), mime)
         lines.append(f'static const uint8_t file{index}[] = {{')
         for start in range(0, len(packed), 24):
             lines.append('  ' + ','.join(map(str, packed[start:start+24])) + ',')

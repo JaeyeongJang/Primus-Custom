@@ -46,7 +46,9 @@ static uint8_t pl_smart_drive(float flow, float cap)
 }
 
 /* Keep the same indices and lifetime as hist_sp, including the tail fetched
- * after act_stop. No changes to saved machine records or the board protocol. */
+ * after act_stop. The scale flag distinguishes real zero from disconnection. */
+static uint8_t pl_scale_valid[(CTRL_HIST+7)/8];
+const uint8_t *ctrl_scale_samples(void) { return pl_scale_valid; }
 static pl_smart_sample_t pl_samples[CTRL_HIST];
 pl_smart_sample_t ctrl_smart_sample(unsigned index)
 {
@@ -54,6 +56,9 @@ pl_smart_sample_t ctrl_smart_sample(unsigned index)
 }
 static void pl_capture_smart(unsigned index)
 {
+    const uint8_t mask=(uint8_t)(1u<<(index%8));
+    if(S.scale && !S.taring && isfinite(S.weight)) pl_scale_valid[index/8]|=mask;
+    else pl_scale_valid[index/8]&=(uint8_t)~mask;
     pl_smart_sample_t sample = {0};
     if (sm_on && !tz_on) {
         sample.pump = S.pump_out;

@@ -95,7 +95,7 @@ static struct {char key[64];size_t size;void *data;} items[64];
 static bool reject_device_save;
 static unsigned device_writes;
 static bool save_item(const char *key,const void *data,size_t size){
- if(!strcmp(key,"pl_clients1")){
+ if(!strcmp(key,"pl_clients2")){
   if(reject_device_save)return false;
   device_writes++;
  }
@@ -110,6 +110,12 @@ static bool save_item(const char *key,const void *data,size_t size){
 static bool load_item(const char *key,void *data,size_t size){
  for(int i=0;i<64;i++)if(items[i].data&&!strcmp(items[i].key,key)&&size==items[i].size){
   memcpy(data,items[i].data,size);return true;
+ }
+ return false;
+}
+static bool remove_item(const char *key){
+ for(int i=0;i<64;i++)if(items[i].data&&!strcmp(items[i].key,key)){
+  free(items[i].data);memset(&items[i],0,sizeof items[i]);return true;
  }
  return false;
 }
@@ -132,6 +138,9 @@ static void finger(int x,int y,int dx,int dy,int hold){
 #include "themes.inc"
 #include "catalog.inc"
 #include "ota.inc"
+#ifdef PL_COMPAT_TEST
+#include "compat_store.inc"
+#endif
 static void local_actions(ctrl_status_t *st){
  show(M_HOME);
  const char *why=NULL;
@@ -180,7 +189,7 @@ int main(){
  host.millis=ms;host.wall_ms=ms;host.ota=ota_host;host.random=rnd;host.device_id=did;
  host.psram_size=ps;host.psram_alloc=malloc;host.psram_free=free;host.log=logline;host.lcd_flush=flush;host.pressure_adc_try=adc;
  host.scale_sample=sample;host.scale_command=send_scale;host.scale_link=linkscale;
- host.store_save=save_item;host.store_load=load_item;
+ host.store_save=save_item;host.store_load=load_item;host.store_remove=remove_item;
  host.clock=local_clock;host.touch_count=count;host.touch=touch;host.touch_point=point;
  if(getenv("PL_WEB") || getenv("PL_QR") || getenv("PL_WEB_PIPE")){
   host.nvs_nk_read=load_item;host.nvs_nk_write=save_item;
@@ -210,7 +219,13 @@ int main(){
   uint8_t layout=boot[0]=='1';
   assert(save_item("pl-steam-ui",&layout,1));
  }
+#ifdef PL_COMPAT_TEST
+ if(getenv("PL_RESTORE"))restore_sample_store();
+#endif
  fw_dll_start(&host);
+#ifdef PL_COMPAT_TEST
+ if(getenv("PL_SAVE")){check_sample_store();return 0;}
+#endif
  if(boot){
 #ifdef PL_CARAMEL_TEST
   assert(pl_boot_style==(boot[0]==boot[1]?0:boot[0]=='1'?2:1));
@@ -274,6 +289,11 @@ int main(){
 
  web_motion_test();
  puts("PASS steam clock, dismissal, restart, minute rollover, safety timeout and ring history");
+ return 0;
+#endif
+#ifdef PL_LINEAR_TEST
+ extern void linear_profile_test(void);
+ linear_profile_test();
  return 0;
 #endif
 #ifdef PL_RESPONSE_TEST

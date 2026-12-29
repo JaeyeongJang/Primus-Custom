@@ -2,12 +2,119 @@
 // directory for each clock. Read samples only for a visible graph or export.
 const graphHeads=new WeakMap(),loadedGraphs=new WeakMap(),unsavedGraphs=new Map()
 let graphReadError=false,erasing=false
-const graphStamp=r=>[r.points.length,r.lastIndex,r.status,r.partial,r.outcome?.status,
+const graphStamp=r=>[r.points.length,r.temps?.length,r.drive?.length,r.diagnostics?.length,
+ r.lastIndex,r.status,r.partial,r.profile_revisions?.length,r.outcome?.status,
  r.outcome?.settled_g,r.outcome?.runoff?.length].join('/')
 const graphType=r=>r.session==null?'shot':'steam'
+// The LCD counter increments at *stop*. Only this controller identity
+// survives a reload, a second tab and the transition to the result screen.
+function shotId(r){
+ if(!['espresso','brew'].includes(r?.mode)||![r.steamBoot,r.driveId,r.origin_ms].every(
+   x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)||!r.steamBoot||!r.driveId)return ''
+ return [r.mode,r.steamBoot,r.driveId,r.origin_ms].join('-')
+}
+const sameDrive=(a,b)=>a.mode===b.mode&&a.driveId===b.driveId&&a.steamBoot===b.steamBoot
+// Controller rows are ordered, but a forced stop can share the exact
+// millisecond of a pump sample. Keep the longer run at each timestamp
+// in controller order, without doubling shared rows across tabs.
+function mergeSamples(a,b){
+ const out=[]
+ let i=0,j=0
+ while(i<a.length&&j<b.length){
+  const t=a[i][0],u=b[j][0]
+  if(t<u){out.push(a[i++]);continue}
+  if(t>u){out.push(b[j++]);continue}
+  const ai=i++,bj=j++
+  while(i<a.length&&a[i][0]===t)i++
+  while(j<b.length&&b[j][0]===t)j++
+  if(i-ai>=j-bj){for(let k=ai;k<i;k++)out.push(a[k])}
+  else for(let k=bj;k<j;k++)out.push(b[k])
+ }
+ return out.concat(a.slice(i),b.slice(j))
+}
+// Do not synthesize temperature, mass or a stable tail. Preserve observed
+// samples from BOTH writers, with the complete 10 Hz trace as the base.
+function mergeShot(a,b){
+ if(!shotId(a)||shotId(a)!==shotId(b))return b
+ const [main,other]=a.points.length>b.points.length||
+  a.points.length===b.points.length&&(!a.partial||b.partial)?[a,b]:[b,a]
+ const r={...other,...main,time:Math.min(a.time,b.time)}
+ r.points=main.points.map((p,i)=>{
+  const q=other.points[i]
+  if(!q||q[0]!==p[0])return p
+  const v=q.length>p.length?q.slice():p.slice()
+  if(num(p[6])||num(q[6]))v[6]=num(p[6])?p[6]:q[6]
+  return v
+ })
+ for(const key of ['temps','drive','diagnostics']){
+  if(!a[key]||!b[key])continue
+  r[key]=mergeSamples(main[key],other[key])
+ }
+ if(r.drive){
+  for(const k of ['driveNext','driveTotal'])r[k]=Math.max(a[k]||0,b[k]||0)
+  r.drivePartial=r.drive.length<r.driveTotal||!!(a.drivePartial&&b.drivePartial)
+ }
+ if(a.profile_revisions&&b.profile_revisions){
+  const changes=[...a.profile_revisions,...b.profile_revisions].sort((u,v)=>u.observed_ms-v.observed_ms)
+  r.profile_revisions=changes.filter((p,i)=>!i||p.slot!==changes[i-1].slot||p.revision!==changes[i-1].revision)
+ }
+ if(a.outcome&&b.outcome){
+  const rank=o=>o.status==='stable'&&num(o.settled_g)?4:
+   o.status==='pending'?1:o.status==='interrupted'?2:3
+  const x=a.outcome,y=b.outcome
+  r.outcome=rank(x)>rank(y)||rank(x)===rank(y)&&(x.runoff?.length||0)>=(y.runoff?.length||0)?x:y
+  // An offline read marks an unfinished result interrupted. Only the
+  // matching live controller can resume it after reconnecting.
+  if(x.status==='interrupted'&&y.status==='pending'&&b===result&&
+     live?.wand?.boot===b.steamBoot&&live.drive?.id===b.driveId&&live.drive.origin_ms===b.origin_ms)
+   r.outcome=y
+  if(x.stop_ms===y.stop_ms&&x.runoff&&y.runoff)
+   r.outcome={...r.outcome,runoff:x.runoff.length>y.runoff.length?x.runoff:y.runoff}
+ }
+ return r
+}
+// A second tab may join an open steam cycle after the controller ring
+// advances. Only splice real, overlapping samples from this very session.
+function restoreSteamPrefix(r,old){
+ if(!old||old.start_ms!==r.start_ms||steamKey(old)!==steamKey(r)||old.lastIndex>r.lastIndex)return
+ const first=r.points[0],at=old.points.findIndex(p=>p[0]===first[0]&&p[5]===first[5])
+ if(at<=0)return
+ const joined=old.points.slice(0,at).concat(r.points)
+ const complete=!old.partial&&joined.length===old.points.length+r.lastIndex-old.lastIndex
+ r.points=joined
+ r.time=Math.min(old.time,r.time)
+ r.driveIds=[...new Set([...old.driveIds,...r.driveIds])]
+ r.purge=old.purge||r.purge
+ r.partial=!complete||joined.some(p=>!num(p[1]))
+ if(num(old.min_c))r.min_c=Math.min(old.min_c,r.min_c??old.min_c)
+ if(num(old.duration_ms))r.duration_ms=old.duration_ms
+ if(r.status==='ready'&&num(r.duration_ms))r.recovery_ms=joined.at(-1)[0]-r.duration_ms
+}
+function rememberShot(r){
+ const id=shotId(r)
+ const old=id&&history.find(v=>shotId(v)===id)
+ if(old?.points)Object.assign(r,mergeShot(old,r))
+ history=[r,...history.filter(v=>!id||shotId(v)!==id)].slice(0,20)
+}
+// On an idle result screen reuse a complete trace before requesting any
+// more pages. 0.23's directory lacked origin_ms, so verify the actual body.
+async function resumeShot(l){
+ const d=l.drive,id=shotId({mode:'espresso',steamBoot:l.wand?.boot,driveId:d?.id,origin_ms:d?.origin_ms})
+ if(!id||d.running)return false
+ const candidates=history.filter(r=>r.mode==='espresso'&&r.steamBoot===l.wand.boot&&r.driveId===d.id)
+ if(!candidates.length||!await loadGraphs(candidates.flatMap(neededGraphs)))return false
+ const r=candidates.find(v=>shotId(v)===id)
+ if(!r||r.partial||r.points.length!==l.hist_n||r.driveNext<d.total||r.drivePartial)return false
+ result=r
+ result.completedShot=l.shot
+ if(!r.outcome||['pending','interrupted'].includes(r.outcome.status)){
+  if(captureFinish(r,d))saveHistory()
+ }
+ return true
+}
 function graphHeader(r,type,key){
  const {name,time,mode,driveId,steamBoot,session,boot,driveIds,start_ms,lastIndex,status,duration_ms,partial}=r
- return {key,time,name,mode,driveId,steamBoot,session,boot,driveIds,start_ms,lastIndex,status,duration_ms,partial,
+ return {key,time,name,mode,driveId,steamBoot,origin_ms:r.origin_ms,session,boot,driveIds,start_ms,lastIndex,status,duration_ms,partial,
   usage:type==='steam'?steamUsage(r):undefined,purge:r.purge,last:r.points.at(-1)?.[0],final:r.points.at(-1)?.[3],
   n:r.points.length,temps:r.temps?.length,drive:r.drive?.length,diag:r.diagnostics?.length,
   stamp:graphStamp(r)}
@@ -53,7 +160,7 @@ async function storeGraphs(type,rows,legacy){
   if(!r.points)continue
   const prev=graphHeads.get(r)
   if(prev?.stamp===graphStamp(r)&&!unsavedGraphs.has(prev.key))continue
-  const id=type==='steam'?steamKey(r):legacy?'old-'+entries.length:
+  const id=type==='steam'?steamKey(r):legacy?'old-'+entries.length:shotId(r)||
    r.time+'-'+crypto.getRandomValues(new Uint32Array(1))[0]
   const h={key:prev?.key||'graph:'+type+':'+id,stamp:graphStamp(r)}
   entries.push([r,h])
@@ -72,23 +179,55 @@ async function storeGraphs(type,rows,legacy){
      const stored=e.target.result||[]
      if(legacy&&stored.length)return t.abort()
      const items=new Map(stored.map(h=>[h.key,h]))
-     for(const [r,h] of entries){
-      // Steam or a final scale sample may have arrived while waiting
-      // for the lock. Write counts and data from the very same tick.
-      Object.assign(h,graphHeader(r,type,h.key))
-      if(items.get(h.key)?.lastIndex>h.lastIndex)continue
-      s.put(r,h.key)
-      items.set(h.key,h)
+     // IndexedDB serializes writers. Read matching bodies while this lock
+     // is held, even if the other tab finished after this tab's last poll.
+     let pending=0,shots=[]
+     const previous=new Map()
+     const fetchOld=(key,accept)=>{
+      pending++
+      s.get(key).onsuccess=e=>{accept(e.target.result);if(!--pending)commit()}
      }
-     const latest=[...items.values()].sort((a,b)=>b.time-a.time)
-     for(const h of latest.splice(20))s.delete(h.key)
-     s.put(latest,dir)
-     if(legacy){
-      s.get(dir).onsuccess=e=>{if(e.target.result?.length!==entries.length)t.abort()}
-      for(const [,h] of entries)s.get(h.key).onsuccess=e=>{
-       if(!sameCounts(h,e.target.result,type))t.abort()
+     if(type==='steam'){
+      fetchOld('recent:shot',v=>shots=v||[])
+      for(const [r,h] of entries){
+       const old=items.get(h.key)
+       if(old&&old.lastIndex<=r.lastIndex&&r.points[0]?.[0]>0)
+        fetchOld(h.key,v=>{if(validGraph(v,'steam'))previous.set(h.key,v)})
       }
      }
+     else if(!legacy)for(const h of stored){
+      if(entries.some(([r])=>shotId(r)&&sameDrive(r,h)))
+       fetchOld(h.key,v=>{if(validGraph(v,'shot'))previous.set(h.key,v)})
+     }
+     function commit(){
+      for(const [r,h] of entries){
+       if(type==='steam')restoreSteamPrefix(r,previous.get(h.key))
+       const id=type==='shot'&&shotId(r)
+       if(id)for(const [key,old] of previous){
+        if(shotId(old)!==id)continue
+        Object.assign(r,mergeShot(old,r))
+        if(key!==h.key){items.delete(key);s.delete(key)}
+       }
+       // Steam or a final scale sample may have arrived while waiting
+       // for the lock. Write counts and data from the very same tick.
+       Object.assign(h,graphHeader(r,type,h.key))
+       if(items.get(h.key)?.lastIndex>h.lastIndex)continue
+       s.put(r,h.key)
+       items.set(h.key,h)
+      }
+      const sorted=[...items.values()].sort((a,b)=>b.time-a.time)
+      const latest=type==='steam'?retainedSteam(sorted,[...shots,...history]):sorted.slice(0,20)
+      const keep=new Set(latest.map(h=>h.key))
+      for(const h of sorted)if(!keep.has(h.key))s.delete(h.key)
+      s.put(latest,dir)
+      if(legacy){
+       s.get(dir).onsuccess=e=>{if(e.target.result?.length!==entries.length)t.abort()}
+       for(const [,h] of entries)s.get(h.key).onsuccess=e=>{
+        if(!sameCounts(h,e.target.result,type))t.abort()
+       }
+      }
+     }
+     if(!pending)commit()
     }
    }
   })
@@ -116,7 +255,8 @@ function readGraph(r){
   s.get(h.key).onsuccess=e=>{
    const data=e.target.result
    const type=graphType(r)
-   if(sameCounts(h,data,type)||type==='steam'&&validGraph(data,type)&&data.lastIndex>=h.lastIndex){
+   if(sameCounts(h,data,type)||validGraph(data,type)&&(type==='steam'?data.lastIndex>=h.lastIndex:
+      shotId(r)&&shotId(r)===shotId(data)&&data.points.length>=h.n)){
     Object.assign(r,data)
     interruptGraph(r)
     h.stamp=graphStamp(r)
@@ -130,7 +270,7 @@ function readGraph(r){
 // pressure and flow sample. Skip unrelated shots using the summary first.
 function neededGraphs(r){
  if(!r)return []
- if(r.seq!=null)return history.filter(v=>{
+ if(r.seq!=null)return r.machineWeight||r.localGrams?[]:history.filter(v=>{
   const h=graphHeads.get(v)
   return !v.points&&h&&v.mode==='espresso'&&!v.partial&&Math.abs(h.last-r.duration)<=.11&&
    num(h.final)&&Math.abs(h.final-r.final)<=1
@@ -164,7 +304,7 @@ async function restoreGraphs(items){
   const headers=items.get('recent:'+type)
   if(headers?.length)return headers.map(h=>{
    const {name,time,mode,driveId,steamBoot,boot,session,driveIds,start_ms,duration_ms,status,partial,lastIndex}=h
-   const row={name,time,mode,driveId,steamBoot,boot,session,driveIds,start_ms,duration_ms,status,partial,lastIndex,purge:h.purge}
+   const row={name,time,mode,driveId,steamBoot,origin_ms:h.origin_ms,boot,session,driveIds,start_ms,duration_ms,status,partial,lastIndex,purge:h.purge}
    graphHeads.set(row,h)
    return row
   })
@@ -182,6 +322,22 @@ async function restoreGraphs(items){
   }catch{if(raw){graphReadError=true;graphNotice()}return []}
  }
  history=await list('shot',storage)
+ // Upgrade duplicate 0.23 entries only after checking both full identities.
+ // Other entries stay lazy. A failed commit leaves every old body intact.
+ const possible=history.filter(r=>r.driveId&&r.steamBoot&&history.some(v=>v!==r&&sameDrive(v,r)))
+ if(possible.length&&await loadGraphs(possible)){
+  const found=new Map(),merged=new Set()
+  history=history.filter(r=>{
+   const id=shotId(r)
+   if(!id)return true
+   if(!found.has(id)){found.set(id,r);return true}
+   const kept=found.get(id)
+   Object.assign(kept,mergeShot(kept,r))
+   graphHeads.delete(kept);merged.add(kept)
+   return false
+  })
+  if(merged.size)await storeGraphs('shot',[...merged])
+ }
  steamLog=await list('steam',wandKey)
  const latest=steamLog[0]
  if(latest){
@@ -190,4 +346,62 @@ async function restoreGraphs(items){
    wandBoot=latest.boot;wandNext=latest.lastIndex+1
   }
  }
+}
+
+// Never send the imported file to the machine. Retain only its measured
+// net grams, alongside the matching, immutable local copy of this slot.
+function sameSlot(a,b){
+ return a&&b&&['seq','slot','n','duration','final'].every(k=>a[k]===b[k])&&
+  equal(a.points,b.points)&&equal(a.flags,b.flags)
+}
+function importedGrams(r,file){
+ const h=file?.record,g=file?.weightTrace?.grams
+ if(file?.weightTrace?.hz===10&&Array.isArray(g)&&g.length>=10&&g.length<=6000&&
+    sameSlot(h,r)&&Math.abs((g.length-1)/10-r.duration)<=.11&&g.every(validGram)&&
+    Math.abs(g.at(-1)-r.final)<=1&&g.some(v=>v>0))return g
+ if(Array.isArray(file?.columns)&&equal(file.columns.slice(0,6),['s','bar','ml_s','g','target_bar','target_ml_s'])&&
+    archiveMatches(r,h))return h.points.map(p=>p[3])
+}
+async function restoreWeight(r,input){
+ const file=input.files?.[0],notice=$('recordNotice'),device=owner
+ if(!file||!r||archiveWeight(r).linked)return
+ input.value=''
+ const same=()=>archive===r&&source==='machine'&&device===owner&&!erasing&&notice.isConnected
+ try{
+  if(!dbAvailable())throw Error('브라우저 저장 공간과 연결한 머신을 확인하세요.')
+  if(file.size>5*1024*1024)throw Error('5 MB 이하의 추출 기록 JSON을 선택하세요.')
+  let data
+  try{data=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}
+  catch{throw Error('측정 데이터로 저장한 JSON 파일을 선택하세요.')}
+  if(!same())return
+  const localGrams=importedGrams(r,data)
+  if(!localGrams)throw Error('이 추출과 일치하는 무게 곡선이 없습니다. 같은 추출의 브라우저 JSON을 선택하세요.')
+  const key='record:'+r.seq
+  await transaction((s,t)=>{
+   s.get('owner').onsuccess=e=>{if(e.target.result!==device)t.abort()}
+   s.get(key).onsuccess=e=>{
+    const current=e.target.result
+    if(!same()||!sameSlot(current,r)||current.machineWeight||current.localGrams||archiveWeight(r).linked)return t.abort()
+    s.put({...current,localGrams},key)
+   }
+  })
+  r.localGrams=localGrams
+  weightCache.delete(r)
+  if(same()){$('record')._record=null;render()}
+ }catch(e){if(same())notice.textContent=e.message}
+}
+function recordActions(r,incomplete){
+ const mass=r.seq!=null&&archiveWeight(r)
+ const canImport=!incomplete&&mass?.source==='final'&&r.final>0&&r.points.length>=10
+ let note=''
+ if(mass)note=mass.source==='machine'?'머신에 저장된 추출 무게 곡선입니다.':
+  mass.source==='browser'?'같은 추출의 브라우저 기록에서 무게 곡선을 불러왔습니다.':
+  mass.source==='json'?'이 브라우저에 저장한 JSON의 무게 곡선입니다.':
+  canImport?'최종 무게만 남아 있어요. 같은 추출의 브라우저 JSON에서 무게 곡선을 불러올 수 있습니다.':
+  r.final>0?'이 기록에는 최종 무게만 남아 있습니다.':'이 기록에는 저울 측정값이 없습니다.'
+ return (note?'<p class="sub">'+note+'</p>':'')+
+  '<div class="detailActions"><button type="button" class="action" data-from-shot '+(incomplete?'disabled':'')+'>'+icon('plus')+'프로필로 만들기</button>'+
+  '<button type="button" class="soft" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>'+
+  (canImport?'<button type="button" class="soft" data-load-weight>무게 곡선 불러오기</button><input id="weightFile" type="file" hidden accept=".json,application/json">':'')+
+  '</div><p id="recordNotice" role="status"></p>'
 }

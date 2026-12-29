@@ -3,6 +3,7 @@
 #include <math.h>
 extern unsigned pl_smart_targets(void);
 extern bool pl_history_index(uint32_t *);
+extern bool pl_history_weights(int, const mk_shot_t *, uint32_t, uint16_t *, pl_shot_result_t *);
 extern int pl_history_read(int, mk_shot_t *, uint32_t *, bool);
 
 #define PL_STATUS(X) \
@@ -37,6 +38,9 @@ typedef struct {
     mk_shot_t shot;
     uint32_t seq;
     int slot, from, result;
+    bool weighted;
+    pl_shot_result_t smart;
+    uint16_t grams[MK_HIST_PTS];
 } pl_entry_t;
 _Static_assert(sizeof(pl_info_t) <= PJS_N && sizeof(pl_entry_t) <= PJS_N, "snapshot size");
 
@@ -71,6 +75,10 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s, bool allowed
     bool idle = s->act == ACT_NONE && !ctrl_steam_running() &&
                 (s->state == MS_READY || s->state == MS_STANDBY || s->state == MS_PREHEAT)
                 && ui_naoken_web_screen() != 3;
-    x->result = pl_history_read(x->slot, &x->shot, &x->seq, idle);
+    x->result = !idle && x->from>=0 ? -1 : pl_history_read(x->slot, &x->shot, &x->seq, idle);
+    x->smart.id=0;
+    x->weighted = x->result==1 && x->from>=0 &&
+                  pl_history_weights(x->slot,&x->shot,x->seq,x->grams,&x->smart);
+    if (x->smart.id && x->smart.state==PL_SETTLING) x->result=-2;
     Q.kind = R_PL_HISTORY;
 }

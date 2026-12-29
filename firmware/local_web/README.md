@@ -17,6 +17,13 @@
 - `routing.inc`는 캐시에 남은 0.20의 세션 조회만 텍스트 응답으로 연결합니다. 구형 HTML, 모바일·태블릿 CSS, 계정 등록과 인터넷 명령 처리기는 포함하지 않습니다. 활성 페이지 두 개가 모두 `/session`을 사용합니다.
 - 서비스 워커는 `/a/`의 화면, 매니페스트, 아이콘과 UI 글꼴만 캐시합니다. 오프라인 기록과 수정본은 기기별 IndexedDB에 남습니다. 이전 `tg` 필드가 있는 수정본은 자동 전송하지 않습니다. 사용자가 마지막 단계의 종료 조건과 값을 확인한 뒤 다시 저장합니다.
 
+## 0.24 저장 방식
+
+- **기기 등록**은 0.23의 NVS 키 `pl_clients1`을 읽습니다. 처음 LCD에서 목록을 변경하면 기존 상태를 LittleFS의 `pl_clients2`에 기록하고 검증한 뒤 이전 키를 지우고 변경분을 적용합니다. 임시 파일 쓰기, 읽기 확인, 이름 교체, 다시 읽기 순서로 처리합니다. 목록은 기기별 HMAC과 브라우저별 검증값을 확인합니다. 폴링 중에는 목록을 쓰지 않습니다. 이전 뒤 0.23으로 되돌리면 재승인이 필요합니다.
+- 목록을 읽지 못하면 조작을 차단합니다. 삭제나 전체 중지 저장 실패 시에는 대기 중인 조작을 취소하고 별도로 다시 허용하거나 재시작하기 전까지 조작을 잠급니다. 저장 실패는 영구 삭제가 아닙니다. 재시작 전에 웹 연결을 끄고 저장 상태를 확인합니다.
+- **추출 무게**는 기존 `hs00`~`hs19` 형식을 유지하고 `plw00`~`plw19`에 선택적으로 추가합니다. 파일은 SHA-256 검증값 32바이트와 원본 측정점당 2바이트로 구성합니다. 검증값은 순번, 원본 이름과 주요 수치, 측정열 및 무게를 함께 확인합니다. 저울 데이터가 유효한 시점이 2개 이상일 때만 대기열에 넣고 4.1초 이후 유휴 상태에서 한 파일씩 저장합니다. 원본 삭제 시 대응하는 무게도 지웁니다.
+- `/history?slot=…&from=…`의 선택 필드 `w`는 해당 페이지와 길이 및 순서가 같은 0.01g 단위 배열입니다. 측정하지 못한 시점은 `null`입니다. 파일이 없거나 검증에 실패하면 필드를 생략합니다. 웹에서는 한 기록의 모든 페이지가 일관될 때만 이 배열을 사용합니다. 기존 브라우저 기록이나 JSON을 연결해도 머신에 업로드하지 않습니다.
+
 ## 허용된 기기 관리 · 0.23
 
 1. 웹에 PIN으로 로그인한 뒤 **홈 → 머신 제어 → 조작 요청**을 누릅니다. 조작 요청은 머신을 작동시키지 않습니다.
@@ -44,6 +51,12 @@
 
 ### 작동 상태와 정지 요청
 
+0.24의 **제어 상태**는 명령 응답과 이후의 상태 조회를 구분합니다.
+
+- `/ctl`의 `accepted`와 `applied_ms`는 LCD가 요청을 처리한 시점을 나타냅니다. 그 뒤에 요청한 `/live`에서 새 메인보드 프레임의 시각 `board_ms`와 동작 상태를 확인합니다. 32비트 밀리초 시계가 순환해도 비교할 수 있습니다.
+- 전체 정지는 추출, 영점 대기, 주입 간 대기, 출수, 스팀 분사가 모두 종료되고 펌프 출력 명령 `pump_cmd`가 0일 때 확인합니다. 스팀 개별 정지 중에는 추출을 계속할 수 있습니다. 0.23 응답에는 보드 시각이 없어 LCD의 다음 상태를 사용합니다.
+- 메인보드의 마지막 응답이 500ms 이상 지났거나 웹 요청이 2.5초 이상 걸리면 그 응답으로 정지를 확정하지 않습니다. 연결이나 권한을 잃어도 미확인 경고는 유지합니다. 전류와 밸브 위치는 직접 측정하지 않습니다.
+
 - 작동 중 `/live`의 `aux`와 시작 직후 `/ctl` 응답은 같은 형식을 사용합니다. `kind`는 `purge`, `flush`, `hot` 중 하나입니다. `id`는 이번 작동을 식별합니다. `ms`와 `limit`은 밀리초, `ml`과 `target`은 mL입니다. 브라우저는 표시에만 마지막 샘플에서 최대 0.5초까지 경과 시간을 보완합니다. 유량계 수치와 종료 여부는 제어기에서 받습니다.
 - 개별 정지는 `pl=23`, `cmd=endpurge | endflush | endhot`, `v=0`, `rev=aux.id`를 사용합니다. 세션과 조작 권한을 확인한 뒤 작동 종류와 식별자가 모두 일치해야 합니다. 이미 끝났거나 다른 작동이 시작되었으면 `changed`로 거절합니다. 이전 요청을 저장하거나 다시 보내지 않습니다.
 - 브루잉 중에는 `/live`의 `brief`로 주입량, 경과 시간과 남은 양을 갱신합니다. 브라우저에 프리셋이 없거나 `rev`가 다르면 `/brew`에서 전체 정보를 가져옵니다. 이전 펌웨어의 응답에 `brief`가 없을 때도 전체 조회를 사용합니다.
@@ -70,7 +83,11 @@
 | `pressure_cap_bar` | 제어기에 적용된 압력 상한(bar)입니다. |
 | `smart_stage` | 1은 `before_drop`, 2는 `after_drop`, 3은 `pressure_limit`, 4는 `low_flow_hold`입니다. |
 
-기존 머신 저장 기록의 형식은 유지합니다. 진단 정보는 브라우저가 실시간 버퍼에서 읽은 데이터에만 있습니다. PC 테스트는 `tests/lcd/caramel.sh`로 준비한 호스트 객체를 사용합니다.
+기존 머신 저장 기록 `hs00`~`hs19`의 형식은 유지합니다. 0.24의 스마트 추출은 슬롯별 보조 파일 `plw00`~`plw19`에 정지 결과를 추가합니다. 기존 무게 전용 파일도 계속 읽습니다. 보조 파일은 슬롯의 시퀀스와 측정값을 확인한 뒤 사용합니다. 슬롯 교체, 손상 또는 누락 시 원래 기록을 표시합니다.
+
+- `/history?slot=…&from=0`의 선택 필드 `smart_result`는 생성 버전, 첫 방울 시각, 종료 사유와 `finish`를 담습니다. 안정 무게를 확인하는 동안 `settling`을 반환하며 웹이 나중에 다시 읽습니다.
+- `finish`의 순서는 목표 시간(초), 목표 무게(0.1g), 정지 시각(ms), 정지 무게(0.1g), 예상 추가량(0.01g), 저울 상태, 안정 무게(0.1g)입니다. 꺼진 목표는 0, 측정하지 못한 무게와 예상 추가량은 -32768입니다. 상태가 `stable`일 때만 안정 무게로 오차를 계산합니다.
+- JSON의 `smart_analysis`는 결과에서 목표 또는 예상값을 뺀 차이를 제공합니다. 측정하지 못한 항목은 `null`입니다. `methods`와 `profile_revisions`에는 관측된 방식과 프로필 변경을 기록합니다. 원본 센서값과 세부 제어 기록은 브라우저에서 실시간 버퍼를 읽어 저장합니다.
 
 ```sh
 python tests/lcd/smart_replay.py /path/to/primus-1798525912701.json --csv replay.csv
@@ -89,6 +106,10 @@ python tests/lcd/smart_replay.py /path/to/primus-1798525912701.json --csv replay
 | `pl=9, bsend` | `rev`가 일치하는 0~2번 프리셋의 주입 설정과 온도를 저장하고 선택합니다. |
 | `pl=12, pick / preset` | 같은 값은 다시 쓰지 않고 선택합니다. `rev`를 제공하면 LCD 잠금 안에서 비교한 뒤 선택합니다. |
 | `pl=9, pset / bset` | 기존 머신 프로필 수정용입니다. 이전 대기열과 호환되도록 `rev`가 없는 요청도 처리합니다. |
+
+개발 버전의 에스프레소 단계 저장은 선택 필드 `linear=1`을 지원합니다. 완전한 단계 설정이 있어야 하며, 기존의 여섯 숫자 중 두 번째는 단계 길이, 세 번째는 직전 목표부터 새 목표까지 변하는 시간입니다. 각 구간은 최소 1초이며 0.5초 단위입니다. 마지막 단계만 목표 도달 후 유지 시간을 포함할 수 있고 전체 길이는 최대 120초입니다. 저장한 표시를 `/prof?i=…`에서 다시 확인할 수 있습니다.
+
+기존 슬롯의 무표시 단계는 목표 0에서 즉시 쉬며, 압력·유량 조건을 목표 도달 후에 확인합니다. 직선 방식은 0까지도 직선으로 변하고, 단계 시작 0.5초 후부터 지정 방향의 종료 조건을 확인합니다. 압력·유량 조건은 250ms, 무게 조건은 150ms 동안 유지되어야 합니다. 현재 파일의 이름 뒤 정렬 공간 3바이트로 직선 방식을 구분하므로 기존 슬롯 크기와 위치는 같습니다. LCD에서 직선 구간에 맞지 않는 단계 시간으로 변경하면 기존 방식으로 돌아갑니다.
 
 - `rev`는 동시 편집 감지를 위한 변경 표식입니다. 로그인, CSRF, Origin, 조작 허용 설정, LCD 화면, 터치, 패들, 동작 상태의 검사는 별도로 유지합니다.
 - 교체할 때 웹은 원본을 다시 읽고 백업을 완료한 뒤 요청합니다. 설정 전송에는 LCD의 범위와 간격 검사를 적용하며, 값이 보정되는 경우 저장 전에 거절합니다. 전송 후 설정과 현재 선택을 다시 읽습니다. 응답이 끊겨도 전송 명령을 자동 재시도하지 않습니다.
@@ -113,7 +134,9 @@ python tests/lcd/smart_replay.py /path/to/primus-1798525912701.json --csv replay
 
 ```sh
 bash tests/lcd/caramel.sh
+bash tests/lcd/linear_profile.sh
 python tests/local_web.py
+python tests/client_store.py
 python tests/commands.py
 python tests/snapshots.py
 python tests/lcd/integrity.py
@@ -126,6 +149,11 @@ python tests/latency.py
 python tests/dashboard_flow.py
 python tests/dashboard_dialogs.py
 python tests/dashboard_layout.py
+python tests/dashboard_timeline.py chromium webkit
+python tests/dashboard_replay.py chromium webkit
+python tests/dashboard_retention.py
+python tests/dashboard_confirmation.py chromium webkit
+python tests/dashboard_analysis.py
 python tests/dashboard_interactions.py chromium webkit
 python tests/dashboard_controls.py
 ENGINE=webkit python tests/dashboard_controls.py
@@ -136,6 +164,8 @@ python tests/dashboard_preview.py chromium webkit
 bash tests/lcd/steam_time.sh
 PL_MOTION=1 python tests/native_dashboard.py chromium webkit
 ```
+
+`linear_profile.sh`는 실제 단계 제어 코드를 PC에서 실행합니다. 저장 후 30초 프로필을 다시 읽어 중간 목표값과 마지막 5초의 유지, 0까지의 하강, 기존 방식의 즉시 정지, 조건에 따른 조기 종료를 검사합니다. `dashboard_timeline.py`는 막대와 점의 독립적인 조절, 시간과 목표값 제한, 터치 취소를 검사합니다. `native_dashboard.py`는 드래그로 편집한 압력과 유량 프로필을 전송하고 다시 읽어 검증합니다. `dashboard_replay.py`는 저장된 기록의 변환을 검사합니다.
 
 `native_dashboard.py`는 브라우저의 요청을 메모리에서 구동한 펌웨어 C 처리기에 직접 전달합니다. 같은 IP의 두 브라우저에서 등록과 삭제, 재시작 후 자동 복구를 검사합니다. `PL_MOTION=1`은 가상 센서와 실제 제어 코드로 웹 버튼 및 LCD 조작 후 상태 변화를 확인합니다. ESP32의 실제 무선 통신과 TLS 지연은 이 검사로 측정할 수 없습니다.
 

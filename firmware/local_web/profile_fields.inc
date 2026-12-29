@@ -78,6 +78,7 @@ static bool read_espresso(const fields_t *f, pl_espresso_t *q)
         if (!whole(f->number[K_K], 1) || !whole(f->number[K_SC], 1)) return false;
         mk_steps_t *st = &q->st;
         st->kind = f->number[K_K] ? SEG_FLOW : SEG_PRESSURE;
+        st->linear = (f->seen & FIELD(K_LINEAR)) != 0;
         st->pmax = f->number[K_M];
         st->wmax = f->number[K_W];
         st->scale = (uint8_t)f->number[K_SC];

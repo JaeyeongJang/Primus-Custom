@@ -45,6 +45,7 @@ static void pl_format(wb_t *b)
     }
     const pl_entry_t *x = (const pl_entry_t *)pjs;
     const mk_shot_t *h = &x->shot;
+    if (x->result == -2) { put(b, "{\"err\":\"settling\"}"); return; }
     if (x->result < 0) { put(b, "{\"err\":\"busy\"}"); return; }
     if (!x->result) { put(b, "{\"empty\":true}"); return; }
     if (h->n > MK_HIST_PTS || !isfinite(h->dur_s) || !isfinite(h->final_g) ||
@@ -58,12 +59,29 @@ static void pl_format(wb_t *b)
     put(b, ",\"drop_ms\":%u,\"r1\":%u,\"r2\":%u,\"r9\":%u,\"pc\":[%u,%u,%u,%u],\"delay\":%u,\"qd\":%u",
         h->sm_fd_ms, h->sm_r1, h->sm_r2, h->sm_r9, h->sm_pc[0], h->sm_pc[1], h->sm_pc[2],
         h->sm_pc[3], h->sm_dly, h->sm_qd);
+    if (x->from==0 && x->smart.id) {
+        const pl_shot_result_t *s=&x->smart;
+        put(b,",\"smart_result\":{\"local\":\"%u.%u\",\"drop_ms\":%lu,\"finish\":[%u,%d,%lu,%d,%d,%u,%d],\"end\":",
+            s->major,s->minor,(unsigned long)s->drop_ms,s->seconds,s->goal10,
+            (unsigned long)s->stop_ms,s->stop10,s->comp100,s->state,s->settled10);
+        put_js(b,s->reason);
+        put(b,"}");
+    }
     if (x->from >= 0) {
         put(b, ",\"from\":%d,\"points\":[", x->from);
         for (int j = x->from; j < h->n && j < x->from + 160; j++)
             put(b, "%s[%u,%u,%u,%u,%u]", j == x->from ? "" : ",", h->t[j], h->p[j],
                 h->f[j], h->sp[j], h->spk[j]);
         put(b, "]");
+        if (x->weighted) {
+            put(b, ",\"w\":[");
+            for (int j=x->from;j<h->n && j<x->from+160;j++) {
+                if (j!=x->from) put(b,",");
+                if (x->grams[j]==UINT16_MAX) put(b,"null");
+                else put(b,"%u",(unsigned)x->grams[j]);
+            }
+            put(b,"]");
+        }
     }
     put(b, "}");
 }

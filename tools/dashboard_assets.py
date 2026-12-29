@@ -37,7 +37,7 @@ def word(text, weight, spacing, y, width=350):
             f'scale({scale:.6f} {-scale:.6f})" d="{pen.getCommands()}"/>')
 
 
-def icons():
+def icons(sizes=(152, 167, 180, 192, 512)):
     from playwright.sync_api import sync_playwright
     mark = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
             '<path fill="#242420" d="M0 0h512v512H0z"/>'
@@ -46,8 +46,9 @@ def icons():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         page = browser.new_page()
-        for size in (167, 180, 192, 512):
-            filename={167:'apple-touch-icon-167x167.png',180:'apple-touch-icon.png'}.get(size,f'icon-{size}.png')
+        for size in sizes:
+            filename=(f'apple-touch-icon-{size}x{size}.png' if size in (152,167)
+                      else 'apple-touch-icon.png' if size==180 else f'icon-{size}.png')
             page.set_viewport_size(dict(width=size, height=size))
             page.set_content('<style>body{margin:0}svg{display:block}</style>'+mark)
             page.screenshot(path=str(D / filename))

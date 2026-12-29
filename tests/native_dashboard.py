@@ -13,6 +13,7 @@ import sys
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
+from profile_gestures import move_target
 
 root = Path(__file__).resolve().parents[1]
 motion = os.getenv('PL_MOTION') == '1'
@@ -186,8 +187,28 @@ def exercise(engine, browser, proc):
         page.click('#newE')
         page.fill('#nm','에티오피아')
         page.fill('#r0_0','2.5')
+        page.click('#stageOptions summary')
+        page.fill('#profileTime','30')
+        page.press('#profileTime','Tab')
+        page.click('.stageBar[data-step="1"]')
+        page.fill('#r1_1','25')
+        page.press('#r1_1','Tab')
         page.select_option('#r1_3','1')
         page.fill('#tg','34')
+        # Move the newly appended bar between the original times. The final
+        # weight condition must travel with its stage and survive C readback.
+        page.click('#add')
+        move_target(page,2,6.5)
+        page.locator('#stepPlot').scroll_into_view_if_needed()
+        x,y,dest=page.locator('.stageBar:last-child').evaluate("""b=>{
+            const r=b.getBoundingClientRect(),x=r.left+parseFloat(b.style.getPropertyValue('--mark'))
+            return [x,r.top+60,x-14*draft.timeline.axisWidth/30]
+        }""")
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(dest,y,steps=8)
+        page.mouse.up()
+        expect(page.locator('#stageRange')).to_have_text('8 – 16초')
         page.click('#save')
         expect(page.locator('#editor')).to_be_hidden()
         expect(page.locator('#detail')).to_contain_text('34.0 g')
@@ -199,13 +220,20 @@ def exercise(engine, browser, proc):
         expect(page.locator('#transfer')).to_be_hidden()
         expect(page.locator('#saved')).to_contain_text('선택을 확인')
         wait("detail?.n==='에티오피아' && profiles.cur===detail.i && detail.s[0][0]===2.5 && detail.tg===34")
+        assert page.evaluate("detail.linear===1 && detail.s.map(s=>s.slice(0,3))")==[[2.5,8,8],[6.5,8,8],[9,14,9]]
+        assert page.evaluate("equal(curve(detail)[0].slice(-2),[[25,9],[30,9]])")
+        page.click('#editE')
+        expect(page.locator('#profileTime')).to_have_value('30')
+        assert page.evaluate("stageTimes(draft.timeline.rows)")==[8,16,25]
+        expect(page.locator('#holdHint')).to_contain_text('25–30초')
+        page.click('#cancel')
         created=page.evaluate("profiles.cur")
         assert page.evaluate('profiles.list.length')==original+1
         page.click('#mineE')
         page.click('#cloneE')
         page.fill('#nm','유량 테스트')
         page.select_option('#kind','1')
-        page.fill('#r1_0','4')
+        move_target(page,2,4)
         page.click('#save')
         expect(page.locator('#profiles [data-recipe]')).to_have_count(2)
         page.fill('#findE','유량')
@@ -215,6 +243,7 @@ def exercise(engine, browser, proc):
         page.click('#sendNow')
         expect(page.locator('#transfer')).to_be_hidden()
         wait(f"detail?.n==='유량 테스트' && profiles.cur==={created} && detail.k===1 && detail.tg===34")
+        assert page.evaluate("detail.linear===1 && detail.s.map(s=>s.slice(0,3))")==[[2.5,8,8],[6.5,8,8],[4,14,9]]
         assert page.evaluate('profiles.list.length')==original+1
         assert requests.count(('/ctl',200))==4
         page.click('nav [data-tab=brew]')
@@ -342,6 +371,11 @@ def exercise(engine, browser, proc):
         other.wait_for_function(f'()=>connected&&live.ctl&&live.client==={peer_code}&&info?.edit')
         assert page.evaluate(refused)
         assert requests.count(('/ctl',200))==before and not errors,errors
+        # Both tabs are still polling at teardown. Drain the current reads
+        # before closing HTTPS sockets while the loopback host is writing.
+        for p in (page,other):
+            p.evaluate("async()=>{leaving=true;clearTimeout(timer);await wire}")
+        assert not errors,errors
         peer.close()
         print('PASS',engine,'two browsers on one IP, expiration, pause, deletion, independent rights after restart')
     except Exception:
@@ -368,6 +402,8 @@ def check_motion(page, lcd, wait, requests):
         count=requests.count(('/ctl',200))
         button.click(delay=600 if hold else 40)
         wait('!motionPending && ('+until+')')
+        wait("controlCheck?.done && controlCheck.confirmed")
+        assert page.evaluate("Number.isInteger(controlCheck.applied)&&laterTick(live.board_ms,controlCheck.applied)")
         assert requests.count(('/ctl',200))==count+1, name
 
     page.set_viewport_size({'width':1366,'height':1170})

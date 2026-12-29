@@ -22,6 +22,10 @@ bool nk_mirror_on(void);
 void nk_mirror_forget(void);
 bool nk_mirror_ctl_set(bool allowed);
 bool nk_mirror_ctl(void);
+bool nk_mirror_paused(void);
+typedef enum { PL_CLIENT_OK, PL_CLIENT_EXPIRED, PL_CLIENT_FULL, PL_CLIENT_READ,
+    PL_CLIENT_WRITE, PL_CLIENT_VERIFY, PL_CLIENT_MIGRATE } pl_client_issue_t;
+pl_client_issue_t nk_mirror_client_issue(void);
 unsigned nk_mirror_saved(void);
 unsigned nk_mirror_code(uint32_t id);
 unsigned nk_mirror_devices(pl_device_t out[PL_DEVICE_ROWS]);
@@ -29,7 +33,7 @@ bool nk_mirror_device_change(uint32_t id,bool approve);
 const char *nk_mirror_addr(void);
 bool nk_mirror_qr_local(char *url, size_t size, int *left_s);
 const char *nk_mirror_pin(void);
-void nk_mirror_pin_new(void);
+bool nk_mirror_pin_new(void);
 int nk_mirror_viewers(void);
 
 #ifdef __cplusplus

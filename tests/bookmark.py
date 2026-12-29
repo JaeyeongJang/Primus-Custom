@@ -42,7 +42,8 @@ class Site(MockLCD):
             if name=='primus.html' and self.server.failures:
                 self.server.failures-=1
                 return self.send('busy',503)
-            return self.send(gzip.compress(files[name]),mime=MIME[name].split(';')[0])
+            raw=files[name]
+            return self.send(raw if name.endswith('.png') else gzip.compress(raw),mime=MIME[name].split(';')[0])
         super().do_GET()
 
 

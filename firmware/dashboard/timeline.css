@@ -1,0 +1,79 @@
+/* Espresso editor. The chart and one shared set of fields stay in place
+   while the selected endpoint changes. Keep touch scrolling off the bars. */
+.profileMeta{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr);gap:12px}
+.profileMeta>label:only-child{grid-column:1/-1}
+#fields .timeline .stepsBar{margin-top:15px}
+#fields .timeline h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+#fields .timeline #stepCount{font-weight:400;color:var(--secondary);margin:0}
+#fields .timeline #add{width:auto;flex:none;padding-inline:13px;color:var(--olive)}
+.timeline #recordCurve{margin:10px 0 0}
+#stepPlot{height:226px;position:relative;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stepGrid,#stepCurve,#stepBars{position:absolute;inset:0;width:100%;height:100%}
+#stepGrid,#stepCurve{pointer-events:none;overflow:visible;font-size:11px}
+#stepGrid text{font-variant-numeric:tabular-nums}
+#stepGrid text:first-child{font-weight:700}
+#stepBars{touch-action:pan-y;--dot-hit:26px}
+@media(any-pointer:coarse){#stepBars{--dot-hit:40px}}
+.stageBar{position:absolute;top:0;bottom:24px;background:none;touch-action:none;cursor:ew-resize;--bar:#968d82}
+#stepBars .stageBar:active{transform:none}
+.stageBar:before,.stageDot,.stageBar span{position:absolute;left:var(--mark);touch-action:none}
+.stageBar:before{content:"";top:42px;bottom:3px;width:2px;background:var(--bar);opacity:.65;transform:translateX(-50%);pointer-events:none}
+.stageBar span{display:grid;place-items:center;white-space:nowrap;background:var(--paper);border:1px solid var(--bar);border-radius:20px;color:var(--secondary);transform:translate(-50%,-50%);z-index:1}
+/* A large transparent touch surface stays within the neighbouring bars'
+   midpoints. Only the centered circle is painted. */
+.stageDot{top:var(--dot);width:min(var(--dot-width),var(--dot-hit));height:var(--dot-hit);cursor:ns-resize;transform:translate(-50%,-50%);border-radius:50%}
+.stageDot:after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:12px;height:12px;border:2px solid var(--series);border-radius:50%;background:var(--paper);pointer-events:none}
+.stageBar span:empty{display:none}
+.stageBar.packed[aria-pressed=false]:before{width:1px;opacity:.35}
+.stageBar.packed[aria-pressed=false] .stageDot:after{width:8px;height:8px;border-width:1px}
+.stageBar[aria-pressed=true]{z-index:1;--bar:var(--series)}
+.stageBar[aria-pressed=true] span{color:white;background:var(--bar)}
+.stageBar[aria-pressed=true]:before{width:3px;opacity:1}
+.stageBar[aria-pressed=true] .stageDot:after{width:15px;height:15px;background:var(--bar);border-color:var(--paper);box-shadow:0 0 0 1px var(--bar)}
+@media(hover:hover){.stageBar:hover{--bar:var(--series)}.stageBar:hover span{border-width:2px}.stageDot:hover:after{outline:4px solid color-mix(in srgb,var(--series) 16%,transparent)}}
+#stepPlot[data-drag=time] .stageDot{cursor:ew-resize}
+#stepPlot[data-drag=value] .stageBar{cursor:ns-resize}
+#stepPlot[data-drag=value] [aria-pressed=true] .stageDot:after{outline:6px solid color-mix(in srgb,var(--series) 20%,transparent)}
+#stepReadout{position:absolute;z-index:3;pointer-events:none;white-space:nowrap;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:18px;padding:4px 9px;background:var(--series);color:white;border-radius:var(--control-radius)}
+.stageCaption{display:flex;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--secondary);margin-top:4px}
+.stageCaption .legend{margin:0;gap:12px}
+.stageCaption .plannedKey,#holdHint{color:var(--series)}
+#holdHint{font-weight:700;font-variant-numeric:tabular-nums}
+#holdHint:empty{display:none}
+#stagePanel .inputs{grid-template-columns:repeat(6,minmax(0,1fr))}
+#stagePanel .inputs>label{grid-column:span 2}
+#stagePanel .inputs>label:nth-child(-n+2){grid-column:span 3}
+@media(min-width:701px){.inputs.profileLimits{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#steps #stagePanel{padding:10px 14px 16px;margin:12px 0 0;border-radius:var(--card-radius)}
+#stagePanel legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.stageToolbar{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--coffee)}
+.stageToolbar strong{min-width:45px;text-align:center;white-space:nowrap}
+.stageToolbar output{color:var(--secondary);font-size:13px;padding-left:8px}
+.stageToolbar button{display:grid;place-items:center;height:40px;width:40px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:var(--control-radius)}
+.stageToolbar #previousStage svg{transform:rotate(180deg)}
+.stageToolbar .dropStep{display:flex;position:static;width:auto;margin-left:auto;color:#98472e}
+#stageNote:empty{display:none}
+#fields .timeline+#stageOptions{margin-top:14px}
+#stageOptions summary .sub,#fields details summary .sub{margin:0}
+@media(max-width:700px){
+ #stepPlot{height:192px}
+ #stepGrid{font-size:10px}
+ #fields .timeline .stepsBar{margin-top:12px}
+ #steps #stagePanel{padding:8px 10px 12px}
+ .stageToolbar{gap:5px;margin:0 0 10px}
+ .stageToolbar output{font-size:12px;padding-left:2px}
+ #stagePanel .inputs{gap:10px 7px}
+ #stagePanel label{font-size:12px}
+ #stagePanel select{padding:0 3px;font-size:14px}
+ .profileMeta{grid-template-columns:minmax(0,1fr) 96px;gap:8px}
+ #stepHelp{font-size:11px}
+}
+@media(max-width:389px){
+ #fields .timeline .stepsBar h3{gap:0 6px}
+ #fields .timeline #add{padding-inline:9px}
+ #stagePanel .inputs>label{grid-column:span 3}
+ #stagePanel .inputs>label:last-child{grid-column:1/-1}
+ .stageToolbar .dropStep{font-size:0;gap:0;width:40px;justify-content:center}
+ .stageToolbar strong{min-width:36px;font-size:13px}
+}
+@media(max-height:560px){#stepPlot{height:162px}}

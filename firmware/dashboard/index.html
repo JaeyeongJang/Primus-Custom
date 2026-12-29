@@ -11,12 +11,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/a/app.webmanifest">
 <link rel="icon" type="image/png" href="/a/icon-192.png">
+<link rel="apple-touch-icon" sizes="512x512" type="image/png" href="/a/icon-512.png">
+<link rel="apple-touch-icon" sizes="152x152" type="image/png" href="/a/apple-touch-icon-152x152.png">
 <link rel="apple-touch-icon" sizes="167x167" type="image/png" href="/a/apple-touch-icon-167x167.png">
 <link rel="apple-touch-icon" sizes="180x180" type="image/png" href="/a/apple-touch-icon.png">
 <title>Primus · 로컬 대시보드</title>
 <style>/*base.css*/
 /*style.css*/
-/*traces.css*/</style>
+/*traces.css*/
+/*timeline.css*/</style>
 </head>
 <body>
 <header>
@@ -36,13 +39,13 @@
  <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
  <p id="saved" role="status"></p>
  <article id="library" hidden>
-  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.23</div>
+  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL __PL_VERSION__</div>
   <h1>내 프리머스</h1><p id="libraryMsg" class="sub"></p>
   <div class="tools"><button class="action" data-tab="history" data-icon="history">추출 기록 보기</button><button class="soft" data-tab="espresso" data-icon="cup">에스프레소</button><button class="soft" data-tab="brew" data-icon="filter">브루잉</button></div>
  </article>
  <section id="home" hidden>
   <div class="intro">
-   <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL 0.23</div>
+   <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL __PL_VERSION__</div>
     <div class="titleLine"><h1 id="state">상태 확인 중</h1><span id="eta"></span><span id="lcd"></span></div>
     <p class="sub" id="reason"></p>
    </div>
@@ -53,6 +56,7 @@
     <div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill dot" id="phase"></span></div>
     <p class="sub" id="caption"></p>
     <div id="metrics" class="metrics"></div>
+    <div id="liveAnalysis" aria-live="polite"></div>
     <div id="liveTraces" class="traces"></div>
     <div class="wandPanel" id="liveSteam" hidden></div>
     <div id="monitorFoot" class="flex sub"></div>
@@ -77,6 +81,12 @@
       <button type="button" disabled data-motion="flush" data-icon="flush"><span>물흘리기</span><small id="flushTime"></small></button>
       <button type="button" disabled data-motion="hot" data-icon="hot"><span>온수</span><small id="hotDose"></small></button>
      </div>
+     <details id="controlDetails">
+      <summary>제어 상태<span id="controlSummary" role="status">확인 중</span></summary>
+      <div id="controlRows"></div>
+      <p id="controlReason"></p>
+      <p>전체 정지는 추출과 스팀 분사, 출수를 멈춥니다. 예열 설정은 유지됩니다.</p>
+     </details>
     </article>
     <article class="scaleBox"><div id="scale"></div>
      <button type="button" id="autoTare" role="switch" aria-checked="false" aria-describedby="autoHint" disabled>
@@ -168,8 +178,12 @@
 <script>/*app.js*/
 /*steam.js*/
 /*traces.js*/
+/*analysis.js*/
 /*collection.js*/
+/*replay.js*/
+/*timeline.js*/
 /*editor.js*/
+/*control.js*/
 /*records.js*/
 /*sync.js*/</script>
 </body>

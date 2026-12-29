@@ -8,8 +8,8 @@ static void pl_auto(uint32_t now)
     if (up_freed || cur!=M_HOME || ask_o || !g_prefs.wifi_on || !pl_idle() ||
         hal_touch_count() || (ui_naoken_touch_ms && now-ui_naoken_touch_ms<5000u) ||
         hal_wifi_status(NULL)!=2) return;
-    if (up_st==2 && up_n==1 && pl_notified!=pl_minor) {
-        pl_notified=pl_minor;
+    if (up_st==2 && up_n==1 && pl_notified!=pl_release) {
+        pl_notified=pl_release;
         ask("새 펌웨어",fmt("Primus Local %s\n업데이트 화면을 열까요?",UPL[0].ver),
             LV_SYMBOL_DOWNLOAD,pl_details);
         return;

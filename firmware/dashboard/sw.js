@@ -1,6 +1,6 @@
 // Public shell only. Keep session, PIN, measurements and commands network-only.
 const prefix='primus-ui-', cache=prefix+'__REVISION__'
-const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png','apple-touch-icon-167x167.png','apple-touch-icon.png','regular.woff2','bold.woff2']
+const files=['primus.html','check.html','app.webmanifest','apple-touch-icon-152x152.png','apple-touch-icon-167x167.png','apple-touch-icon.png','icon-192.png','icon-512.png','regular.woff2','bold.woff2']
 const urls=files.map(path=>new URL(path,self.location.href).href)
 const fingerprints=__FINGERPRINTS__
 const copies=new Map()
@@ -12,11 +12,17 @@ async function acceptCopy(body){
  const i=files.findIndex(name=>name.endsWith('.html')&&fingerprints[name]===hash)
  if(i>=0)copies.set(urls[i],bytes)
 }
-async function download(c,url){
+async function download(c,url,serve=false){
+ // Return the same response to this client even if a newer worker takes
+ // over and retires our cache between put() and a second match().
+ async function store(r){
+  await c.put(url,serve?r.clone():r)
+  if(serve)return r
+ }
  const bytes=copies.get(url)
  if(bytes){
   copies.delete(url)
-  return c.put(url,new Response(bytes,{headers:{'Content-Type':'text/html; charset=utf-8',
+  return store(new Response(bytes,{headers:{'Content-Type':'text/html; charset=utf-8',
    'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}}))
  }
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
@@ -31,7 +37,7 @@ async function download(c,url){
   }
   if(!r)r=await fetch(url,{...request,cache:'reload'})
   if(!r.ok)throw Error('Missing app asset')
-  await c.put(url,r)
+  return await store(r)
  }finally{clearTimeout(timer)}
 }
 async function fill(){
@@ -48,10 +54,14 @@ async function fill(){
 }
 // Swap the complete public shell for the next navigation. Never reload an
 // open editor or a live graph, and never proxy authenticated API requests.
-self.addEventListener('install',e=>e.waitUntil(fill().then(()=>self.skipWaiting())))
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ try{await fill()}
+ catch(error){await caches.delete(cache);throw error}
+ await self.skipWaiting()
+})()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
- for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k)
  await self.clients.claim()
+ for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k)
 })()))
 self.addEventListener('message',e=>{
  if(e.data?.type==='initial-shell'&&self.registration.installing){
@@ -77,13 +87,12 @@ self.addEventListener('fetch',e=>{
   const c=await caches.open(cache)
   const page=await c.match(key)
   if(page)return page
-  try{await download(c,key)}
+  try{return await download(c,key,true)}
   catch(error){
    // A bookmark can outlive just its cached PIN page.
    if(req.mode==='navigate'&&key===urls[1]&&await c.match(urls[0]))
     return Response.redirect(urls[0],302)
    throw error
   }
-  return c.match(key)
  })().catch(()=>fetch(req)))
 })

@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT/'tools'))
+from primus_version import VERSION, OUTPUT
 source_mode = __name__ != '__main__' or sys.argv[1:] == ['--source']
 if source_mode:
     # Run after firmware.prepare() without invoking the ESP32 toolchain.
@@ -20,7 +22,7 @@ if source_mode:
     pages = {'/a/'+name: gzip.compress((web/name).read_bytes(),mtime=0)
              for name in ('check.html','primus.html')}
 else:
-    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next((ROOT/'build/release23').glob('*.bin')).read_bytes()
+    image = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else next(OUTPUT.glob('*.bin')).read_bytes()
     version = re.search(rb'NKBUILD:(\d{8}_\d+_\d+_T)\0', image)[1].decode()
     pages = {}
     for m in re.finditer(b'\x1f\x8b\x08\x00\x00\x00\x00\x00', image):
@@ -37,7 +39,7 @@ else:
 assert len(pages) == 2
 for page in pages.values():
     assert not re.search(rb'/a/(?:check|primus)\.html\?', gzip.decompress(page))
-assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes().replace(
+assert gzip.decompress(pages['/a/check.html']) == (ROOT/'firmware/check.html').read_bytes().replace(b'__PL_VERSION__',VERSION.encode()).replace(
     b'/*base.css*/',(ROOT/'firmware/dashboard/base.css').read_bytes()).replace(
     b'/*session.js*/',(ROOT/'firmware/dashboard/session.js').read_bytes()).replace(
     b'/*latency.js*/',(ROOT/'firmware/dashboard/latency.js').read_bytes()).replace(
@@ -49,8 +51,15 @@ import importlib.util
 spec = importlib.util.spec_from_file_location('shell_assets', ROOT/'tools/pwa.py')
 shell = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shell)
-static_files = {'/a/'+name:(gzip.compress(raw),shell.MIME[name].split(';')[0])
-                for name,raw in shell.assets().items() if not name.endswith('.html')}
+assets = shell.assets()
+if source_mode:
+    # A stale prepared page cannot pass the current worker's integrity check.
+    # Fail before starting a browser instead of timing out on offline setup.
+    for path, data in pages.items():
+        assert gzip.decompress(data) == assets[path.rsplit('/',1)[1]], (
+            path + ' is stale. Regenerate the web sources with firmware.prepare() before testing.')
+static_files = {'/a/'+name:(raw if name.endswith('.png') else gzip.compress(raw),shell.MIME[name].split(';')[0])
+                for name,raw in assets.items() if not name.endswith('.html')}
 
 
 class MockLCD(BaseHTTPRequestHandler):
@@ -64,7 +73,7 @@ class MockLCD(BaseHTTPRequestHandler):
         self.send_response(status)
         if cookie:
             self.send_header('Set-Cookie', cookie+'; Path=/; HttpOnly; SameSite=Lax')
-        if compressed:
+        if compressed and mime!='image/png':
             self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Type', mime+'; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -94,7 +103,7 @@ class MockLCD(BaseHTTPRequestHandler):
                 self.server.tared=True
             return self.send(json.dumps(dict(ok=True,cmd=cmd,code='sent' if cmd=='tare' else 'selected',v=req['v'])))
         if cmd=='pset':
-            assert req['v']==8 and 'tg' not in req and req['s'].startswith('2.5,5,') and req['s'].endswith(',1,1,37')
+            assert req['v']==8 and 'tg' not in req and req['linear']==1 and req['s'].startswith('2.5,5,5,') and req['s'].endswith(',1,1,37')
             self.server.goal=37
         elif cmd=='bset':
             assert req['v']==2 and req['bt']==94 and req['bp']=='35,0,3,0;100,25,4,2.5'
@@ -168,7 +177,7 @@ class MockLCD(BaseHTTPRequestHandler):
             # Editing slot 8 cannot alter a cached Classic recipe in slot 3.
             goal = s.goal if i == 8 else 40
             return response(**next(item for item in p if item['i']==i),pi=[1,0,2,1,4,0,2],
-                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if i==3 or goal==36 else 2.5,5,1,0,0,0],[9,25,2,1,1,goal]])
+                m=10,k=0,sc=1,w=40,mlo=3,mhi=12,linear=int(i==8 and goal!=36),gt=30,g=[min(9,max(1,i/5)) for i in range(60)],gf=0,gb=[5,15],s=[[3 if i==3 or goal==36 else 2.5,5,1 if i==3 or goal==36 else 5,0,0,0],[9,25,2,1,1,goal]])
         if path=='/brew':
             if s.mode=='b':s.el+=0.4
             return response(cur=s.preset,ps=[dict(n=2,t=s.temp if i==2 else 90+i,g=[35,80+10*i],s=[0,25],f=[3,4],ri=[0,2.5],ro=[2.5,2.5]) for i in range(3)],
@@ -222,7 +231,7 @@ def run(browser, origin, server):
     expect(page).to_have_url(origin+'/a/primus.html')
     expect(page.locator('#status')).to_have_attribute('href','/a/check.html')
     expect(page.locator('#status')).to_contain_text('연결됨')
-    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL 0.23')
+    expect(page.locator('.eyebrow').first).to_contain_text('LOCAL '+VERSION)
     expect(page.locator('#scale')).to_contain_text('76%')
     expect(page.locator('#selection')).to_contain_text('프리셋 2')
     expect(page.locator('#scale')).to_contain_text('31.4')
@@ -247,12 +256,15 @@ def run(browser, origin, server):
     tab('espresso')
     expect(page.locator('#detail')).to_contain_text('에티오피아 내추럴')
     page.click('#editE')
+    page.click('.stageBar:last-child')
     page.fill('#tg','37')
     page.locator('#editor').screenshot(path=str(ROOT/'build/editor12.png'))
+    page.click('.stageBar:first-child')
     page.fill('#r0_0','2.5')
     page.click('#save')
     expect(page.locator('#saved')).to_contain_text('다시 읽어 확인')
     page.click('#editE')
+    page.click('.stageBar:last-child')
     page.fill('#tg','38')
     server.goal=39
     page.click('#save')
@@ -347,7 +359,7 @@ def run(browser, origin, server):
     expect(page.locator('#tareMsg')).to_contain_text('0 g 수신 미확인',timeout=6500)
     assert server.posts==11 and not errors,(server.posts,errors)
     page.close()
-    print('PASS', 'prepared pages' if source_mode else 'v0.23 BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
+    print('PASS', 'prepared pages' if source_mode else 'v'+VERSION+' BIN', 'unversioned URLs, PIN, scale + disconnect, profiles, 265-point shot, brew, machine history, local history, mobile, reconnect, receipt tests, profile writes, tare and both selection readbacks')
 def init_mock(server):
     server.dev='ffeeddcc99887766'
     server.selected=8;server.preset=1;server.tared=False;server.tare_start=1

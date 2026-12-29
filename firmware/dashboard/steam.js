@@ -19,6 +19,15 @@ const steamUsageLabel=w=>({short:'짧은 분사',pending:'분사 확인 중',unk
 let steamLog=[],wandBoot=0,wandNext=0,wandSaved=0,selectedSteam='',wandError=''
 const steamKey=r=>r.boot+'-'+r.session
 const steamOpen=r=>r?.status==='running'||r?.status==='recovering'
+// A burst of purges must not evict milk steaming from a retained shot.
+// Keep the two unlinked histories bounded independently. A running shot
+// can still be absent from the committed directory in another tab.
+function retainedSteam(rows,shots=history){
+ const drives=new Set([...shots,run].filter(r=>r?.driveId&&r.steamBoot).map(r=>r.steamBoot+'-'+r.driveId))
+ let short=0,solo=0
+ return rows.filter(w=>w.driveIds.some(id=>drives.has(w.boot+'-'+id))||
+  (steamUsage(w)==='short'?++short:++solo)<=20)
+}
 function captureSteam(l){
  const w=l.wand
  if(!w||!Number.isInteger(w.boot)||!Number.isInteger(w.from)||!Number.isInteger(w.total)||
@@ -42,7 +51,7 @@ function captureSteam(l){
    if(steamOpen(steamLog[0])){steamLog[0].partial=true;steamLog[0].status='interrupted'}
    r={session,boot:w.boot,start_ms:start,time:Date.now()-((l.uptime_ms-start)>>>0),
       points:[],partial:!!ms,duration_ms:null,min_c:null,recovery_ms:null,driveIds:[]}
-   steamLog.unshift(r);steamLog.length=Math.min(20,steamLog.length)
+   steamLog.unshift(r)
   }
   if(pos<=r.lastIndex)continue
   if(r.points.length&&pos!==r.lastIndex+1)r.partial=true
@@ -55,6 +64,7 @@ function captureSteam(l){
   r.points.push([ms,temp<0?null:temp,goal||null,duty/10,level,steamPhases[state],drive||null])
   r.status=steamPhases[state];r.lastIndex=pos;changed=true
  }
+ if(changed&&steamLog.length>20)steamLog=retainedSteam(steamLog)
  wandNext=Math.max(wandNext,w.from+w.rows.length)
  if(changed&&(!steamOpen(steamLog[0])||Date.now()-wandSaved>1000))saveSteam()
 }

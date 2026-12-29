@@ -24,6 +24,31 @@ static uint32_t pl_espresso_rev(int i, const mk_steps_t *st)
     return pl_revision(rev, st, sizeof *st);
 }
 
+/* At most one revision calculation per active profile/drive. A browser
+ * first opened after completion must not attribute a newly edited preset
+ * to an old trace. Do not expose a revision for paddle or smart drives. */
+static void pl_capture_profile(void)
+{
+    static uint32_t last, origin, revision;
+    static int slot=-1;
+    const pl_drive_batch_t *d=&Q.drive;
+    if (!d->id || d->brew || d->smart || !d->n) return;
+    if (d->running && d->rows[d->n-1].mode==2 &&
+        (last!=d->id || origin!=d->origin_ms || slot!=g_prefs.profile)) {
+        int i=g_prefs.profile;
+        if (i<0 || i>=PROFILE_COUNT) return;
+        const mk_steps_t *st=pl_steps(i);
+        if (!st) return;
+        revision=pl_espresso_rev(i,st);
+        last=d->id; origin=d->origin_ms; slot=i;
+    }
+    if (last==d->id && origin==d->origin_ms && slot==g_prefs.profile) {
+        Q.profile_slot=(unsigned)slot;
+        Q.profile_rev=revision;
+        Q.have_profile=true;
+    }
+}
+
 static bool pl_unchanged(bool espresso, int i, const char *p)
 {
     if (i < 0 || i >= (espresso ? PROFILE_COUNT : 3)) return false;
@@ -95,6 +120,7 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
             for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
             se->cmd_ms=now?now:1u;
             Q.kind=R_CTL;Q.c_ok=true;
+            Q.applied_ms=hal_millis();
             strcpy(Q.c_cmd,cmd);strcpy(Q.c_code,"accepted");
             return;
         }
@@ -115,6 +141,7 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
                 for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
                 se->cmd_ms=now?now:1u;
                 Q.kind=R_CTL;Q.c_v=0;Q.c_ok=pl_operate(op,(op==32||op==64)?&se->water_id:&se->steam_id);
+                Q.applied_ms=hal_millis();
                 if(Q.c_ok&&(op==8||op==32||op==64))ctrl_web_aux(&Q.aux);
                 strcpy(Q.c_cmd,names[i]);strcpy(Q.c_code,Q.c_ok?"accepted":"busy");
                 Q.c_msg[0]=0;

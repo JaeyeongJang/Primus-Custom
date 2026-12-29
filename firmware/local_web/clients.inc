@@ -12,6 +12,7 @@ typedef struct {
 } grants_t;
 static grants_t grants;
 static bool bound;
+#include "client_store.inc"
 static const char *cookie_value(const char *,const char *);
 
 static void drop_actions(ses_t *s)
@@ -38,12 +39,10 @@ static void clients_load(void)
     grants_t saved={0};
     bound=false;
     memset(&grants,0,sizeof grants);
-    if(!hal_nvs_nk_read(PL_CLIENT_KEY,&saved,sizeof saved) ||
-       saved.version!=1 || saved.count>PL_CLIENTS || saved.paused>1)return;
-    for(unsigned i=0;i<saved.count;i++){
-        const grant_t *g=&saved.item[i];
-        if(!g->id||!g->model||g->model>PL_MODELS||g->proof[32]||!g->proof[0])return;
-    }
+    client_hold=false;
+    client_unreadable=!client_restore(&saved);
+    client_issue=client_unreadable?PL_CLIENT_READ:PL_CLIENT_OK;
+    if(client_unreadable){hal_log("primus: device list read failed");return;}
     grants=saved;
 }
 
@@ -51,7 +50,7 @@ static void clients_bind(void)
 {
     const char *root=issuer_id();
     bound=false;
-    if(!root||!*root||!dev_ok)return;
+    if(client_unreadable||!root||!*root||!dev_ok)return;
     wp_load();
     char context[112],identity[33];
     int n=snprintf(context,sizeof context,"primus-ctl1|%s|%s",dev_id,root);
@@ -65,11 +64,12 @@ static void clients_bind(void)
     bound=true;
 }
 
-static bool clients_save(const grants_t *next)
+/* A failed revocation must not leave starts enabled for this boot.
+ * Clearing tickets cannot cause a pending command to execute on resume. */
+static void client_pause_on_error(void)
 {
-    if(!hal_nvs_nk_write(PL_CLIENT_KEY,next,sizeof *next))return false;
-    grants=*next;
-    return true;
+    client_hold=true;
+    for(int i=0;i<NK_MIRROR_MAX;i++)drop_actions(&ses[i]);
 }
 
 static void client_proof(const char *cookie,char out[33])
@@ -121,7 +121,7 @@ static void client_present(ses_t *s,const fw_mreq_t *rq)
 
 bool nk_mirror_ctl(void)
 {
-    return on&&bound&&grants.count&&!grants.paused;
+    return on&&bound&&grants.count&&!nk_mirror_paused();
 }
 
 static bool client_allowed(const ses_t *s)
@@ -131,10 +131,16 @@ static bool client_allowed(const ses_t *s)
 
 bool nk_mirror_ctl_set(bool allowed)
 {
-    if(!on||!grants.count)return false;
+    client_issue=client_unreadable?PL_CLIENT_READ:PL_CLIENT_EXPIRED;
+    if(!on||(allowed&&!bound)||!grants.count)return false;
     grants_t changed=grants;
     changed.paused=!allowed;
-    if(changed.paused!=grants.paused&&!clients_save(&changed))return false;
+    if((client_hold||changed.paused!=grants.paused)&&!clients_save(&changed)){
+        if(!allowed)client_pause_on_error();
+        return false;
+    }
+    client_issue=PL_CLIENT_OK;
+    client_hold=false;
     if(!allowed)for(int i=0;i<NK_MIRROR_MAX;i++)drop_actions(&ses[i]);
     return true;
 }
@@ -181,10 +187,12 @@ static bool client_request(ses_t *s,unsigned model,char cookie[33])
  * the row number, which can change while a confirmation dialog is open. */
 bool nk_mirror_device_change(uint32_t id,bool approve)
 {
-    if(!id)return false;
+    client_issue=client_unreadable?PL_CLIENT_READ:PL_CLIENT_EXPIRED;
+    if(!id||client_unreadable)return false;
     grants_t changed=grants;
     if(approve){
-        if(!on||!bound||grants.count>=PL_CLIENTS)return false;
+        if(!on||!bound)return false;
+        if(grants.count>=PL_CLIENTS){client_issue=PL_CLIENT_FULL;return false;}
         for(int i=0;i<NK_MIRROR_MAX;i++){
             ses_t *s=&ses[i];
             if(!requested(s)||s->client!=id)continue;
@@ -202,7 +210,8 @@ bool nk_mirror_device_change(uint32_t id,bool approve)
     --changed.count;
     memmove(&changed.item[i],&changed.item[i+1],(changed.count-i)*sizeof(grant_t));
     memset(&changed.item[changed.count],0,sizeof(grant_t));
-    if(!clients_save(&changed))return false;
+    if(!clients_save(&changed)){client_pause_on_error();return false;}
+    if(!grants.count)client_hold=false;
     for(int k=0;k<NK_MIRROR_MAX;k++){
         ses_t *s=&ses[k];
         if(s->client!=id)continue;

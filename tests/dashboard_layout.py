@@ -106,13 +106,16 @@ def exercise(engine):
     p.click('nav [data-tab=espresso]')
     p.click('#newE')
     p.fill('#nm','한 단계')
-    expect(p.locator('#steps fieldset')).to_have_count(2)
+    expect(p.locator('#steps fieldset')).to_have_count(1)
+    expect(p.locator('.stageBar')).to_have_count(2)
     p.click('#add')
     p.fill('#r2_0','6.5')
     p.select_option('#r2_3','1')
     p.fill('#tg','35')
+    p.click('.stageBar[data-step="1"]')
     p.click('[aria-label="2단계 삭제"]')
     assert p.input_value('#r1_0')=='6.5' and p.input_value('#tg')=='35'
+    p.click('.stageBar[data-step="0"]')
     p.click('[aria-label="1단계 삭제"]')
     expect(p.locator('.dropStep')).to_be_disabled()
     assert p.input_value('#r0_0')=='6.5' and p.input_value('#tg')=='35'

@@ -98,7 +98,7 @@ void smart_replay(uint32_t *now, float *grams, bool *offline)
     if (getenv("RUNOFF")) {
         int kind=atoi(getenv("RUNOFF"));
         for (int mode=1;mode<=4;mode++) {
-            if (mode>1)pl_trace_start(false);
+            if (mode>1){pl_smart_origin=false;pl_trace_start(false);}
             S.act=ACT_BREW; S.phase=PH_MAIN; S.paddle_mode=mode>=3;
             S.paddle=S.paddle_mode?.75f:0; S.sp_kind=mode==3?SEG_PRESSURE:SEG_FLOW;
             S.scale=kind!=PL_NO_SCALE; S.taring=false;
@@ -125,8 +125,17 @@ void smart_replay(uint32_t *now, float *grams, bool *offline)
             ctrl_drive_read(&b,0,0);
             assert(b.finish.state==kind && b.finish.stop_ms==5000 && b.total==51 && b.n==48);
             assert(b.rows[0].mode==mode && b.rows[0].paddle10==(mode>=3?750:0));
+            assert(b.smart==(mode==1));
             assert(b.rows[0].net10==(kind==PL_NO_SCALE?INT16_MIN:345));
             assert(b.finish.seconds==(mode==1?30:0));
+            if (mode==1) {
+                pl_shot_result_t archived;
+                assert(ctrl_smart_result(&archived));
+                assert(archived.state==kind && archived.id==b.id && archived.stop_ms==5000);
+                assert(archived.seconds==30 && archived.goal10==360);
+                assert(archived.major==PL_MAJOR && archived.minor==PL_MINOR);
+                assert(archived.settled10==b.finish.settled10 && !strcmp(archived.reason,"예측 정지"));
+            }
             if(kind==PL_STABLE){
                 assert(b.finish.settled10==360 && b.finish.stop10==345 && b.finish.comp100==150);
                 assert(b.finish.n==39 && b.finish.ms[38]==3900);

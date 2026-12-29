@@ -144,7 +144,9 @@ const char *pl_save_espresso(int i, pl_espresso_t *q, const char **why)
     #define SNAP(x, lo, hi, step) pl_snapped((x), PL_ROUND(x, lo, hi, step), &adjusted)
 #include "native/espresso_validate.inc"
     #undef PL_ROUND
-    if (q->select) {
+    if (q->has_st && q->st.linear && !pl_linear_times(q->st.n, q->st.dur, q->st.ramp))
+        RM_NO("range", "막대 시각과 추출 시간을 확인하세요");
+    if (q->select || (q->has_st && q->st.linear)) {
         if (adjusted) RM_NO("range", "조절 범위 또는 단위를 확인하세요");
         for (int j = 0; j < q->st.n; ++j) {
             if (q->st.dur[j] < 1.0f) RM_NO("range", "단계 시간은 1초 이상이어야 합니다");

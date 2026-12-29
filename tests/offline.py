@@ -52,6 +52,19 @@ def exercise(pw, machine, proxy, profile):
     ctx,p=launch()
     p.goto(proxy.origin+'/a/check.html')
     assert p.request.get(proxy.origin+'/apple-touch-icon.png').body()==proxy.files['/a/apple-touch-icon.png']
+    for dimension in (152,167,180,192,512):
+        canonical=f'/a/apple-touch-icon-{dimension}x{dimension}.png' if dimension!=180 else '/a/apple-touch-icon.png'
+        if dimension>180:
+            canonical=f'/a/icon-{dimension}.png'
+        assert p.request.head(proxy.origin+canonical).status==200
+        for suffix in ('','-precomposed'):
+            icon_url=proxy.origin+f'/apple-touch-icon-{dimension}x{dimension}{suffix}.png'
+            head=p.request.head(icon_url)
+            assert head.status==200 and head.headers['content-type']=='image/png'
+            assert int(head.headers['content-length'])==len(proxy.files[canonical]) and not head.body()
+            assert p.request.get(icon_url).body()==proxy.files[canonical]
+    assert p.request.head(proxy.origin+'/live').status==404
+    assert p.request.get(proxy.origin+'/apple-touch-icon-167x167.png.bak').status==404
     p.check('#remember')
     p.fill('#pin','012345')
     p.click('#submit')
@@ -65,7 +78,7 @@ def exercise(pw, machine, proxy, profile):
     wait('cloud.length===2')
     assert p.evaluate("""async()=>Promise.all([...document.querySelectorAll('link[rel=apple-touch-icon]')].map(async l=>{
       const img=new Image();img.src=l.href;await img.decode();return img.naturalWidth
-    }))""")==[167,180]
+    }))""")==[512,152,167,180]
     p.click('nav [data-tab=history]')
     expect(p.locator('#record')).to_contain_text('185개')
     assert p.locator('#record svg').count()
@@ -76,8 +89,10 @@ def exercise(pw, machine, proxy, profile):
         p.click('nav [data-tab='+('brew' if b else 'espresso')+']')
         if b:p.click('[data-preset="2"]')
         p.click('#editB' if b else '#editE')
+        if not b:
+            p.fill('#r0_0','2.5')
+            p.click('.stageBar:last-child')
         p.fill('#bt' if b else '#tg',val)
-        if not b:p.fill('#r0_0','2.5')
         p.click('#save')
         expect(p.locator('#editor')).to_be_hidden()
     for tab,k,title in [('espresso','E','새벽의 커피'),('brew','B','아침 브루잉')]:
@@ -93,6 +108,11 @@ def exercise(pw, machine, proxy, profile):
     assert machine.posts==0
     edit(False,'36.5')
     edit()
+    assert p.evaluate("""()=>{
+      const j=Object.values(jobs).find(j=>!j.b)
+      return j.req.linear===1 && j.expected.linear===1 &&
+        j.req.s==='2.5,5,5,0,0,0;9,25,2,1,1,37'
+    }""")
     edit(True,'94')
     # Restore a 0.20 draft, including the old manual weight field. Reopening it
     # keeps the other edits and requires confirmation of the final step.

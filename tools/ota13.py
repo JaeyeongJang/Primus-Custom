@@ -26,7 +26,7 @@ def apply(fw, port, replace, write):
     ini=fw/'platformio.ini'
     write(ini,replace(ini.read_text(), '    -Wl,--wrap=esp_wifi_init',
                       '    -Wl,--wrap=esp_mbedtls_mem_calloc\n    -Wl,--wrap=esp_wifi_init'))
-    for directory in (port, fw/'src/ui'):
+    for directory in (port, fw/'src/ui', fw/'src/core'):
         write(directory/'pl_channel.h', (SRC/'channel.h').read_bytes())
     for name in ('notify.inc','offer.inc'):
         write(fw/'src/ui'/name, (SRC/name).read_bytes())
@@ -77,7 +77,8 @@ static void http_run(void)
         return;
     }
     char url[160];
-    snprintf(url,sizeof url,PL_ROOT PL_PATH,pl_minor,pl_minor);
+    int len=snprintf(url,sizeof url,PL_ROOT PL_PATH,PL_PARTS(pl_release),PL_PARTS(pl_release));
+    if (len<=0 || (size_t)len>=sizeof url) { pl_approved=false;return; }
     prefs_flush();
 ''')
     s = replace(s, 'static void ev_up_row(lv_event_t *e)\n{', '''static void pl_lcd_approve(void) { pl_approved=true; up_install(); }
@@ -91,7 +92,7 @@ static void ev_up_row(lv_event_t *e)
     ask("펌웨어 업데이트",fmt("Primus Local %s\\n설치 후 다시 시작합니다\\n전원을 끄지 마세요",UPL[i].ver),
         LV_SYMBOL_DOWNLOAD,pl_lcd_approve);''')
     s = replace(s, 'fmt("%s · %s", tr("현재"), NK_FW_VERSION), ev_up_back',
-                'fmt("%s · Primus Local 0.%u", tr("현재"), PL_MINOR), ev_up_back')
+                'fmt("%s · Primus Local %s", tr("현재"), PL_RELEASE), ev_up_back')
     s = replace(s,'fmt("%s %s", tr("빌드"), UPL[i].build)', 'fmt("Primus Local %s",UPL[i].ver)')
     s = replace(s,'static void update_upd_bg(void)   /* every tick, any screen: list, download */',
                 '#include "notify.inc"\nstatic void update_upd_bg(void)')

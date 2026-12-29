@@ -68,24 +68,33 @@ function captureDetail(r,d,i,ms){
   paddle<0?null:paddle/10,pulse<0?null:pulse,goal>0?goal/10:null,
   phaseNames[phase]??null,step||null,cap>0?cap/10:null])
 }
+const driveMismatch=(r,d)=>r.driveId&&r.driveId!==d.id||
+ Number.isInteger(r.origin_ms)&&Number.isInteger(d.origin_ms)&&r.origin_ms!==d.origin_ms
 function captureFinish(r,d){
- if(r.mode!=='espresso'||!d?.id||r.driveId!==d.id||d.running||
-    !Array.isArray(d.finish)||d.finish.length!==7||!d.finish.every(Number.isInteger))return false
+ if(r.mode!=='espresso'||!d?.id||!r.driveId||driveMismatch(r,d)||d.running)return false
+ const next=readFinish(d)
+ if(!next||r.outcome&&r.outcome.stop_ms!==next.stop_ms)return false
+ r.outcome=next
+ return true
+}
+function readFinish(d){
+ if(!Array.isArray(d.finish)||d.finish.length!==7||!d.finish.every(Number.isInteger))return null
  const [seconds,goal,stop,net,comp,state,settled]=d.finish
- if(!stop||!runoffStates[state]||r.outcome&&r.outcome.stop_ms!==stop)return false
+ if(stop<=0||seconds<0||goal<0||!runoffStates[state])return null
  const tail=d.tail||[]
  if(!Array.isArray(tail)||tail.length>40||!tail.every((a,i)=>Array.isArray(a)&&a.length===2&&
     a.every(Number.isInteger)&&a[0]>0&&a[0]<=4000&&(!i||a[0]>tail[i-1][0])))return false
- r.outcome={target_s:seconds||null,target_g:goal>0?goal/10:null,stop_ms:stop,
+ return {target_s:seconds||null,target_g:goal>0?goal/10:null,stop_ms:stop,
   stop_g:net===-32768?null:net/10,predicted_extra_g:comp===-32768?null:comp/100,
   status:runoffStates[state],settled_g:state===2&&settled!==-32768?settled/10:null,
   runoff:tail.map(([ms,g])=>[ms,g/10])}
- return true
 }
-const shotWeight=r=>r?.outcome ? r.outcome.settled_g??r.outcome.stop_g : r?.points?.at(-1)?.[3]
+const stableWeight=o=>o?.status==='stable'&&num(o.settled_g)?o.settled_g:null
+const shotWeight=r=>r?.outcome ? stableWeight(r.outcome)??r.outcome.stop_g : r?.points?.at(-1)?.[3]
 function finishRows(r){
  const o=r.outcome
  if(!o)return []
+ if(isSmart(r))return num(o.stop_g)?[['정지 시 무게',fmt(o.stop_g,' g')]]:[]
  const status={pending:'측정 중',no_scale:'저울값 없음',scale_lost:'저울 수신 중단 또는 영점 변경',
   cup_moved:'무게 급변',interrupted:'측정 중단',unstable:'무게 미안정'}
  const out=[]
@@ -93,7 +102,7 @@ function finishRows(r){
  if(o.target_g)out.push(['목표 무게',fmt(o.target_g,' g')])
  if(num(o.stop_g))out.push(['정지 시 무게',fmt(o.stop_g,' g')])
  if(num(o.predicted_extra_g))out.push(['정지 후 예상 추가량',fmt(o.predicted_extra_g,' g',2)])
- if(num(o.settled_g)&&num(o.stop_g))out.push(['정지 후 실제 변화',fmt(o.settled_g-o.stop_g,' g')])
+ if(num(stableWeight(o))&&num(o.stop_g))out.push(['정지 후 실제 변화',fmt(o.settled_g-o.stop_g,' g')])
  else out.push(['정지 후 저울',status[o.status]||'확인 불가'])
  return out
 }
@@ -108,7 +117,7 @@ function captureDrive(r,d){
  if(!d.ok){r.drivePartial=true;return}
  if(!d.id||!Number.isInteger(d.from)||!Number.isInteger(d.total)||!Array.isArray(d.rows)||
     d.from<0||d.from+d.rows.length>d.total||d.rows.length>48)return
- if(r.driveId&&r.driveId!==d.id){r.drivePartial=true;return}
+ if(driveMismatch(r,d)){r.drivePartial=true;return}
  if(!r.drive){r.drive=[];r.driveId=d.id;r.driveNext=0}
  if(Number.isInteger(d.origin_ms)){
   r.origin_ms=d.origin_ms
@@ -132,34 +141,52 @@ function captureDrive(r,d){
 }
 function exportShot(r){
  const columns=['s','bar','ml_s','g','target_bar','target_ml_s','scale_g']
- if(r.smart)columns.push('pump_cmd_pct','pressure_cap_bar','smart_stage')
+ if(r.smart&&r.points.some(p=>p.length>=10))columns.push('pump_cmd_pct','pressure_cap_bar','smart_stage')
  const steam=steamForShot(r)
- return {columns,...(steam.length?steamExport(steam):{}),...(r.drive?{driveColumns}:{}),
+ // Preserve the original sparse machine points. A separately attributed
+ // 10 Hz browser trace can be reattached after switching browsers.
+ const {localGrams,...record}=r
+ const mass=r.seq!=null&&archiveWeight(r)
+ const linked=mass?.linked&&mass.source!=='machine'?{weightTrace:{hz:10,grams:mass.samples.map(p=>p[3])}}:{}
+ return {columns,...shotExportInfo(r),...linked,...(steam.length?steamExport(steam):{}),...(r.drive?{driveColumns}:{}),
   ...(r.diagnostics?{diagnosticColumns}:{}),...(r.outcome?{runoffColumns:['ms_after_stop','net_g']} :{}),
   temperatureColumns:['s','boiler_c','grouphead_c','steam_c'],
-  record:{...r,temps:r.temps||[],piEnd:infusionEnd(r)}}
+  record:{...record,temps:r.temps||[],piEnd:infusionEnd(r)}}
 }
 
-// Native history has only final_g. Use a browser trace only when the
-// entire sampled pressure, flow and target fingerprint matches uniquely.
-// Do not write inferred data into the machine record or its JSON export.
+// Older slots only retain the final mass. Require a unique match of
+// every stored time, pressure, display flow and setpoint before joining.
 let weightCache=new WeakMap(),weightSource
+const validGram=g=>num(g)&&g>=0&&g<=600
+function archiveMatches(r,h){
+ const a=h?.points
+ if(h?.mode!=='espresso'||h.partial||r.points.length<10||!(r.final>0)||!Array.isArray(a)||
+    !a.length||a.length>6000||!num(a.at(-1)?.[0])||Math.abs(a.at(-1)[0]-(r.duration||r.points.at(-1)[0]))>.11||
+    !validGram(a.at(-1)[3])||Math.abs(a.at(-1)[3]-r.final)>1)return false
+ return r.points.every(row=>{
+  const p=a[Math.round(row[0]*10)]
+  return Array.isArray(p)&&[0,1,2,4,5].every(k=>p[k]===row[k])
+ })&&a.every((p,i)=>Array.isArray(p)&&p[0]===i/10&&validGram(p[3]))&&a.some(p=>p[3]>0)
+}
 function archiveWeight(r){
  if(weightSource!==history){weightCache=new WeakMap();weightSource=history}
  const cached=weightCache.get(r)
  if(cached)return cached
- const end=r.duration||r.points.at(-1)?.[0]
- const matches=r.points.length>=10&&r.final>0?history.filter(h=>{
-  if(h.mode!=='espresso'||h.partial||!h.points?.length||Math.abs(h.points.at(-1)[0]-end)>.11||
-     !num(h.points.at(-1)[3])||Math.abs(h.points.at(-1)[3]-r.final)>1||!h.points.some(p=>p[3]>0))return false
-  return r.points.every(row=>{
-   const p=h.points[Math.round(row[0]*10)]
-   return p&&[0,1,2,4,5].every(k=>p[k]===row[k])
-  })
- }):[]
- const linked=matches.length===1
- const samples=linked?matches[0].points:r.final>0?[[end,null,null,r.final]]:[]
- const value={linked,samples}
+ let samples,source
+ if(r.machineWeight){
+  samples=r.points;source='machine'
+ }else if(r.localGrams){
+  samples=r.localGrams.map((g,i)=>[i/10,null,null,g]);source='json'
+ }else{
+  const matches=history.filter(h=>archiveMatches(r,h))
+  if(matches.length===1){
+   samples=matches[0].points;source='browser'
+  }else{
+   samples=r.final>0?[[r.duration||r.points.at(-1)?.[0],null,null,r.final]]:[]
+   source='final'
+  }
+ }
+ const value={linked:source!=='final',source,samples}
  weightCache.set(r,value)
  return value
 }
@@ -225,7 +252,14 @@ const showTraces=(()=>{
   try{localStorage.setItem(curvePreferences,JSON.stringify({espresso:[...visibility.espresso],brew:[...visibility.brew],wand:[...visibility.wand]}))}catch{}
  }
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
- const shotEnd=r=>r?.mode==='wand'?0:Math.max(r?.points?.at(-1)?.[0]||graphHeads.get(r)?.last||0,r?.duration||0)
+ const shotEnd=r=>{
+  if(r?.mode==='wand')return 0
+  const last=r?.points?.at(-1)?.[0]||graphHeads.get(r)?.last||0
+  // The slot duration includes the final 100 ms tick. Pin to a real
+  // sample, or the separately stored endpoint for a final-only slot.
+  if(r?.seq!=null&&r.points?.length)return Math.max(last,archiveWeight(r).samples.at(-1)?.[0]||0)
+  return Math.max(last,r?.duration||0)
+ }
  const end=r=>Math.max(shotEnd(r),steamSeries(r)?.points.at(-1)?.[0]||0)
  const kind=r=>r?.mode==='wand'?'wand':r?.mode==='brew'?'brew':'espresso'
  const title=r=>r.seq!=null?'머신 #'+r.seq:new Date(r.time).toLocaleString('ko-KR',{
@@ -467,6 +501,14 @@ const showTraces=(()=>{
    }
    this.scrub=this.find('.scrubber input')
    this.scrub.oninput=()=>this.inspect(+this.scrub.value)
+   // Tapping the already rightmost thumb doesn't fire input on Safari.
+   this.scrub.onpointerup=()=>{
+    if(+this.scrub.value===+this.scrub.max)this.inspect(this.view.duration)
+   }
+   this.scrub.onkeydown=e=>{
+    if(e.key==='End'){e.preventDefault();this.inspect(this.view.duration)}
+    else if(e.key==='Escape'){e.preventDefault();this.inspect(null)}
+   }
    this.content.onclick=e=>{
     const button=e.target.closest('button')
     if(!button)return
@@ -560,7 +602,7 @@ const showTraces=(()=>{
     if(i<0)this.ref=null
     this.picker.value=i<0?'':String(i)
    }
-   const signature=[this.content.clientWidth,steamSeries(r)?.revision,steamSeries(this.ref)?.revision,r?.points.length,r?.temps?.length,r===run,r?.piEnd,r?.piSamples,r===run?live?.phase:0,r?.end,...this.off].join('|')
+   const signature=[this.content.clientWidth,r?.seq!=null&&archiveWeight(r).source,this.ref?.seq!=null&&archiveWeight(this.ref).source,steamSeries(r)?.revision,steamSeries(this.ref)?.revision,r?.points.length,r?.temps?.length,r===run,r?.piEnd,r?.piSamples,r===run?live?.phase:0,r?.end,...this.off].join('|')
    if(listChanged||signature!==this.signature)this.draw()
    this.signature=signature
   }
@@ -643,25 +685,29 @@ const showTraces=(()=>{
    }
    this.find('[data-tool=all]').disabled=!this.blocks.some(b=>b.visible.some(d=>this.off.has(d.key)))
    this.scrub.min=v.from
-   this.scrub.max=v.duration.toFixed(1)
+   // A steam valve edge or brew sample may fall between 100 ms ticks.
+   this.scrub.max=Math.ceil(v.duration*10)/10
    this.find('.traceHelp').hidden=!hasData
    this.find('.scrubber').hidden=!hasData
    this.renderCursor()
   }
   inspect(t,exact=false){
    const {duration}=this.view
-   this.cursor=t==null?null:clamp(exact?t:Math.round(t*10)/10,this.view.from,duration)
-   if(!exact&&this.cursor>=duration-.05)this.cursor=null
+   this.atEnd=t!=null&&!exact&&t>=duration
+   this.cursor=t==null?null:this.atEnd?duration:clamp(exact?t:Math.round(t*10)/10,this.view.from,duration)
    this.renderCursor()
   }
   renderCursor(){
    const v=this.view,ref=v.records[1],chosen=this.cursor!=null,running=this.r===run||steamSeries(this.r)?.active
    // When following the machine, compare at its current time, not at the
    // saved shot's end. When reviewing two completed shots show both finals.
+   // A selected endpoint stays visible and follows new samples. An
+   // untouched live graph still follows silently, and Escape clears a pin.
+   if(chosen&&this.atEnd)this.cursor=v.duration
    const t=this.cursor??(running?end(this.r):v.duration)
    const focusLabel=chosen?timeLabel(t):running?'실시간 '+timeLabel(t):ref?'각 종료값':'마지막 값'
    this.find('.scrubber output').textContent=focusLabel
-   this.scrub.value=t
+   this.scrub.value=t===v.duration?this.scrub.max:t
    this.scrub.setAttribute('aria-valuetext',timeLabel(t))
    this.content.classList.toggle('comparing',!!ref)
    for(const block of this.blocks){

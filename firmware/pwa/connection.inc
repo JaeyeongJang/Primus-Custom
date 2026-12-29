@@ -19,10 +19,29 @@ static const char *mi_name(pl_device_t d)
     static const char *const names[]={"웹","iPad","iPhone","Android","Windows","Mac","Linux","웹"};
     return fmt("%s · %d",names[d.model],(int)nk_mirror_code(d.id));
 }
+static void mi_access_error(bool revoke)
+{
+    const char *reason;
+    switch(nk_mirror_client_issue()){
+    case PL_CLIENT_EXPIRED:
+        ask("기기 관리","요청이 만료되었거나 변경되었습니다.\n목록을 다시 확인하세요.",NULL,NULL);
+        return;
+    case PL_CLIENT_FULL:
+        ask("기기 관리","등록 가능한 기기가 가득 찼습니다.",NULL,NULL);
+        return;
+    case PL_CLIENT_READ: reason="기기 목록 읽기 실패";break;
+    case PL_CLIENT_MIGRATE: reason="기존 목록 이전 실패";break;
+    case PL_CLIENT_VERIFY: reason="기기 목록 저장 확인 실패";break;
+    default: reason="기기 목록 저장 실패";break;
+    }
+    ask("기기 관리",fmt("%s\n%s",reason,revoke?
+        "이번 부팅 중 원격 조작을 막았습니다.\n재시작 전 웹 연결을 끄세요.":
+        "저장 공간과 목록을 확인하세요."),NULL,NULL);
+}
 static void mi_change(void)
 {
     if(!nk_mirror_device_change(mi_choice.id,mi_choice.pending))
-        ask("기기 관리","목록을 저장하지 못했습니다.\n요청과 저장 공간을 확인하세요.",NULL,NULL);
+        mi_access_error(!mi_choice.pending);
     mi_values();
 }
 static void ev_mi_device(lv_event_t *e)
@@ -45,8 +64,12 @@ static void mi_list_values(void)
     pl_device_t rows[PL_DEVICE_ROWS]={0};
     unsigned n=nk_mirror_devices(rows),saved=nk_mirror_saved();
     set_text(mi_state,"허용된 기기");
-    set_text(mi_sub,fmt("등록 %d / %d   ·   승인 대기 %d",(int)saved,PL_CLIENTS,(int)(n-saved)));
+    set_text(mi_sub,nk_mirror_client_issue()==PL_CLIENT_READ?"기기 목록 읽기 실패":
+        fmt("등록 %d / %d   ·   승인 대기 %d",(int)saved,PL_CLIENTS,(int)(n-saved)));
     vis(mi_list,n>0);vis(mi_empty,n==0);
+    if(!n)set_text(mi_empty,nk_mirror_client_issue()==PL_CLIENT_READ?
+        "원격 조작이 중지되었습니다.\n저장 상태를 확인하세요.":
+        "등록된 기기가 없습니다.\n웹 홈의 머신 제어에서\n조작 요청을 누르세요.");
     if(ask_o||hal_touch_count())return;
     bool added=n&&rows[0].pending&&rows[0].id!=mi_shown[0].id;
     for(unsigned i=0;i<PL_DEVICE_ROWS;i++){
@@ -105,7 +128,7 @@ static void mi_values(void)
     } else set_text(mi_pinv, "-");
 }
 
-static void mi_pin_new(void) { nk_mirror_pin_new(); mi_values(); }
+static void mi_pin_new(void) { if(!nk_mirror_pin_new())mi_access_error(true); mi_values(); }
 static void ev_mi_pin(lv_event_t *e)
 {
     (void)e;
@@ -142,7 +165,7 @@ static void ev_mi_manage(lv_event_t *e)
 }
 static void mi_ctl_save(bool enabled)
 {
-    if(!nk_mirror_ctl_set(enabled))ask("원격 조작","설정을 저장하지 못했습니다.",NULL,NULL);
+    if(!nk_mirror_ctl_set(enabled))mi_access_error(!enabled);
     mi_values();
 }
 static void mi_ctl_on(void) { mi_ctl_save(true); }
@@ -186,7 +209,7 @@ static void build_mirror(void)
     lv_obj_t *f = gp_new(M_APP, ev_mi_back, &dm_home, false, ev_to_home, NULL, NULL, NULL);
     mi_state = gt_label(f, 240, 47, 270, D_TXT, "");
     mi_sub=gt_label(f,240,85,310,D_SUB,"");
-    mi_empty=gt_label(f,240,192,320,D_SUB,"등록된 기기가 없습니다.\n웹 홈의 머신 제어에서\n조작 요청을 누르세요.");
+    mi_empty=gt_label(f,240,192,320,D_SUB,"");
     mi_list=plain(f);
     lv_obj_set_size(mi_list,304,234);
     lv_obj_align(mi_list,LV_ALIGN_TOP_MID,4,108);
@@ -202,10 +225,16 @@ static void build_mirror(void)
     lv_obj_set_style_bg_color(mi_box, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(mi_box, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(mi_box, 10, 0);
-    mi_qr = lv_qrcode_create(mi_box);
-    lv_qrcode_set_size(mi_qr, 156);
-    lv_qrcode_set_dark_color(mi_qr, lv_color_black());
-    lv_qrcode_set_light_color(mi_qr, lv_color_white());
+    /* A palette rebuild constructs the new pages before retiring the old
+       ones. Keep the QR pixels together with their cached URL. */
+    if (mi_qr) lv_obj_set_parent(mi_qr, mi_box);
+    else {
+        mi_qr = lv_qrcode_create(mi_box);
+        lv_qrcode_set_size(mi_qr, 156);
+        lv_qrcode_set_dark_color(mi_qr, lv_color_black());
+        lv_qrcode_set_light_color(mi_qr, lv_color_white());
+        mi_last[0] = 0;
+    }
     lv_obj_center(mi_qr);
     mi_url = gt_label(f, 240, 269, 340, D_SUB, "");
     lv_obj_set_style_text_line_space(mi_url, 0, 0);

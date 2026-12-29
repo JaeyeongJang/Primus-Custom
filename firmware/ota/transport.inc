@@ -25,11 +25,14 @@ extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t count,size_t size)
 static bool pl_url(const char *url)
 {
     if (!strcmp(url, PL_LIST)) return true;
-    unsigned v;
-    if (sscanf(url, PL_ROOT "firmware/v0.%4u/", &v)!=1 || v<=PL_MINOR || v>9999) return false;
+    unsigned major, minor;
+    if (sscanf(url,PL_ROOT "firmware/v%4u.%4u/",&major,&minor)!=2 ||
+        major>9999 || minor>9999) return false;
+    unsigned v=PL_CODE(major,minor);
+    if (!pl_channel_version(v) || v<=PL_VERSION) return false;
     char exact[160];
-    snprintf(exact,sizeof exact,PL_ROOT PL_PATH,v,v);
-    return !strcmp(url,exact);
+    int len=snprintf(exact,sizeof exact,PL_ROOT PL_PATH,major,minor,major,minor);
+    return len>0 && (size_t)len<sizeof exact && !strcmp(url,exact);
 }
 
 static bool pl_signed_header(const uint8_t *p,size_t len)

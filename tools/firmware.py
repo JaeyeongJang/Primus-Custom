@@ -1,7 +1,6 @@
 """Build the Primus Local LCD application with signed OTA discovery.
-Only modifies build/diagnostic and build/release23 (disposable). Never connects to hardware or publishes.
+Only modifies disposable source and release directories in build/. Never connects to hardware or publishes.
 """
-import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -13,13 +12,14 @@ import tarfile
 import zipfile
 
 from build import R
+from primus_version import RELEASE, VERSION, BASE_URL, OUTPUT, LEGACY_LIST, channel_name, artifact_name
 
 BASE = R / 'build/diagnostic'
 FW = BASE / 'naoken_fw'
 PORT = BASE / 'fw_common/port_esp32'
-OUT = R / 'build/release23'
+OUT = OUTPUT
 BLE = 'esp-arduino-ble-scales-574151e'
-BIN = 'Primus-Local-v0.23-KD360X-test.bin'
+BIN = artifact_name(RELEASE)
 
 
 def require(cond, msg):
@@ -83,6 +83,8 @@ def prepare(device_https=True):
     model_header = FW / 'src/core/mk_smart.h'
     write(model_header, replace(model_header.read_text(), '} mk_smart_t;',
           '    unsigned goal_mask; float stop_comp;\n} mk_smart_t;'))
+    from linear_profile import install as install_linear_profile
+    install_linear_profile(FW, replace, write)
     from smart_drive import controller, header
     for name, adapt in [('ctrl.c', controller), ('ctrl.h', header)]:
         path = FW / 'src/core' / name
@@ -136,7 +138,13 @@ def prepare(device_https=True):
                         '    prefs_load();\n    if (!g_prefs.heat_on) g_prefs.steam_on = false;'))
     from ota13 import apply
     apply(FW, PORT, replace, write)
-    write(FW/'tools/build_number.txt', '15 20261229 6\n')
+    # Continue the published counter even for a build made directly from
+    # the prepared project. Isolated PC fixtures have no public feeds.
+    if (R/LEGACY_LIST).is_file():
+        from cryptography.hazmat.primitives import serialization
+        from ota_release import TRUST, build_seed
+        public = serialization.load_pem_public_key(TRUST.read_bytes())
+        write(FW/'tools/build_number.txt', build_seed(RELEASE, public))
     install_web(FW, PORT, replace, write, device_https, native)
     from local_log import apply as install_local_log
     install_local_log(FW, replace, write)
@@ -153,14 +161,15 @@ def verify(data, private=False):
     require(hashlib.sha256(data[:-32]).digest() == data[-32:], 'ESP image SHA-256')
     require(data[48:80].rstrip(b'\0') == version(data), 'Version mismatch')
     from pwa import MIME
-    for name in MIME:
+    from embed_primus import pack_asset
+    for name, mime in MIME.items():
         raw = (FW / 'web' / name).read_bytes()
-        require(('/a/' + name).encode() in data and gzip.compress(raw, 9, mtime=0) in data, name)
+        require(('/a/' + name).encode() in data and pack_asset(raw, mime) in data, name)
     require(b'https://%s/a/check.html\x00' in data, 'LCD QR target must be unversioned')
     if not private:
         for value in [b'/primus.cer', b'pl_tls1', b'primus-%.8s']:
             require(value in data, 'Missing on-device HTTPS identity')
-    for value in [b"PL-KD360X-0.23", b"https://raw.githubusercontent.com/JaeyeongJang/Primus-Custom/main/ota/kd360x.plm"]:
+    for value in [f"PL-KD360X-{VERSION}".encode(), (BASE_URL+channel_name(RELEASE)).encode()]:
         require(value in data, "OTA channel")
     for removed in (b'/a/nk.js', b'/a/tablet.css', b'/a/mobile.css', b'/a/icon.png',
                     b'NKView(NK.kind)', b'/stok\x00', b'/reg\x00', b'PrimusLog/', b'PrimusRC/'):

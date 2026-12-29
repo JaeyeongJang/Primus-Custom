@@ -83,6 +83,8 @@ size_t fw_mirror_format(char *out, size_t cap, fw_mresp_t *rs)
         put(&b, "{\"ok\":%s,\"cmd\":\"%s\",\"code\":\"%s\",\"v\":%.0f,\"msg\":",
             Q.c_ok ? "true" : "false", Q.c_cmd, Q.c_code, (double)Q.c_v);
         put_js(&b, Q.c_msg);
+        if(Q.c_ok&&!strcmp(Q.c_code,"accepted"))
+            put(&b,",\"applied_ms\":%lu",(unsigned long)Q.applied_ms);
         pl_write_aux(&b);
         put(&b, "}");
         break;

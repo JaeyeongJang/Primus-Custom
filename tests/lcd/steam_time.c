@@ -2,6 +2,13 @@
 #include "core/ctrl.c"
 #include <assert.h>
 
+/* Advance the simulated board independently of the web command. */
+void web_pipe_frame(uint32_t now)
+{
+    pl_board_ms=now;
+    if(S.act==ACT_NONE) S.pump_out=0;
+}
+
 void web_pipe_ready(uint32_t now)
 {
     t_now=now;

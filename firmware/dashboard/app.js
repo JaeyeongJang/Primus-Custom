@@ -121,7 +121,7 @@ const unit=k=>k?'mL/s':'bar'
 // Each shot has pressure/flow samples and a separate, slower temperature series.
 function begin(mode,l,b){
  if($('wideTraces').open)closeDialog($('wideTraces'))
- run={mode,steamBoot:l.wand?.boot,time:Date.now(),name:mode==='brew'?brewName(b.cur,b):l.paddle_mode?'패들 추출':l.prof||'에스프레소',
+ run={mode,firmware:fw||null,steamBoot:l.wand?.boot,time:Date.now(),name:mode==='brew'?brewName(b.cur,b):l.paddle_mode?'패들 추출':l.prof||'에스프레소',
   temp:mode==='brew'?b.ps[b.cur].t:l.bt,points:[],temps:[],shot:l.shot,partial:mode==='brew'&&b.el>1,plan:mode==='brew'?b.ps[b.cur]:null}
  result=null;showTab('home');$('monitor').scrollIntoView({block:'start'})
 }
@@ -157,7 +157,7 @@ function finish(reason,partial=false){
  run.end=reason||'추출 종료';run.partial=run.partial||partial
  if(run.points.length){
   result=run
-  history=[run,...history].slice(0,20)
+  rememberShot(run)
   saveHistory()
   if(source==='local')recIndex=0
   resetArchive()
@@ -219,6 +219,7 @@ async function consume(l,b){
  if(run?.mode==='espresso'&&(brewing||l.scr===3||l.hist_n<run.points.length||(espresso&&l.shot!==run.shot)))finish('이전 추출',true)
  if(brewing){
   if(!run)begin('brew',l,b)
+  captureContext(run,l)
   captureDrive(run,l.drive)
   const last=run.points.at(-1)
   if(last&&b.el-last[0]>2)run.partial=true
@@ -228,9 +229,14 @@ async function consume(l,b){
   }
   return
  }
- if(!run&&(espresso||(l.scr===2&&l.hist_n>0&&result?.completedShot!==l.shot)))begin('espresso',l)
+ if(!run&&espresso)begin('espresso',l)
+ if(!run&&l.scr===2&&l.hist_n>0&&result?.completedShot!==l.shot){
+  if(await resumeShot(l))return
+  begin('espresso',l)
+ }
  if(run?.mode!=='espresso')return
  // Naoken increments the shot counter at stop. Keep its last 10 Hz samples.
+ captureContext(run,l)
  captureDrive(run,l.drive)
  append(l.pts)
  for(let n=0;n<5&&run.points.length<l.hist_n;n++){
@@ -286,15 +292,18 @@ function home(){
   '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
  html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
  const current=l.zero_wait?null:run||result
+ const analysis=current&&!run?analysisPanel(current):''
  // The scale's gross cup weight is not extracted coffee.
  const p=l.zero_wait?[0,0,0,0]:current?.points.at(-1)
  text('title',l.zero_wait?'추출 준비':run?'실시간 추출':result?'최근 추출 결과':'실시간 모니터')
  text('phase',l.zero_wait?'영점 조정 중':run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
- text('caption',l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[current.name,fmt(current.temp,' °C',0),current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
+ text('caption',l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[analysis?'온도 설정 '+fmt(current.temp,' °C',0):current.name,analysis?'':fmt(current.temp,' °C',0),analysis?'':current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
   [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
  const b=run?.mode==='brew'
  const duration=current?.outcome?.stop_ms/1000||p?.[0]||0
- html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':current?.outcome?.status==='stable'?'최종 무게':current?.outcome?'정지 시 무게':'추출량',current?.outcome?shotWeight(current):p?p[3]:l.weight,'g'))
+ $('metrics').hidden=!!(analysis&&current.outcome)
+ if(!$('metrics').hidden)html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':num(stableWeight(current?.outcome))?'최종 무게':current?.outcome?'정지 시 무게':'추출량',current?.outcome?shotWeight(current):p?p[3]:l.weight,'g'))
+ html('liveAnalysis',analysis)
  showTraces($('liveTraces'),current)
  const wandView=$('liveSteam'),latest=steamLog.find(showSteamCurve)
  const sameShot=latest&&current?.steamBoot===latest.boot&&latest.driveIds.includes(current.driveId)
@@ -364,25 +373,35 @@ function historyTab(){
  text('recordCount',list.length+(machine?olderSlots.length:0))
  $('moreRecords').hidden=!machine||!olderSlots.length
  text('histMsg',machine?(waiting?'머신이 유휴 상태이고 LCD가 홈일 때 조회할 수 있습니다.':loading?'머신 저장 슬롯 확인 중 · '+scan+'/20':'머신 저장 '+cloud.length+'건 · '+(connected?'최근 순':'오프라인 저장본')+(invalid?' · 읽기 오류 '+invalid+'건':'')):'이 브라우저에서 수신한 최근 20건 · 시간은 접속 기기 기준입니다.')
- listView('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.final?fmt(r.final,' g'):'무게 없음'):shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''),source,recIndex)
+ listView('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.outcome?num(stableWeight(r.outcome))?fmt(stableWeight(r.outcome),' g'):'안정값 없음':r.final?fmt(r.final,' g'):'무게 없음'):shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''),source,recIndex)
  const r=machine?archive:history[recIndex]
  if($('wideTraces').open&&$('record')._record!==r)closeDialog($('wideTraces'))
  if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':empty('아직 추출 기록이 없어요.','연결한 상태에서 추출하면 그래프가 여기에 저장됩니다.','history'))
  const box=$('record')
  if(!graphReady(r,box))return
- if(box._record===r&&box._view===box._recordView){
+ const massSource=machine&&archiveWeight(r).source
+ if(box._record===r&&box._view===box._recordView&&box._massSource===massSource){
   showShotSteam(r)
   return showTraces($('savedTraces'),r)
  }
  const p=r.points.at(-1),incomplete=machine&&r.points.length<r.n
- const extra=machine?[['목표 무게',r.target?fmt(r.target,' g'):'—'],['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'],['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')]]:[['온도 설정',fmt(r.temp,' °C',0)],['종료',r.end]]
+ const measured=r.outcome?stableWeight(r.outcome):machine?r.final||null:p?.[3]
+ const extra=[]
+ if(machine){
+  if(!r.outcome)extra.push(['목표 무게',r.target?fmt(r.target,' g'):'—'])
+  if(!isSmart(r))extra.push(['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'])
+  if(r.r1||r.r2)extra.push(['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')])
+ }else{
+  extra.push(['온도 설정',fmt(r.temp,' °C',0)])
+  if(!isSmart(r))extra.push(['종료',r.end])
+ }
  html('record',head(r.name,machine?'머신 기록':r.mode==='brew'?'브루잉':'에스프레소')+
   '<p class="sub">'+(machine?'':new Date(r.time).toLocaleString('ko-KR')+' · ')+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+(r.drivePartial?' · 진단 기록 일부 누락':r.drive?.length?' · 제어 기록 '+r.drive.length+'개':'')+'</p>'+
-  '<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
-  rows([['시간',fmt(machine?r.duration:r.outcome?.stop_ms/1000||p?.[0],' s',r.outcome?2:1)],['최종 무게',fmt(machine?r.final||null:r.outcome?r.outcome.settled_g:p?.[3],' g')],...finishRows(r),...extra])+
-  (machine?'<p class="sub">'+(archiveWeight(r).linked?'같은 추출의 브라우저 기록에서 무게 곡선을 불러왔습니다.':r.final>0?'머신에는 최종 무게만 저장돼 마지막 지점에 표시합니다.':'이 기록에는 저울 측정값이 없습니다.')+'</p>':'')+
-  '<button class="soft" style="margin-top:18px" data-save="json" '+(incomplete?'disabled':'')+'>측정 데이터 저장</button>')
- box._record=r;box._recordView=box._view;showShotSteam(r)
+  (incomplete?'':analysisPanel(r))+'<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
+  rows([['시간',fmt(r.outcome?.stop_ms/1000||(machine?r.duration:p?.[0]),' s',r.outcome?2:1)],['최종 무게',fmt(measured,' g')],...finishRows(r),...extra])+
+  recordActions(r,incomplete))
+ if($('weightFile'))$('weightFile').onchange=e=>restoreWeight(r,e.target)
+ box._record=r;box._recordView=box._view;box._massSource=massSource;showShotSteam(r)
  showTraces($('savedTraces'),r)
 }
 function smartTargets(x){
@@ -499,6 +518,8 @@ document.addEventListener('click',e=>{
   if(r)saveJSON(steamExport([r]),'steam-'+r.time)
   return
  }
+ if(d.loadWeight!=null)return $('weightFile')?.click()
+ if(d.fromShot!=null)return recipeFromRecord($('record')._record)
  if(d.save){
   const r=source==='machine'?archive:history[recIndex]
   if(!r)return
@@ -613,11 +634,15 @@ async function poll(){
   const idle=live?.scr===1&&!live.act&&!live.drive?.running&&live.drive
   const cursor=run||(idle?{driveId:idle.id,driveNext:idle.total}:result)
   const tail=result?.outcome?.status==='pending'?'&tail='+result.driveId:''
-  const seenDose=doseRevision
+  const seenDose=doseRevision,serial=++controlPoll
   const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor)+tail+'&wi='+wandNext+'&wb='+wandBoot,true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
   rt=liveTiming.record(sample)
-  if(l.uptime_ms<lastUptime){
+  // A delayed reply must not renew a stale permission or start ticket.
+  // Use the earliest possible sampling time for motion controls.
+  const sampled=Date.now()-rt
+  const boot=live?.wand?.boot
+  if(boot&&l.wand?.boot?l.wand.boot!==boot:l.uptime_ms<lastUptime){
    awaitingTare=false
    if(result?.outcome?.status==='pending'){result.outcome.status='interrupted';saveHistory()}
    finish('머신 재시작',true);result=null;connected=false
@@ -634,15 +659,14 @@ async function poll(){
    l.client!==live.client||l.pair!==live.pair||l.zero_wait!==live.zero_wait||
    l.heat!==live.heat||l.steam!==live.steam||l.brief?.st!==live.brief?.st
   live=l
-  if(seenDose===doseRevision)setDose(l.aux)
+  if(seenDose===doseRevision){setDose(l.aux);checkController(serial,start)}
   text('eta',preheatETA(l))
-  const received=Date.now()
   // A locally started shot can already have several pages of samples.
   // Show its controls before downloading that history or the preset.
-  if(connected&&changed){stamp=received;machineControls()}
+  if(connected&&changed){stamp=sampled;machineControls()}
   await liveBrew(l)
   await consume(l,l.scr===3||run?.mode==='brew'?br:null)
-  stamp=received;missed=0;connected=true;problem='';markUpdate()
+  stamp=sampled;missed=0;connected=true;problem='';markUpdate()
   render()
   // Leave room for the next sample after a slow response. Keep explicit
   // reads and pending writes available even on a consistently slow link.
