@@ -9,7 +9,8 @@ static bool get_ota(const char *method,const char *url,const char *headers,const
  assert(!strcmp(method,"GET") && !headers && !body && !n);
  if(!strcmp(url,PL_LIST)){source=manifest;available=sizeof manifest;}
  else {
-  assert(pl_approved && up_freed && !strcmp(url,PL_ROOT "firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin"));
+  const char *expected=getenv("PL_EXPECT_URL");
+  assert(pl_approved && up_freed && !strcmp(url,expected?expected:PL_ROOT "firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin"));
   source=image;available=length;
   if(!strcmp(scenario,"cut"))available-=600;
  }
@@ -47,17 +48,25 @@ static void update_test(ctrl_status_t *st){
  if(!strcmp(scenario,"digest"))manifest[49]^=1;
  if(!strcmp(scenario,"build"))manifest[24]='1';
  extern void nk_sim_set_build(const char *);
- nk_sim_set_build("20261229_15_6_T");
- assert(pl_be32(manifest+16)==23 && PL_MINOR==22);
- manifest[19]=PL_MINOR;
+ nk_sim_set_build(getenv("PL_CURRENT_BUILD")?getenv("PL_CURRENT_BUILD"):"20261229_16_7_T");
+ const uint32_t offered=pl_be32(manifest+16);
+#ifdef PL_VERSION
+ const uint32_t current=PL_VERSION;
+#else
+ const uint32_t current=PL_MINOR;
+#endif
+ if(getenv("PL_EXPECT_FEED"))assert(!strcmp(PL_LIST,getenv("PL_EXPECT_FEED")));
+ else assert(offered==24 && current==23);
+ for(int i=0;i<4;i++)manifest[19-i]=(uint8_t)(current>>(8*i));
  show(M_HOME);g_prefs.wifi_on=true;
  ts=21000;st->act=ACT_BREW;update_upd_bg();assert(!gets);st->act=ACT_NONE;
  hal_wifi_power(true);update_upd_bg();update_upd_bg();
  assert(gets==1 && up_st==2 && !up_n && !ask_o);
  // Restore the verified release after checking same-release suppression.
- manifest[19]=23;
+ for(int i=0;i<4;i++)manifest[19-i]=(uint8_t)(offered>>(8*i));
  ts+=21600001;update_upd_bg();update_upd_bg();update_upd_bg();
  assert(gets==2 && up_n==1 && ask_o && ask_cb==pl_details && !pl_approved);
+ if(getenv("PL_EXPECT_VERSION"))assert(!strcmp(UPL[0].ver,getenv("PL_EXPECT_VERSION")));
  snap("offer",M_HOME);finger(159,383,0,0,100);assert(!ask_o && !up_freed);
  update_upd_bg();assert(!ask_o && !up_freed && gets==2);
  show(M_UPD);ev_up_row(NULL);assert(ask_o && !ask_cb);ev_ask_yes(NULL);

@@ -1,6 +1,16 @@
 # Primus Local
 
-## 0.23 · KD360X 자동 업데이트
+## 0.24 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.24/README.md) · [BIN](firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin) · [SHA-256](firmware/v0.24/Primus-Local-v0.24-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.24) · [웹 미리보기](firmware/v0.24/Dashboard.png) · [LCD 화면](firmware/v0.24/LCD.png)
+
+**실물 KD360X 검증 전 시험판입니다.** 보일러와 스팀 예열을 끄고 패들을 0에 놓은 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.24를 선택하고 LCD에서 승인하세요. 빌드 번호는 **20261230_17_1_T**입니다.
+
+- 0.23에서 허용 기기 추가와 삭제가 실패하는 문제를 수정했습니다. 웹에서 제어기 상태를 확인할 수 있습니다. **정지 미확인**이 표시되면 즉시 머신에서 직접 정지하세요.
+- 스마트 추출 결과 분석과 기록 기반 프로필 편집을 추가했습니다. 새로고침 후 한 잔이 여러 건으로 보이거나 짧은 분사 때문에 스팀 기록이 사라지는 문제를 수정했습니다.
+- 0.24부터 1.0 이상을 지원하는 [업데이트 목록](ota/README.md)을 사용합니다. 기존 버전은 먼저 0.24를 설치하세요.
+
+## 0.23 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.23/README.md) · [BIN](firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin) · [SHA-256](firmware/v0.23/Primus-Local-v0.23-KD360X-test.bin.sha256) · [0.23 개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/a1af73ed283309ee519414f06d0391268ede68d8/) · [웹 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/a1af73ed283309ee519414f06d0391268ede68d8/pwa/README.md) · [LCD 미리보기](firmware/v0.23/LCD.png)
 
