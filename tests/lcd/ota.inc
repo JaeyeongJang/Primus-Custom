@@ -9,7 +9,7 @@ static bool get_ota(const char *method,const char *url,const char *headers,const
  assert(!strcmp(method,"GET") && !headers && !body && !n);
  if(!strcmp(url,PL_LIST)){source=manifest;available=sizeof manifest;}
  else {
-  assert(pl_approved && up_freed && !strcmp(url,PL_ROOT "firmware/v0.19/Primus-Local-v0.19-KD360X-test.bin"));
+  assert(pl_approved && up_freed && !strcmp(url,PL_ROOT "firmware/v0.20/Primus-Local-v0.20-KD360X-test.bin"));
   source=image;available=length;
   if(!strcmp(scenario,"cut"))available-=600;
  }
@@ -28,6 +28,16 @@ static bool write_slot(const void *buf,size_t n){
 }
 static bool end_slot(void){assert(written==length);booted++;return true;}
 static void abort_slot(void){aborted++;}
+static void check_update_progress(const char *frame){
+ page_values(M_UPD);capture_live(frame);
+ lv_area_t bar;lv_obj_get_coords(up_bar,&bar);
+ gl_rows();
+ int bottom=gl_y0()+gl_cnt()*gl_step();
+ assert(gl_cnt()==2&&!lv_obj_has_flag(up_bar,LV_OBJ_FLAG_HIDDEN));
+ assert(bar.y1>=bottom+12&&bar.y2<PL_ACTION-PL_RADIUS-8);
+ assert(lv_bar_get_value(up_bar)==up_gauge_pct());
+ fprintf(stderr,"gauge %s %d%%, bottom of rows %d, bar %d-%d\n",frame,up_gauge_pct(),bottom,bar.y1,bar.y2);
+}
 static void update_test(ctrl_status_t *st){
  FILE *f=fopen(getenv("PL_IMAGE"),"rb");assert(f);fseek(f,0,SEEK_END);length=ftell(f);rewind(f);
  image=malloc(length);assert(fread(image,1,length,f)==length);fclose(f);
@@ -37,15 +47,15 @@ static void update_test(ctrl_status_t *st){
  if(!strcmp(scenario,"digest"))manifest[49]^=1;
  if(!strcmp(scenario,"build"))manifest[24]='1';
  extern void nk_sim_set_build(const char *);
- nk_sim_set_build("20261228_9_9_T");
- // First simulate the installed version, then restore the verified release header.
- assert(pl_be32(manifest+16)==19 && PL_MINOR<19);
+ nk_sim_set_build("20261229_12_3_T");
+ assert(pl_be32(manifest+16)==20 && PL_MINOR==19);
  manifest[19]=PL_MINOR;
  show(M_HOME);g_prefs.wifi_on=true;
  ts=21000;st->act=ACT_BREW;update_upd_bg();assert(!gets);st->act=ACT_NONE;
  hal_wifi_power(true);update_upd_bg();update_upd_bg();
  assert(gets==1 && up_st==2 && !up_n && !ask_o);
- manifest[19]=19;
+ // Restore the verified release after checking same-release suppression.
+ manifest[19]=20;
  ts+=21600001;update_upd_bg();update_upd_bg();update_upd_bg();
  assert(gets==2 && up_n==1 && ask_o && ask_cb==pl_details && !pl_approved);
  snap("offer",M_HOME);finger(159,383,0,0,100);assert(!ask_o && !up_freed);
@@ -59,14 +69,28 @@ static void update_test(ctrl_status_t *st){
  ev_ask_yes(NULL);ev_up_row(NULL);snap("approve",M_UPD);
  assert(!opened && gets==2 && !up_freed);
  finger(240,395,0,0,100);assert(pl_approved && up_freed && !opened && gets==2);
- for(int i=0;i<3000 && up_st==6;i++){ts+=10;update_upd_bg();}
+ bool downloaded=false;
+ for(int i=0;i<3000 && up_st==6;i++){
+  ts+=10;update_upd_bg();
+  if(!strcmp(scenario,"ok")&&!downloaded&&up_st==6&&up_gauge_pct()>=26){
+   check_update_progress("download");downloaded=true;
+  }
+ }
  if(!strcmp(scenario,"noack"))assert(gets==2 && up_st==11 && !opened);
  else if(!strcmp(scenario,"interrupted")){
   assert(opened && !booted);update_tick();st->link_ok=false;update_tick();
   assert(!booted && aborted && update_status()->st==UPD_FAILED);
  } else if(!strcmp(scenario,"ok")){
   assert(opened && !booted && update_status()->st==DFU_WRITING);
-  for(int i=0;i<500 && !booted;i++)update_tick();
+  assert(downloaded);
+  bool writing=false;
+  for(int i=0;i<500 && !booted;i++){
+   update_tick();
+   if(!writing&&update_status()->st==DFU_WRITING&&up_gauge_pct()>=50){
+    check_update_progress("writing");writing=true;
+   }
+  }
+  assert(writing);
   assert(booted==1 && update_status()->st==UPD_DONE && !update_status()->erase_data);
  } else assert(!booted && !opened && update_status()->st==UPD_FAILED);
  printf("PASS OTA %s, requests %d, flash begins %d, slot commits %d\n",scenario,gets,opened,booted);

@@ -1,6 +1,12 @@
 # Primus Local
 
-## 0.19 · KD360X 자동 업데이트
+## 0.20 · KD360X 자동 업데이트
+
+[머신 설치 안내](firmware/v0.20/README.md) · [BIN](firmware/v0.20/Primus-Local-v0.20-KD360X-test.bin) · [SHA-256](firmware/v0.20/Primus-Local-v0.20-KD360X-test.bin.sha256) · [0.20 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/b2b7e1dc536ebae551c4f20ad1af9e572dd9bcff/) · [PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/b2b7e1dc536ebae551c4f20ad1af9e572dd9bcff/pwa/README.md)
+
+LCD 글자 무손실 압축, 슬라이더 눈금 정리, HTTPS 응답 개선과 Safari 자동 로그인 및 오프라인 접속 복구를 적용했습니다. 설정 → 시스템 → 펌웨어 업데이트에서 0.20을 선택하고 LCD에서 승인하세요. 실기 확인 전 시험판입니다.
+
+## 0.19 · 이전 배포
 
 [머신 설치 안내](firmware/v0.19/README.md) · [LCD 화면](firmware/v0.19/LCD.png) · [0.19 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/5c3424924e949684f0bac2ab25d75163365cdac9/) · [PWA 연결](https://github.com/JaeyeongJang/Primus-Custom/blob/5c3424924e949684f0bac2ab25d75163365cdac9/pwa/README.md)
 
