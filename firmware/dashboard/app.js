@@ -1,5 +1,6 @@
 'use strict'
 /*latency.js*/
+/*offline.js*/
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const html=(id,v)=>{if($(id)._view!==v){$(id).innerHTML=v;$(id)._view=v}}

@@ -1,5 +1,6 @@
 // Public shell in Cache Storage, private machine data in this origin's IndexedDB.
 // Never persist the live state, PIN, session, CSRF, or a machine action.
+let installError=''
 let db,owner='',connected=false,problem='',timer,storageError='',ready=false
 let generation=0,rescanAt=0,prefetchAt=0,retryAt=0,lastSaved=0
 const details=new Map(),checked=new Set(),partial=new Map(),jobs=Object.create(null)
@@ -248,14 +249,14 @@ function syncView(){
  const total=profiles?.list.length||0,n=profiles?.list.filter(p=>details.has(p.i)).length||0
  const inProgress=connected&&(!profiles||!br||scan<20||missingProfile()!=null||records<cloud.length)
  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches
- const guide=!connected?'':inProgress&&live?.scr!==1?'머신 LCD를 홈으로 돌려놓으면 남은 프로필과 그래프를 가져옵니다.':
+ const guide=installError||(!connected?'':inProgress&&live?.scr!==1?'머신 LCD를 홈으로 돌려놓으면 남은 프로필과 그래프를 가져옵니다.':
   ready&&owner&&!inProgress&&!storageError&&!standalone&&location.hostname.endsWith('.local')?
-   'Safari에서 공유 → 홈 화면에 추가를 선택하세요. 머신이 켜져 있을 때 홈 화면 앱을 한 번 열어 저장을 마치세요.':''
+   'Safari에서 이 대시보드를 즐겨찾기에 추가하세요. 홈 화면에 추가했다면 머신이 켜져 있을 때 앱에서도 동기화를 마치세요.':'')
  $('setupGuide').hidden=!guide
  text('setupGuide',guide)
- text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':!isSecureContext?'HTTP 연결 · 오프라인 재실행 불가':'로컬 연결'))
+ text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
- text('libraryMsg',(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
+ text('libraryMsg',!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
  const states={waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
  $('pending').hidden=!count
  html('pending',Object.entries(jobs).map(([k,j])=>'<article><b>'+esc(j.title)+'</b><p>'+esc(states[j.state])+'</p>'+comparison(j)+
@@ -266,19 +267,25 @@ function syncView(){
  $('eraseLocal').disabled=sending
 }
 async function install(){
- if(!isSecureContext||!navigator.serviceWorker){
-  text('installMsg','이 주소에서는 오프라인 재실행을 지원하지 않습니다. 신뢰된 HTTPS 또는 PC의 로컬 실행 주소를 사용하세요.');return
- }
+ $('retryInstall').hidden=true
+ installError=''
+ text('installMsg','오프라인 화면 저장 확인 중…')
+ syncView()
  try{
-  await navigator.serviceWorker.register('/a/sw.js',{scope:'/a/',updateViaCache:'none'})
-  await navigator.serviceWorker.ready
+  await prepareOffline()
   ready=true
-  text('installMsg',navigator.standalone||matchMedia('(display-mode: standalone)').matches?
-   '앱 화면을 저장했습니다. 동기화된 프로필과 기록은 오프라인에서도 열립니다.':
-   '화면 저장 완료 · Safari 공유 메뉴의 홈 화면에 추가 또는 브라우저의 앱 설치를 선택하세요.')
-  render()
- }catch{text('installMsg','앱 화면을 저장할 수 없습니다. 연결 및 사이트 권한을 확인하고 다시 여세요.')}
+  text('installMsg','화면 저장 완료 · 대시보드를 즐겨찾기에 추가하면 머신을 끈 뒤에도 동기화된 기록과 프로필을 볼 수 있습니다.')
+ }catch(e){
+  ready=false
+  const unsupported=e.message==='unsupported'
+  installError=unsupported?'오프라인으로 다시 열려면 신뢰된 HTTPS 또는 PC의 로컬 실행 주소를 사용하세요.':
+   '오프라인 화면 저장을 확인하지 못했습니다. 머신을 연결하고 다시 시도하세요.'
+  $('retryInstall').hidden=unsupported
+  text('installMsg',installError)
+ }
+ syncView()
 }
+$('retryInstall').onclick=install
 $('eraseLocal').onclick=async()=>{
  if(sending||!confirm('이 기기의 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
  try{

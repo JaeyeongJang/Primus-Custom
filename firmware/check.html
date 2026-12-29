@@ -3,7 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<link rel="manifest" href="/a/app.webmanifest">
+<link rel="apple-touch-icon" href="/a/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Primus">
 <title>프리머스 · 로컬 연결 확인</title>
 <style>
 *{box-sizing:border-box}body{background:#f6f5ef;color:#25382d;margin:auto;padding:28px 18px 46px;max-width:640px;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
@@ -24,7 +27,8 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <p id="addr"></p>
 <section>
 <form id="login"><input id="pin" aria-label="웹 연결 PIN" type="password" required autocomplete="off" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN 6자리"><button id="submit">연결하기</button></form><label id="rememberLabel" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:12px 0"><input type="checkbox" id="remember" style="width:18px;height:18px">개인 기기에서 자동 로그인 유지</label>
-<p><a href="/a/primus.html" style="background:none;color:#264f3c;text-decoration:underline;padding:4px">저장된 기록과 프로필 열기</a></p>
+<p><a href="/a/primus.html" id="savedLink" style="background:#e4e8df;color:#264f3c">저장된 기록과 프로필 열기</a></p>
+<p id="cacheStatus" role="status">오프라인 화면 저장 중…</p>
 <p id="msg" role="status">LCD의 웹 연결 PIN을 입력하세요. 신뢰하는 Wi-Fi에서만 사용하세요.</p>
 <div class="row">펌웨어 <b id="fw">—</b></div>
 <div class="row">최근 응답 <b id="last">—</b></div>
@@ -49,8 +53,12 @@ small{color:#68756c;font-size:13px}strong{display:block;font-size:23px;font-vari
 <script>
 'use strict'
 /*latency.js*/
+/*offline.js*/
 const el=id=>document.getElementById(id)
 const put=(id,text)=>el(id).textContent=text
+prepareOffline().then(()=>{
+ put('cacheStatus','화면 저장 완료 · 처음에는 대시보드에서 기록과 프로필을 동기화하세요.')
+},()=>put('cacheStatus','오프라인 화면 저장을 확인하지 못했습니다. 머신 연결 후 대시보드를 열어 주세요.'))
 const fields=['pressure','flow','t_hw','t_gp']
 let epoch=0, count=0, timer, watching=false, pending=false
 put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
@@ -129,7 +137,15 @@ el('exit').onclick=async()=>{
  for(const k of ['fw','last','count','range','peak'])put(k,'—')
  el('login').hidden=false;el('submit').disabled=false
 }
-window.onpageshow=e=>{if(e.persisted)location.reload()}
+// On Safari a Back navigation can restore an earlier authenticated screen.
+// Reset locally instead of forcing a network reload of the saved bookmark.
+window.onpageshow=e=>{
+ if(!e.persisted)return
+ epoch++;watching=pending=false;clearTimeout(timer);clearValues()
+ el('pin').value='';el('login').hidden=false;el('submit').disabled=false;el('exit').hidden=true
+ for(const k of ['fw','last','count','range','peak'])put(k,'—')
+ report('저장된 기록은 PIN 없이 열 수 있습니다. 머신에 연결하려면 PIN을 입력하세요.')
+}
 </script>
 <style>[hidden]{display:none!important}</style>
 </html>

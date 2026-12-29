@@ -1,23 +1,59 @@
-// Only public, versioned-at-build-time UI assets. Never intercept sessions,
-// measurements, credentials, commands or API calls (even on network failure).
+// Public shell only. Keep session, PIN, measurements and commands network-only.
 const prefix='primus-ui-', cache=prefix+'__REVISION__'
 const files=['primus.html','check.html','app.webmanifest','icon-192.png','icon-512.png']
-const urls=files.map(path=>new URL(path,self.registration.scope).href)
-self.addEventListener('install',e=>e.waitUntil((async()=>{
+const urls=files.map(path=>new URL(path,self.location.href).href)
+async function download(c,url){
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
+ try{
+  const r=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',signal:ctl.signal})
+  if(!r.ok)throw Error('Missing app asset')
+  await c.put(url,r)
+ }finally{clearTimeout(timer)}
+}
+async function fill(){
  const c=await caches.open(cache)
  // Serial fetches respect the LCD's limited open sockets.
  for(const url of urls){
-  const r=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error'})
-  if(!r.ok)throw Error('Missing app asset')
-  await c.put(url,r)
+  if(await c.match(url))continue
+  try{await download(c,url)}
+  catch{
+   if(url.endsWith('.png'))continue // An unavailable icon must not block a bookmark.
+   await download(c,url)
+  }
  }
-})()))
+}
+self.addEventListener('install',e=>e.waitUntil(fill()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k)
  await self.clients.claim()
 })()))
+self.addEventListener('message',e=>{
+ if(e.data!=='verify-shell'||!e.ports[0])return
+ e.waitUntil(fill().then(()=>e.ports[0].postMessage(true),()=>e.ports[0].postMessage(false)))
+})
 self.addEventListener('fetch',e=>{
  const req=e.request
- if(req.method!=='GET'||!urls.includes(req.url))return
- e.respondWith(caches.open(cache).then(async c=>(await c.match(req))||fetch(req)))
+ if(req.method!=='GET')return
+ const u=new URL(req.url)
+ if(u.origin!==self.location.origin)return
+ let key=req.url
+ if(req.mode==='navigate'){
+  // Old bookmarks may include a firmware version. Never store query strings.
+  if(u.pathname==='/a/')key=urls[0]
+  else if(['/a/primus.html','/a/check.html'].includes(u.pathname))key=u.origin+u.pathname
+ }
+ if(!urls.includes(key))return
+ e.respondWith((async()=>{
+  const c=await caches.open(cache)
+  const page=await c.match(key)
+  if(page)return page
+  try{await download(c,key)}
+  catch(error){
+   // A bookmark can outlive just its cached PIN page.
+   if(req.mode==='navigate'&&key===urls[1]&&await c.match(urls[0]))
+    return Response.redirect(urls[0],302)
+   throw error
+  }
+  return c.match(key)
+ })().catch(()=>fetch(req)))
 })

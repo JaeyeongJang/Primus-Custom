@@ -14,11 +14,14 @@ def assets():
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
     check=(ROOT/'firmware/check.html').read_text(encoding='utf8')
-    token='/*latency.js*/'
-    assert page.count(token)==check.count(token)==1
-    timing=(D/'latency.js').read_text(encoding='utf8')
-    items={name:html.replace(token,timing).encode()
-           for name,html in [('primus.html',page),('check.html',check)]}
+    pages={'primus.html':page,'check.html':check}
+    for file in ['latency.js','offline.js']:
+        token='/*'+file+'*/'
+        script=(D/file).read_text(encoding='utf8')
+        for name,html in pages.items():
+            assert html.count(token)==1
+            pages[name]=html.replace(token,script)
+    items={name:html.encode() for name,html in pages.items()}
     items.update({name:(D/name).read_bytes() for name in MIME if name not in items})
     rev=sha256(b''.join(items.values())).hexdigest()[:16]
     items['sw.js']=items['sw.js'].replace(b'__REVISION__',rev.encode())
