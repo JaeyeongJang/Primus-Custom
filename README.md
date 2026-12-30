@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.27 · KD360X 자동 업데이트
+## 0.28 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.28/README.md) · [BIN](firmware/v0.28/Primus-Local-v0.28-KD360X-test.bin) · [SHA-256](firmware/v0.28/Primus-Local-v0.28-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.28)
+
+**실물 검증 전 시험판입니다.** 예열을 모두 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트 → 목록 불러오기**에서 0.28을 선택하고 승인하세요. 빌드는 **20261230_21_5_T**입니다. 0.13–0.23에서는 0.24를 먼저 설치하세요.
+
+- 추출 중 LCD와 실시간 웹 그래프의 갱신 부담, HTTPS 전송량과 기록 저장 시 중복 읽기를 줄였습니다. 0.27보다 BIN이 12,000바이트 작습니다.
+- 웹 프로필 편집 화살표의 빠른 입력을 개선했습니다. 기존 북마크나 홈 화면 앱에서 **머신 정보 → 연결 상태**를 열어 웹과 펌웨어가 모두 0.28인지 확인하세요.
+
+## 0.27 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.27/README.md) · [BIN](firmware/v0.27/Primus-Local-v0.27-KD360X-test.bin) · [SHA-256](firmware/v0.27/Primus-Local-v0.27-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.27)
 
