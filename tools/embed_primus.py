@@ -2,13 +2,27 @@
 import gzip
 from pathlib import Path
 
+# Slow compression runs only at build time. Keep standalone source
+# preparation usable in environments without the optional optimizer.
+try:
+    from zopfli.gzip import compress as dense_gzip
+except ImportError:
+    dense_gzip = None
+
+
 # tools.primus_web installs the same explicit allowlist as the offline web app.
 FILES = {}  # populated by prepare()
 
 
 def pack_asset(raw, mime):
     # Home-screen icon fetches may come from the OS, without Accept-Encoding.
-    return raw if mime == 'image/png' else gzip.compress(raw, 9, mtime=0)
+    if mime == 'image/png':
+        return raw
+    if dense_gzip and mime.startswith('text/html'):
+        # The HTML includes the complete dashboard, styles and scripts.
+        # Use the same gzip wire format, decoded bytes and PWA fingerprints.
+        return dense_gzip(raw, numiterations=10)
+    return gzip.compress(raw, 9, mtime=0)
 
 
 def embed(root, files):

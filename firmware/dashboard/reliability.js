@@ -50,7 +50,9 @@ function newLink(){
 }
 const dashboardLink=newLink()
 let linkSince=0
+const linkWindows=new WeakMap()
 function observeLink(stats,sample,reconnected){
+ linkWindows.delete(stats.samples)
  if(stats.samples.length===200)stats.samples.shift()
  stats.samples.push(sample.ms)
  stats.transport=sample.transport
@@ -59,10 +61,16 @@ function observeLink(stats,sample,reconnected){
 }
 function linkSummary(stats){
  const {samples,...summary}=stats
- const n=samples.length
- return {...summary,window:n,mean_ms:n?Math.round(samples.reduce((x,y)=>x+y,0)/n):null,
-  p95_ms:n?[...samples].sort((a,b)=>a-b)[Math.ceil(.95*n)-1]:null,
-  peak_ms:n?Math.max(...samples):null,connected_s:linkSince?Math.floor((Date.now()-linkSince)/1000):0}
+ // Coverage, failure counters and connection age can change without
+ // another measurement. Sort once per new sample, not once per caller.
+ let window=linkWindows.get(samples)
+ if(!window){
+  const n=samples.length,ordered=samples.slice().sort((a,b)=>a-b)
+  window={window:n,mean_ms:n?Math.round(samples.reduce((x,y)=>x+y,0)/n):null,
+   p95_ms:ordered[Math.ceil(.95*n)-1]??null,peak_ms:ordered.at(-1)??null}
+  linkWindows.set(samples,window)
+ }
+ return {...summary,...window,connected_s:linkSince?Math.floor((Date.now()-linkSince)/1000):0}
 }
 const shotLinks=new WeakMap()
 function captureLink(r,sample){
@@ -99,9 +107,18 @@ const checkpoints=new WeakMap()
 function checkpoint(force=false){
  if(typeof structuredClone!=='function'||!db||!owner||!run?.points.length||!shotId(run)||erasing)return
  const stamp=checkpoints.get(run)
- if(stamp&&(stamp.n===run.points.length||!force&&Date.now()-stamp.at<3000))return
- checkpoints.set(run,{at:Date.now(),n:run.points.length})
+ if(stamp&&!force&&Date.now()-stamp.at<3000)return
+ // Late controller rows and BLE samples can arrive without a new pressure
+ // point. Save those too, without duplicating a visibilitychange/pagehide pair.
+ const tail=run.points.at(-1)
+ const key=graphStamp(run)+'/'+tail[3]+'/'+tail[6]
+ if(stamp?.key===key)return
+ // A random tag per running shot distinguishes writers after reloads
+ // without persisting a browser identifier. Always clone before async I/O.
+ const writer=stamp?.writer||crypto.getRandomValues(new Uint32Array(4)).join('-')
+ checkpoints.set(run,{at:Date.now(),key,writer})
  const copy=structuredClone(run)
+ checkpointWriters.set(copy,writer)
  copy.partial=true
  copy.end='기록 중단 · 임시 저장'
  copy.checkpoint=true

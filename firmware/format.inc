@@ -33,7 +33,7 @@ static void pl_format(wb_t *b)
         put(b,",\"local_version\":\"%s\"",PL_RELEASE);
         if(x->settings_rev){
             put(b,",\"settings_rev\":%lu,\"settings_v1\":[",(unsigned long)x->settings_rev);
-            for(int i=0;i<PL_SETTING_COUNT;i++)put(b,"%s%u",i?",":"",x->settings[i]);
+            for(int i=0;i<PL_SETTING_COUNT;i++) pl_integer(b,x->settings[i],i!=0);
             put(b,"]");
         }
         if (x->indexed) {
@@ -42,12 +42,28 @@ static void pl_format(wb_t *b)
                 put(b, "%s%lu", i ? "," : "", (unsigned long)x->slots[i]);
             put(b, "]");
         }
-        int n = 0;
-#define PL_NUM(k) do { double v = x->data[n++]; \
-    if (isfinite(v)) put(b, ",\"" #k "\":%.7g", v); else put(b, ",\"" #k "\":null"); } while (0);
-        PL_STATUS(PL_NUM)
-        PL_PREFS(PL_NUM)
-#undef PL_NUM
+        // One formatter for both encodings. Avoid a separate copy of the
+        // floating point conversion branch for each of the 91 fields.
+#define PL_NAME(k) #k,
+        static const char *const names[] = { PL_STATUS(PL_NAME) PL_PREFS(PL_NAME) };
+#undef PL_NAME
+        _Static_assert(sizeof names / sizeof *names == sizeof x->data / sizeof *x->data, "info fields");
+        if (x->packed) put(b, ",\"values\":[");
+        for (size_t i=0; i<sizeof names / sizeof *names; i++) {
+            double v=x->data[i];
+            bool comma=x->packed&&i;
+            if (!x->packed) {
+                pl_append(b,",\"",2);
+                pl_append(b,names[i],strlen(names[i]));
+                pl_append(b,"\":",2);
+            }
+            if (!isfinite(v)) put(b,"%snull",comma?",":"");
+            // Whole numbers below 10^7 have the same digits with %.7g.
+            else if (v>-10000000 && v<10000000 && (int)v==v && (v!=0 || !signbit(v)))
+                pl_integer(b,(int)v,comma);
+            else put(b,"%s%.7g",comma?",":"",v);
+        }
+        if (x->packed) put(b, "]");
         put(b, "}");
         return;
     }
@@ -77,16 +93,17 @@ static void pl_format(wb_t *b)
     }
     if (x->from >= 0) {
         put(b, ",\"from\":%d,\"points\":[", x->from);
-        for (int j = x->from; j < h->n && j < x->from + 160; j++)
-            put(b, "%s[%u,%u,%u,%u,%u]", j == x->from ? "" : ",", h->t[j], h->p[j],
-                h->f[j], h->sp[j], h->spk[j]);
+        for (int j=x->from; j<h->n&&j<x->from+160; j++) {
+            const int32_t row[]={h->t[j],h->p[j],h->f[j],h->sp[j],h->spk[j]};
+            pl_row(b,j!=x->from,row,sizeof row/sizeof *row);
+        }
         put(b, "]");
         if (x->weighted) {
             put(b, ",\"w\":[");
             for (int j=x->from;j<h->n && j<x->from+160;j++) {
-                if (j!=x->from) put(b,",");
+                if (j!=x->from) pl_char(b,',');
                 if (x->grams[j]==UINT16_MAX) put(b,"null");
-                else put(b,"%u",(unsigned)x->grams[j]);
+                else pl_integer(b,x->grams[j],false);
             }
             put(b,"]");
         }

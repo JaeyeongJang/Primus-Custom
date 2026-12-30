@@ -182,8 +182,8 @@ static void caramel_test(ctrl_status_t *st){
     pl_targets=mask;pl_smart_shot=true;
     pl_smart_grams=mask&2?g_prefs.sm_g:0;
     assert(run_dose()==(mask&2?79.5f:0));
-    char l1[112],l2[112];
-    b_lines(st,&b_live,true,false,0,l1,l2,sizeof l1);
+    char l2[112];
+    pl_shot_subtitle(st,&b_live,true,false,l2,sizeof l2);
     assert(!!strstr(l2,"16초")==!!(mask&1));
     assert(!!strstr(l2,"79.5 g")==!!(mask&2));
     if(!mask)assert(!strcmp(l2,"직접 정지"));

@@ -122,11 +122,25 @@ def exercise(engine):
         assert actual=={origin+'/a/'+k:base64.b64encode(hashlib.sha256(v).digest()).decode()
                         for k,v in files.items() if k!='sw.js'},actual.keys()
         assert p.evaluate('cloud.length===2 && cloud.every(x=>x.points) && br!=null')
+        # The first reconnect can complete between two Playwright polls.
+        # Watch the real visibility transition before expiring the session.
+        p.evaluate("""()=>{
+          window.offlineNotice=''
+          const el=document.getElementById('offline')
+          const changes=new MutationObserver(()=>{
+            if(el.hidden||!el.getClientRects().length)return
+            window.offlineNotice=el.textContent
+            changes.disconnect()
+          })
+          changes.observe(el,{attributes:true,attributeFilter:['hidden']})
+        }""")
+        sessions=server.sessions
         server.expired=True
-        expect(p.locator('#offline')).to_be_visible()
-        expect(p.locator('#offline')).to_contain_text('자동으로 다시 연결')
+        p.wait_for_function('()=>!!window.offlineNotice')
+        assert '자동으로 다시 연결' in p.evaluate('offlineNotice')
         expect(p.locator('#status')).to_contain_text('연결됨')
-        assert not server.expired and server.pin_requests==1
+        expect(p.locator('#offline')).to_be_hidden()
+        assert not server.expired and server.sessions==sessions+1 and server.pin_requests==1
         p.go_back()
         expect(p.locator('#app')).to_be_visible()
         ctx.close()

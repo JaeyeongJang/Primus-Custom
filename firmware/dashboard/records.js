@@ -4,7 +4,15 @@ const graphHeads=new WeakMap(),loadedGraphs=new WeakMap(),unsavedGraphs=new Map(
 let graphReadError=false,erasing=false
 const graphStamp=r=>[r.points.length,r.temps?.length,r.drive?.length,r.diagnostics?.length,
  r.lastIndex,r.status,r.partial,r.profile_revisions?.length,r.outcome?.status,
- r.outcome?.settled_g,r.outcome?.runoff?.length].join('/')
+ r.outcome?.settled_g,r.outcome?.runoff?.length,r.checkpoint].join('/')
+// A temporary writer tag lives only on the directory entry of an
+// unmerged checkpoint. It never enters the shot data, JSON or a request.
+const checkpointWriters=new WeakMap()
+function extendsCheckpoint(r,h){
+ return h.writer&&h.writer===checkpointWriters.get(r)&&r.checkpoint&&shotId(r)===shotId(h)&&
+  r.points.length>=h.n&&(r.temps?.length||0)>=(h.temps||0)&&
+  (r.drive?.length||0)>=(h.drive||0)&&(r.diagnostics?.length||0)>=(h.diag||0)
+}
 const graphType=r=>r.session==null?'shot':'steam'
 // The LCD counter increments at *stop*. Only this controller identity
 // survives a reload, a second tab and the transition to the result screen.
@@ -164,10 +172,11 @@ async function storeGraphs(type,rows,legacy){
  for(const r of rows){
   if(!r.points)continue
   const prev=graphHeads.get(r)
-  if(prev?.stamp===graphStamp(r)&&!unsavedGraphs.has(prev.key))continue
+  const stamp=graphStamp(r)
+  if(prev?.stamp===stamp&&!unsavedGraphs.has(prev.key))continue
   const id=type==='steam'?steamKey(r):legacy?'old-'+entries.length:shotId(r)||
    r.time+'-'+crypto.getRandomValues(new Uint32Array(1))[0]
-  const h={key:prev?.key||'graph:'+type+':'+id,stamp:graphStamp(r)}
+  const h={key:prev?.key||'graph:'+type+':'+id,stamp}
   entries.push([r,h])
   graphHeads.set(r,h)
  }
@@ -201,21 +210,27 @@ async function storeGraphs(type,rows,legacy){
       }
      }
      else if(!legacy)for(const h of stored){
-      if(entries.some(([r])=>shotId(r)&&sameDrive(r,h)))
+      // Only the same uninterrupted writer has all of its prior samples.
+      // Re-read on a final save, reload, foreign write or any merged entry.
+      if(entries.some(([r,next])=>shotId(r)&&sameDrive(r,h)&&
+         (next.key!==h.key||!extendsCheckpoint(r,h))))
        fetchOld(h.key,v=>{if(validGraph(v,'shot'))previous.set(h.key,v)})
      }
      function commit(){
       for(const [r,h] of entries){
        if(type==='steam')restoreSteamPrefix(r,previous.get(h.key))
        const id=type==='shot'&&shotId(r)
+       let writer=checkpointWriters.get(r)
        if(id)for(const [key,old] of previous){
         if(shotId(old)!==id)continue
+        writer=null
         Object.assign(r,mergeShot(old,r))
         if(key!==h.key){items.delete(key);s.delete(key)}
        }
        // Steam or a final scale sample may have arrived while waiting
        // for the lock. Write counts and data from the very same tick.
        Object.assign(h,graphHeader(r,type,h.key))
+       if(writer)h.writer=writer
        if(items.get(h.key)?.lastIndex>h.lastIndex)continue
        s.put(r,h.key)
        items.set(h.key,h)

@@ -123,14 +123,14 @@ function stopDock(activity,access,fresh){
  const {steam,shot,state}=activity
  const active=activity.active||!!run
  const show=stopUnverified()||active&&(access||!connected||!!$('stopAlert').textContent)
- dock.hidden=!show
+ setHidden(dock,!show)
  document.documentElement.classList.toggle('withStop',show)
  if(!show){
   if(!active)text('stopAlert','')
   return
  }
  const point=shot&&!live.zero_wait?run?.points.at(-1):null
- dock.querySelector('[data-stop=soff]').hidden=!steam||!shot
+ setHidden(dock.querySelector('[data-stop=soff]'),!steam||!shot)
  text('stopState',!access||fresh<=0||$('stopAlert').textContent?'머신에서 직접 정지':
   stopUnverified()?(motionPending?'정지 요청 중':'정지 확인 중'):
   state||'상태 확인 중')
@@ -140,6 +140,7 @@ function stopDock(activity,access,fresh){
 $('wideTraces').addEventListener('close',()=>machineControls())
 function machineControls(){
  const enabled=motionAccess(),activity=machineActivity()
+ updateSiteButton(activity)
  const {shot,steam,aux}=activity
  const fresh=2500-(Date.now()-stamp)
  const known=connected&&fresh>0
@@ -150,10 +151,10 @@ function machineControls(){
  const fullSteam=steam&&aux!=='purge'
  if(pairing&&(live?.pair||live?.client)){clearTimeout(pairTimer);pairing=false}
  const request=mayRequest()
- $('pairButton').hidden=!request
- $('pairButton').disabled=!!pairing
- $('motionState').hidden=!!request
- $('pairNotice').hidden=!known||!live?.pair
+ setHidden($('pairButton'),!request)
+ setDisabled($('pairButton'),!!pairing)
+ setHidden($('motionState'),!!request)
+ setHidden($('pairNotice'),!known||!live?.pair)
  text('pairCode',known&&live?.pair?String(live.pair):'')
  text('shotLabel',known&&shot?activity.label:'추출')
  text('shotTime',known&&shot&&!live.zero_wait?clock(activity.elapsed):'')
@@ -165,7 +166,7 @@ function machineControls(){
   const b=$(id).closest('button'),known=connected&&fresh>0&&on!=null
   text(id,known?(on?'ON':'OFF'):'—')
   b.classList.toggle('heated',known&&!!on)
-  b.setAttribute('aria-pressed',known?String(!!on):'mixed')
+  setAttr(b,'aria-pressed',known?String(!!on):'mixed')
  }
  text('motionState',motionPending?(motionNames[motionPending]||'정지')+' 요청 중':!connected?'연결 대기':fresh<=0?'상태 확인 중':
   !boardCurrent(live)?'메인보드 확인 중':live.pair?'승인 대기':!enabled?(live.paused&&live.client?'조작 일시 중지':'읽기 전용'):
@@ -191,8 +192,8 @@ function machineControls(){
   b.classList.toggle('stopReady',key==='stop'&&activity.active&&enabled)
   const disabled=running&&!stopping||!motionAvailable(op)||!!b.dataset.stop&&(b.hidden||$('stopDock').hidden)
   if(disabled||op!==b.dataset.op)cancelMotion.get(b)?.()
-  b.dataset.op=op
-  b.disabled=disabled
+  if(b.dataset.op!==op)b.dataset.op=op
+  setDisabled(b,disabled)
  }
 }
 // Never persist a guard. Background telemetry, reconnects and local
@@ -281,7 +282,8 @@ async function operate(op){
 function bindPreheat(b){
  let pending=null
  function cancel(){
-  if(pending)clearTimeout(pending.timer)
+  if(!pending)return
+  clearTimeout(pending.timer)
   pending=null
   b.classList.remove('holding')
  }
@@ -365,8 +367,8 @@ function refreshControls(){
    info.tare_pending||info.taring?'영점 처리 중입니다.':'')
  const auto=live?.tare_start??info?.tare_start
  const available=live?.tare_start!=null
- $('autoTare').disabled=blocked||!!wait||!available||!!live?.zero_wait
- $('autoTare').setAttribute('aria-checked',String(!!auto))
+ setDisabled($('autoTare'),blocked||!!wait||!available||!!live?.zero_wait)
+ setAttr($('autoTare'),'aria-checked',String(!!auto))
  $('autoHint').classList.toggle('active',!!live?.zero_wait)
  text('autoHint',live?.zero_wait?'컵 무게가 안정되면 저울을 0 g으로 맞춥니다.':
   live?.paddle_mode&&run?'패들로 시작한 추출은 영점 대기 없이 진행합니다.':
@@ -375,32 +377,32 @@ function refreshControls(){
   !num(live?.sw)?'저울을 연결하고 컵을 올려 주세요.':
   auto&&details.get(profiles?.cur)?.sc===0?'선택한 에스프레소 프로필은 저울 사용이 꺼져 있습니다.':
   auto?'컵을 올리고 시작하세요. 버튼 추출과 브루잉 첫 주입 전에 영점을 맞춥니다.':'자동 영점이 꺼져 있습니다. 추출 전에 수동으로 맞춰 주세요.')
- $('tare').disabled=blocked||!!scaleWait||!!live?.zero_wait
+ setDisabled($('tare'),blocked||!!scaleWait||!!live?.zero_wait)
  text('tareHint',live?.zero_wait?'영점 확인 후 펌프가 시작됩니다.':run?'추출 중에는 영점 조절을 할 수 없습니다.':scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
  for(const k of ['E','B']){
   const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur,view=shelves[k]
   const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
   const queued=jobs[jobKey(b,slot)],canStore=dbAvailable()&&!sending
-  $('apply'+k).disabled=blocked||!!wait||!valid||cur===slot||!!queued
-  $('new'+k).disabled=!canStore
-  $('copy'+k).disabled=!canStore||!valid||(!b&&!detail?.s?.length)
-  $('edit'+k).disabled=sending||!valid||(!b&&!!detail.t)
-  for(const id of ['change','remove','clone'])$(id+k).disabled=!canStore
-  $('send'+k).disabled=blocked||!!transferWait||!currentRecipe(b)||!(b?br:profiles)
+  setDisabled($('apply'+k),blocked||!!wait||!valid||cur===slot||!!queued)
+  setDisabled($('new'+k),!canStore)
+  setDisabled($('copy'+k),!canStore||!valid||(!b&&!detail?.s?.length))
+  setDisabled($('edit'+k),sending||!valid||(!b&&!!detail.t))
+  for(const id of ['change','remove','clone'])setDisabled($(id+k),!canStore)
+  setDisabled($('send'+k),blocked||!!transferWait||!currentRecipe(b)||!(b?br:profiles))
   text('hint'+k,!dbAvailable()?'처음에는 머신에 로그인하고 브라우저 저장 공간을 허용하세요.':
    view.local?(!currentRecipe(b)?'':transferWait||'머신에 보내도 추출은 자동으로 시작되지 않습니다.'):
    !valid?'':queued?'미전송 수정본이 있습니다.':wait||(cur===slot?'현재 머신에 적용 중입니다.':'프로필을 적용해도 추출은 자동으로 시작되지 않습니다.'))
  }
- for(const b of probes)b.disabled=blocked
+ for(const b of probes)setDisabled(b,blocked)
  const library=draft?.library,local=draft&&!library&&queueMode(draft)
- $('save').disabled=library?sending||!dbAvailable():local?sending:blocked
+ setDisabled($('save'),library?sending||!dbAvailable():local?sending:blocked)
  text('save',library?'보관함에 저장':local?'이 기기에 저장 · 자동 동기화':'머신에 저장')
  text('hint',library?'이 브라우저에만 저장합니다. 머신에는 따로 전송할 수 있습니다.':
   local?'연결 및 원격 조작 허용 후 머신 홈에서 자동 저장됩니다.':reason||'머신에 저장합니다. 추출은 시작되지 않습니다.')
- $('cancel').disabled=sending
+ setDisabled($('cancel'),sending)
  if(transfer){
-  $('cancelSend').disabled=$('targetSlot').disabled=sending
-  $('sendNow').disabled=blocked||!!transferWait||!transfer.target||!dbAvailable()
+  setDisabled($('cancelSend'),sending);setDisabled($('targetSlot'),sending)
+  setDisabled($('sendNow'),blocked||!!transferWait||!transfer.target||!dbAvailable())
   text('sendHint',transferWait||'선택 후 머신에서 직접 추출을 시작하세요.')
  }
 }

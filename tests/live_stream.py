@@ -22,6 +22,7 @@ async def exercise(browser, engine, tls, lcd):
 
     address, pin, _ = line().split()
     paths, frames, actions, errors = [], [], [], []
+    live_queries = []
     fault = None
     slow = asyncio.Event()
     resume = asyncio.Event()
@@ -49,6 +50,8 @@ async def exercise(browser, engine, tls, lcd):
     async def serve(req):
         nonlocal fault
         paths.append(req.path)
+        if req.path == '/live':
+            live_queries.append(req.query_string)
         cookie = req.headers.get('Cookie', '')
         if req.path == '/stream':
             assert req.headers.get('Origin') == origin and 'nkm=' in cookie
@@ -117,6 +120,21 @@ async def exercise(browser, engine, tls, lcd):
         await page.goto(origin+'/a/primus.html')
         await wait("connected && info && profiles && liveTiming.mode()==='WSS'")
         cookie = '; '.join(c['name']+'='+c['value'] for c in await ctx.cookies())
+        assert live_queries and all(query.startswith('pack=1') for query in live_queries),live_queries
+        path = await page.evaluate('infoPath')
+        fields = request('GET', '/info', '', cookie)[2]
+        compact = request('GET', '/info', path.split('?')[1], cookie)[2]
+        decoded = await page.evaluate('x=>decodeInfo(x)', json.loads(compact))
+        named = json.loads(fields)
+        for k in ('signal_ms', 'age_ms'):
+            named.pop(k,None)
+            decoded.pop(k,None)
+        assert named == decoded and len(compact) < len(fields)*.6
+        assert await page.evaluate("""()=>{
+            try{decodeInfo({values:[1]});return false}catch{}
+            return decodeInfo({edit:1}).edit===1
+        }""")
+        print(f'PASS {engine} info JSON {len(fields)} → {len(compact)} bytes')
         query = 'from=0&drive=0&di=0&wi=0&wb=0'
         full = request('GET','/live',query,cookie)[2]
         small = request('GET','/live','pack=1&'+query,cookie)[2]
@@ -154,13 +172,13 @@ async def exercise(browser, engine, tls, lcd):
         resume.set()
         for mode in ['busy','bad','close','late']:
             await wait("liveTiming.ready() && liveTiming.mode()==='WSS'")
-            start=paths.count('/live')
+            start=len(live_queries)
             fault=mode
             for _ in range(50):
                 await page.wait_for_timeout(70)
-                if fault is None and paths.count('/live')>start:
+                if fault is None and any(q.startswith('pack=1') for q in live_queries[start:]):
                     break
-            assert fault is None and paths.count('/live')>start, mode
+            assert fault is None and any(q.startswith('pack=1') for q in live_queries[start:]), mode
             assert await page.evaluate('connected && !missed'), mode
             await wait("liveTiming.mode()==='WSS'")
         button('delete '+str(code))

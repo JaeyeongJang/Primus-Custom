@@ -13,7 +13,7 @@ from firmware import MockLCD, init_mock
 
 class IndexedLCD(MockLCD):
     def send(self, body, *args, **kwargs):
-        if self.path=='/info' and isinstance(body,str) and body.startswith('{'):
+        if urlsplit(self.path).path=='/info' and isinstance(body,str) and body.startswith('{'):
             values=json.loads(body)
             values['slots']=[3]+[0]*10+[14]+[0]*8
             body=json.dumps(values)

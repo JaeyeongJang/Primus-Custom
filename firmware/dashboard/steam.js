@@ -110,11 +110,10 @@ function steamSeries(r){
 }
 // Prefer the valve log during steaming and recovery. Keep the regular
 // temperature readings before, between and after sessions on the same line.
-function steamTemperature(r){
- const data=steamSeries(r)
+function steamTemperature(r,data=steamSeries(r)){
  if(!data)return r?.temps
  const base=r.temps||[]
- if(data.temperature&&data.count===base.length)return data.temperature
+ if(data.temperature&&data.base===base&&data.count===base.length)return data.temperature
  const merged=[]
  let i=0
  for(const {source,first,start,last} of data.spans){
@@ -125,7 +124,7 @@ function steamTemperature(r){
    merged.push([t,null,null,value])
   }
  }
- data.count=base.length
+ data.base=base;data.count=base.length
  return data.temperature=merged.concat(base.slice(i))
 }
 const steamElapsed=w=>w.duration_ms??(w.status==='running'?w.points.at(-1)[0]:NaN)
@@ -142,7 +141,7 @@ function steamSummary(w,solo){
   '<span>최저 '+fmt(w.min_c,'°C',0)+' · 175°C 회복 '+recovery+'</span></div>'
 }
 function drawSteam(el,r){
- el.hidden=!r
+ setHidden(el,!r)
  if(!r){
   if(el._source){
    if(el.querySelector('.traces')?._traces?.content.parentElement===$('wideView'))closeDialog($('wideTraces'))
@@ -159,7 +158,7 @@ function drawSteam(el,r){
  const top=el.firstElementChild,markup=steamSummary(r,true)
  if(top._html!==markup){top.innerHTML=markup;top._html=markup}
  const plot=el.children[1]
- plot.hidden=!showSteamCurve(r)
+ setHidden(plot,!showSteamCurve(r))
  if(!plot.hidden)showTraces(plot,el._steamRecord)
  const footer=el.lastElementChild
  const message=plot.hidden?'3초 이상 분사하면 처음부터 그래프로 표시됩니다':r.status==='timeout'?'175°C 회복에 60초 이상 소요':r.status==='recovering'?'175°C까지 회복 중':'회복 기준 175°C'
@@ -170,7 +169,7 @@ function showShotSteam(r){
  const panel=$('shotSteam')
  if(!panel)return
  const sessions=Number.isInteger(r.origin_ms)?[]:steamForShot(r).filter(showSteamCurve)
- panel.hidden=!sessions.length
+ setHidden(panel,!sessions.length)
  const key=sessions.map(steamKey).join()
  if(key!==panel._sessions){
   panel._sessions=key
@@ -179,7 +178,7 @@ function showShotSteam(r){
  sessions.forEach((w,i)=>drawSteam($('shotSteam'+i),w))
 }
 function steamHistory(){
- $('steamArchive').hidden=!steamLog.length
+ setHidden($('steamArchive'),!steamLog.length)
  if(!steamLog.length)return
  const list=$('steamList'),r=steamLog.find(a=>steamKey(a)===selectedSteam)||steamLog.find(showSteamCurve)||steamLog[0]
  html('steamList',steamLog.map(a=>'<option value="'+steamKey(a)+'">'+shortDate(a.time)+' · '+steamUsageLabel(a)+'</option>').join(''))

@@ -295,7 +295,7 @@ const showTraces=(()=>{
  const kind=r=>r?.mode==='wand'?'wand':r?.mode==='brew'?'brew':'espresso'
  const title=r=>r.seq!=null?'머신 #'+r.seq:new Date(r.time).toLocaleString('ko-KR',{
   month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
- const columns=(r,d)=>d.wand?steamSeries(r)?.points:d.key==='steam'?steamTemperature(r):d.temp?r?.temps:d.key==='weight'&&r?.seq!=null?archiveWeight(r).samples:r?.points
+ const columns=({r,steam},d)=>d.wand?steam?.points:d.key==='steam'?steamTemperature(r,steam):d.temp?r?.temps:d.key==='weight'&&r?.seq!=null?archiveWeight(r).samples:r?.points
  const maxGap=2
  const stepSize=n=>[.1,.2,.5,1,2,5,10,15,20,30,45,60,90,120,180,240,300,600,900,1800].find(v=>v>=n)||Math.ceil(n/60)*60
  const seconds=t=>Number(t.toFixed(1))+'s'
@@ -313,10 +313,11 @@ const showTraces=(()=>{
   }
   return lo
  }
- function nearest(r,d,t){
-  const a=columns(r,d)
-  if(!a?.length||!num(t)||t>(d.wand||d.key==='steam'?end(r):shotEnd(r))+.001)return null
-  if(d.wand&&!steamSeries(r)?.spans.some(s=>t>=s.start-.001&&t<=s.last+.001))return null
+ function nearest(source,t){
+  const {points:a,def:d,track}=source
+  const {r,steam}=track
+  if(!a?.length||!num(t)||t>source.until+.001)return null
+  if(d.wand&&!steam?.spans.some(s=>t>=s.start-.001&&t<=s.last+.001))return null
   if(t<0&&t<a[0][0]-.001)return null
   const i=lowerBound(a,t)
   const slow=d.wand||d.key==='steam'||r.mode==='brew'||(!r.sensorHz&&(d.temp||d.key==='scale'))
@@ -333,16 +334,39 @@ const showTraces=(()=>{
   }
   return best
  }
+ // Like the SVG paths, only cache the immutable prefix. The last BLE
+ // reading or final pour can change even if the array length stays fixed.
+ const ranges=new WeakMap()
+ function extent(a,col){
+  if(!a?.length)return null
+  let data=ranges.get(a)
+  if(!data)ranges.set(a,data=[])
+  let saved=data[col]
+  const n=a.length-1
+  if(!saved||saved.n>n||saved.tail!==a[saved.n-1])saved=data[col]={n:0,lo:Infinity,hi:-Infinity}
+  for(;saved.n<n;saved.n++){
+   const x=a[saved.n][col]
+   if(num(x)){saved.lo=Math.min(saved.lo,x);saved.hi=Math.max(saved.hi,x)}
+  }
+  saved.tail=a[n-1]
+  const x=a[n][col]
+  if(num(x))return [Math.min(saved.lo,x),Math.max(saved.hi,x)]
+  return saved.lo===Infinity?null:[saved.lo,saved.hi]
+ }
+ // Resolve a series once for both the plot and the cursor. The visible
+ // legend may still include a column missing from one comparison shot.
+ function sourceFor(track,def,idx){
+  const points=columns(track,def)
+  const wand=def.wand||def.key==='steam'
+  return {def,track,points,ref:!!idx,range:extent(points,def.col),
+    until:wand?track.end:track.stop,target:wand?points?.at(-1)?.[0]:track.stop}
+ }
  // The two temperature axes keep boiler/group detail visible even with the
  // steam boiler on. The current and comparison shots always share each axis.
  function axisRange(lines,axis,temp){
   let lo=Infinity,hi=-Infinity
-  for(const {def,points} of lines){
-   if(def.axis!==axis)continue
-   for(const row of points){
-    const v=row[def.col]
-    if(num(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-   }
+  for(const {def,range} of lines)if(def.axis===axis){
+   lo=Math.min(lo,range[0]);hi=Math.max(hi,range[1])
   }
   if(!isFinite(lo))return !temp&&!axis&&!lines.length?[0,12]:null
   if(!temp){
@@ -433,7 +457,7 @@ const showTraces=(()=>{
   let svg=`<svg class="traceSvg" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${temp==='wand'?'시간별 스팀 온도와 히터 출력':temp?'시간별 온도':'시간별 추출'} 그래프">
    <defs><clipPath id="${clip}"><rect x="${left-1}" y="${top-3}" width="${right-left+2}" height="${bottom-top+6}"/></clipPath></defs>`
   const solo=temp==='wand',dynamic=[]
-  const steamSpans=temp?steamSeries(records[0])?.spans||[]:[]
+  const steamSpans=temp?view.tracks[0].steam?.spans||[]:[]
   const pi=solo?null:infusionEnd(records[0])
   if(num(pi)&&pi>from)svg+=`<rect x="${x(0)}" y="${top}" width="${x(Math.min(pi,to))-x(0)}" height="${bottom-top}" fill="#f5ede2" fill-opacity=".65"/>`
   // Tint valve-open time only. Recovery readings extend the curve
@@ -488,18 +512,33 @@ const showTraces=(()=>{
   }
   return {svg:svg+'</svg>',height,top,bottom,y,dynamic}
  }
+ // Loading/merging history can replace the arrays without changing their
+ // length. A late BLE reading or final pour can also update the last row.
+ function trackChanged(t){
+  const r=t.r,tail=r?.points?.at(-1)
+  return t.points!==r?.points||t.temps!==r?.temps||t.count!==r?.points?.length||
+   t.tempCount!==r?.temps?.length||t.mass!==tail?.[3]||t.scale!==tail?.[6]||
+   t.hz!==r?.sensorHz||t.steam?.revision!==steamSeries(r)?.revision||
+   (r?.seq!=null&&t.archive!==archiveWeight(r))
+ }
  function makeView(r,compare,width,large){
   const records=compare?[r,compare]:[r]
-  const duration=Math.max(...records.map(end))
+  const tracks=records.map(r=>{
+   const steam=steamSeries(r),stop=shotEnd(r),tail=r?.points?.at(-1)
+   return {r,steam,stop,end:Math.max(stop,steam?.points.at(-1)?.[0]||0),
+    points:r?.points,temps:r?.temps,count:r?.points?.length,tempCount:r?.temps?.length,
+    mass:tail?.[3],scale:tail?.[6],hz:r?.sensorHz,archive:r?.seq!=null?archiveWeight(r):null}
+  })
+  const duration=Math.max(...tracks.map(track=>track.end))
   const step=duration>180?30:duration>60?10:duration>15?5:1
-  const from=Math.min(0,...records.map(row=>Math.floor(steamSeries(row)?.spans[0]?.opened||0)))
+  const from=Math.min(0,...tracks.map(track=>Math.floor(track.steam?.spans[0]?.opened||0)))
   const to=Math.max(r===run||!duration?30:5,Math.ceil(duration/step)*step)
   const span=to-from
   // Align time coordinates across the two graphs, even when a line is hidden.
   const narrow=width<350
-  const left=r?.mode==='wand'?51:records.some(steamSeries)?(narrow?84:88):narrow?69:76
+  const left=r?.mode==='wand'?51:tracks.some(track=>track.steam)?(narrow?84:88):narrow?69:76
   const right=width-(narrow?48:51)
-  return {records,width,span,duration,from,to,left,right,large,
+  return {records,tracks,width,span,duration,from,to,left,right,large,
     x:t=>left+(t-from)*(right-left)/span}
  }
  const curveLabel=(d,r)=>d.key!=='weight'?d.name:kind(r)==='brew'?'주입량':
@@ -645,8 +684,9 @@ const showTraces=(()=>{
     if(i<0)this.ref=null
     this.picker.value=i<0?'':String(i)
    }
-   const signature=[this.content.clientWidth,r?.seq!=null&&archiveWeight(r).source,this.ref?.seq!=null&&archiveWeight(this.ref).source,steamSeries(r)?.revision,steamSeries(this.ref)?.revision,r?.points.length,r?.temps?.length,r===run,r?.piEnd,r?.piSamples,r===run?live?.phase:0,r?.end,...this.off].join('|')
-   if(listChanged||signature!==this.signature)this.draw()
+   const signature=[this.content.clientWidth,r===run,r?.piEnd,r?.piSamples,
+    r===run?live?.phase:0,r?.end,...this.off].join('|')
+   if(listChanged||signature!==this.signature||this.view.tracks.some(trackChanged))this.draw()
    this.signature=signature
   }
   draw(){
@@ -654,15 +694,15 @@ const showTraces=(()=>{
    const width=Math.max(200,this.content.clientWidth)
    const v=this.view=makeView(r,ref,width,large)
    const hasData=!!r?.points.length
-   const solo=r?.mode==='wand',series=steamSeries(r)
+   const solo=r?.mode==='wand',series=v.tracks[0].steam
    this.content.classList.toggle('steamSolo',solo)
-   this.find('.comparePicker').hidden=solo
-   this.find('.traceTools').hidden=!hasData
+   setHidden(this.find('.comparePicker'),solo)
+   setHidden(this.find('.traceTools'),!hasData)
    const summary=this.find('.steamSummary')
-   summary.hidden=solo||!series
+   setHidden(summary,solo||!series)
    htmlEl(summary,summary.hidden?'':series.spans.map(w=>steamSummary(w.source,false)).join(''))
    const key=this.find('.shotKeys')
-   key.hidden=!ref
+   setHidden(key,!ref)
    if(ref)htmlEl(key,'<span>'+lineKey('#584a39')+(r===run?'실시간':'기준')+' · '+esc(r.name)+'</span><span>'+lineKey('#584a39',true)+'비교 · '+esc(ref.name)+'</span>'+
     '<button type="button" data-tool="uncompare" aria-label="비교 해제">비교 해제</button>')
    const pi=this.find('.piKeys'),tags=[]
@@ -681,7 +721,7 @@ const showTraces=(()=>{
      tags.push(`<span class="wandDuration">${prefix}${title}<b></b></span>`)
     }
    })
-   pi.hidden=!tags.length;htmlEl(pi,tags.join(''))
+   setHidden(pi,!tags.length);htmlEl(pi,tags.join(''))
    // Keep the buttons focused while the live duration changes. Use the
    // valve clock directly, even for accelerated brewing previews.
    if(!solo&&series)pi.querySelectorAll('.wandDuration b').forEach((el,j)=>{
@@ -689,22 +729,33 @@ const showTraces=(()=>{
     if(el.textContent!==label)el.textContent=label
    })
    const missing=this.find('.missingTemp')
-   this.scrub.setAttribute('aria-label',solo?'스팀 그래프 시점 이동':'그래프 시점 이동')
+   setAttr(this.scrub,'aria-label',solo?'스팀 그래프 시점 이동':'그래프 시점 이동')
    const gaps=v.records.map((row,i)=>row?.temps?.length?'':ref?i?'비교':'기준':'이')
-   missing.hidden=solo||!hasData||!gaps.some(Boolean)
-   if(!missing.hidden)missing.textContent=r===run&&!r.temps?.length?'온도 수신 대기 중':gaps.filter(Boolean).join(' · ')+' 기록에는 시간별 온도가 없습니다.'
+   setHidden(missing,solo||!hasData||!gaps.some(Boolean))
+   if(!missing.hidden)setText(missing,r===run&&!r.temps?.length?'온도 수신 대기 중':gaps.filter(Boolean).join(' · ')+' 기록에는 시간별 온도가 없습니다.')
    for(const block of this.blocks){
     const {temp,el,draw,area,legend}=block
-    const available=(solo?soloDefs:defs).filter(d=>d.temp===!!temp&&v.records.some(row=>columns(row,d)?.some(p=>num(p[d.col]))))
-    el.hidden=!!temp&&!available.length
+    const sources=[],available=[],lines=[]
+    for(const def of solo?soloDefs:defs){
+     if(def.temp!==!!temp)continue
+     const pair=v.tracks.map((track,i)=>sourceFor(track,def,i))
+     if(!pair.some(s=>s.range))continue
+     sources.push(pair)
+     available.push(def)
+    }
+    block.sources=sources
+    setHidden(el,!!temp&&!available.length)
     block.visible=available
-    if(el.hidden){htmlEl(draw,'');htmlEl(legend,'');continue}
-    const lines=[]
+    if(el.hidden){
+     htmlEl(draw,'');htmlEl(legend,'')
+     block.geometry=block.moving=block.meters=block.ticks=block.buttons=null
+     if(block.pin.firstChild)block.pin.replaceChildren()
+     continue
+    }
     for(let i=v.records.length-1;i>=0;i--){
-     for(const d of available){
-      const points=columns(v.records[i],d)
-      if(this.off.has(d.key)||!points?.some(p=>num(p[d.col])))continue
-      lines.push({def:d,points,ref:!!i})
+     for(const pair of sources){
+      const line=pair[i]
+      if(line.range&&!this.off.has(line.def.key))lines.push(line)
      }
     }
     block.geometry=graphSVG(v,temp,lines,this.owner.id+(temp==='wand'?'-s':temp?'-t':'-p'))
@@ -719,73 +770,89 @@ const showTraces=(()=>{
     block.geometry.dynamic.forEach((values,j)=>{
      const node=block.moving[j],old=node._values
      for(const key in values)if(values[key]!==old?.[key]){
-      if(key==='text')node.textContent=values[key]
+      if(key==='text')setText(node,values[key])
       else node.setAttribute(key,values[key])
      }
      node._values=values
     })
-    area.setAttribute('aria-valuemin',v.from)
-    area.setAttribute('aria-valuemax',v.duration.toFixed(1))
-    area.tabIndex=hasData?0:-1
+    setAttr(area,'aria-valuemin',v.from)
+    setAttr(area,'aria-valuemax',v.duration.toFixed(1))
+    setAttr(area,'tabindex',hasData?0:-1)
     const markup=available.map(d=>`<button type="button" data-trace="${d.key}" aria-pressed="true" style="--tone:${d.color}">
      <span>${lineKey(d.color,d.target||d.key==='scale')}${curveLabel(d,r)}</span><b></b><small></small></button>`).join('')
     htmlEl(legend,markup)
     block.buttons=[...legend.children]
-    block.buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',String(!this.off.has(available[j].key))))
+    block.buttons.forEach((btn,j)=>setAttr(btn,'aria-pressed',String(!this.off.has(available[j].key))))
    }
-   this.find('[data-tool=all]').disabled=!this.blocks.some(b=>b.visible.some(d=>this.off.has(d.key)))
-   this.scrub.min=v.from
+   setDisabled(this.find('[data-tool=all]'),!this.blocks.some(b=>b.visible.some(d=>this.off.has(d.key))))
+   setAttr(this.scrub,'min',v.from)
    // A steam valve edge or brew sample may fall between 100 ms ticks.
-   this.scrub.max=Math.ceil(v.duration*10)/10
-   this.find('.traceHelp').hidden=!hasData
-   this.find('.traceHelp span').textContent=this.find('[data-gap]')?
-    '옅은 점선은 측정값이 없는 구간을 이은 선입니다.':'그래프를 눌러 시점을 확인하세요.'
-   this.find('.scrubber').hidden=!hasData
+   setAttr(this.scrub,'max',Math.ceil(v.duration*10)/10)
+   setHidden(this.find('.traceHelp'),!hasData)
+   setText(this.find('.traceHelp span'),this.find('[data-gap]')?
+    '옅은 점선은 측정값이 없는 구간을 이은 선입니다.':'그래프를 눌러 시점을 확인하세요.')
+   setHidden(this.find('.scrubber'),!hasData)
    this.renderCursor()
   }
   inspect(t,exact=false){
    const {duration}=this.view
    this.atEnd=t!=null&&!exact&&t>=duration
-   this.cursor=t==null?null:this.atEnd?duration:clamp(exact?t:Math.round(t*10)/10,this.view.from,duration)
+   const next=t==null?null:this.atEnd?duration:clamp(exact?t:Math.round(t*10)/10,this.view.from,duration)
+   // Several pointer events can map to a single 100 ms sample.
+   if(next===this.cursor)return
+   this.cursor=next
    this.renderCursor()
   }
   renderCursor(){
-   const v=this.view,ref=v.records[1],chosen=this.cursor!=null,running=this.r===run||steamSeries(this.r)?.active
+   const v=this.view,ref=v.records[1],chosen=this.cursor!=null,running=this.r===run||v.tracks[0].steam?.active
    // When following the machine, compare at its current time, not at the
    // saved shot's end. When reviewing two completed shots show both finals.
    // A selected endpoint stays visible and follows new samples. An
    // untouched live graph still follows silently, and Escape clears a pin.
    if(chosen&&this.atEnd)this.cursor=v.duration
-   const t=this.cursor??(running?end(this.r):v.duration)
+   const t=this.cursor??(running?v.tracks[0].end:v.duration)
    const focusLabel=chosen?timeLabel(t):running?'실시간 '+timeLabel(t):ref?'각 종료값':'마지막 값'
-   this.find('.scrubber output').textContent=focusLabel
+   setText(this.find('.scrubber output'),focusLabel)
    this.scrub.value=t===v.duration?this.scrub.max:t
-   this.scrub.setAttribute('aria-valuetext',timeLabel(t))
+   setAttr(this.scrub,'aria-valuetext',timeLabel(t))
    this.content.classList.toggle('comparing',!!ref)
    for(const block of this.blocks){
     if(block.el.hidden)continue
     const {area,pin,buttons,geometry:g,visible}=block
-    const markers=[],readings=[],levels={}
-    area.setAttribute('aria-valuenow',t.toFixed(1))
+    if(chosen&&!pin.firstElementChild)pin.append(document.createElement('strong'))
+    let markers=0
+    const readings=[],levels={}
+    setAttr(area,'aria-valuenow',t.toFixed(1))
     buttons.forEach((btn,i)=>{
      const d=visible[i]
-     v.records.forEach((row,idx)=>{
-      const target=d.wand||d.key==='steam'?columns(row,d)?.at(-1)?.[0]:shotEnd(row)
-      const sample=nearest(row,d,chosen||idx&&running?t:target)
+     block.sources[i].forEach((source,idx)=>{
+      const row=source.track.r
+      const sample=nearest(source,chosen||idx&&running?t:source.target)
       const value=sample?.[d.col]
       const str=fmt(value,' '+d.unit,d.digits)
       const label=idx?btn.lastElementChild:btn.children[1]
       const valueLabel=idx?'비교 '+str:str
-      if(label.textContent!==valueLabel)label.textContent=valueLabel
-      label.title=sample?'측정 '+timeLabel(sample[0]):'해당 시점에 측정값 없음'
+      setText(label,valueLabel)
+      setAttr(label,'title',sample?'측정 '+timeLabel(sample[0]):'해당 시점에 측정값 없음')
       if(!this.off.has(d.key)&&sample){
        if(!idx)levels[d.key]=value
        readings.push((idx?'비교 ':'')+curveLabel(d,row)+' '+str)
-       if(chosen)markers.push(`<i class="${idx?'ref':''}" style="top:${(g.y(value,d.axis)-g.top)/(g.bottom-g.top)*100}%;--tone:${d.color}"></i>`)
+       if(chosen){
+        // Keep existing markers while scrubbing. Reuse a node after a
+        // missing sample only after updating its source and its color.
+        const marker=pin.children[++markers]||pin.appendChild(document.createElement('i'))
+        marker.classList.toggle('ref',!!idx)
+        if(marker._tone!==d.color){
+         marker.style.setProperty('--tone',d.color)
+         marker._tone=d.color
+        }
+        const top=(g.y(value,d.axis)-g.top)/(g.bottom-g.top)*100
+        if(marker._top!==top){marker.style.top=top+'%';marker._top=top}
+       }
       }
      })
     })
-    area.setAttribute('aria-valuetext',[focusLabel,...readings].join(', '))
+    setAttr(area,'aria-valuetext',[focusLabel,...readings].join(', '))
     // Use the exact same sample as the legend. Never show a comparison
     // reading in a gap, or rebuild the plot while scrubbing.
     for(const meter of block.meters){
@@ -793,23 +860,25 @@ const showTraces=(()=>{
      const pos=num(value)?g.y(value,+meter.dataset.meter).toFixed(1):null
      if(meter._pos===pos)continue
      meter._pos=pos
-     meter.setAttribute('visibility',pos===null?'hidden':'visible')
+     setAttr(meter,'visibility',pos===null?'hidden':'visible')
      if(pos!==null){
       meter.firstElementChild.setAttribute('y2',pos)
       meter.lastElementChild.setAttribute('cy',pos)
      }
     }
     // Keep the cursor badge from obscuring half a time label on phones.
+    const x=v.x(t)
     for(const tick of block.ticks){
-     const near=chosen&&Math.abs(Number(tick.getAttribute('x'))-v.x(t))<42
-     tick.style.visibility=near?'hidden':''
+     const near=chosen&&Math.abs(Number(tick.getAttribute('x'))-x)<42
+     if(near!==!!tick._near){tick.style.visibility=near?'hidden':'';tick._near=near}
     }
-    pin.hidden=!chosen
+    setHidden(pin,!chosen)
     if(chosen){
-     pin.style.left=v.x(t)/v.width*100+'%'
+     pin.style.left=x/v.width*100+'%'
      pin.style.top=g.top/g.height*100+'%'
      pin.style.height=(g.bottom-g.top)/g.height*100+'%'
-     pin.innerHTML='<strong>'+timeLabel(t)+'</strong>'+markers.join('')
+     while(pin.childElementCount>markers+1)pin.lastElementChild.remove()
+     setText(pin.firstElementChild,focusLabel)
     }
    }
   }

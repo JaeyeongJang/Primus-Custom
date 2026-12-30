@@ -16,7 +16,7 @@ function lockPageScroll(){
 }
 function showDialog(dialog){
  lockPageScroll()
- try{dialog.showModal()}finally{if(!dialog.open)restorePageScroll()}
+ try{dialog.showModal();updateSiteButton()}finally{if(!dialog.open)restorePageScroll()}
 }
 function confirmDialog(message){
  lockPageScroll()
@@ -30,6 +30,7 @@ function restorePageScroll(){
  root.style.removeProperty('--page-top')
  window.scrollTo(modalScroll)
  modalScroll=null
+ updateSiteButton()
 }
 // Scroll indicators do not take extra room when they appear.
 document.addEventListener('scroll',e=>{
@@ -46,7 +47,19 @@ function closeDialog(dialog){
  restorePageScroll()
 }
 document.addEventListener('close',restorePageScroll,true)
-const text=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
+// Reflected attributes trigger DOM work even when their value stays the same.
+// Compare with the actual node so a local click or dialog is never ignored.
+function setText(el,value){
+ const str=String(value??'')
+ const leaf=el.firstChild
+ if(leaf?.nodeType===3&&!leaf.nextSibling){
+  if(leaf.data!==str)leaf.data=str
+ }else if(el.textContent!==str)el.textContent=str
+}
+const text=(id,v)=>setText($(id),v)
+const setHidden=(el,value)=>{if(el.hidden!==!!value)el.hidden=!!value}
+const setDisabled=(el,value)=>{if(el.disabled!==!!value)el.disabled=!!value}
+const setAttr=(el,name,value)=>{if(el.getAttribute(name)!==String(value))el.setAttribute(name,value)}
 const html=(id,v)=>{if($(id)._view!==v){$(id).innerHTML=v;$(id)._view=v}}
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const num=Number.isFinite
@@ -338,6 +351,28 @@ const preheatETA=(()=>{
   return estimate='약 '+(rounded>=60?Math.floor(rounded/60)+'분 ':'')+(rounded%60?rounded%60+'초 ':'')+'남음'
  }
 })()
+// Keep the metric labels, icons and units mounted across live samples.
+// The node before <em> is always the formatted value, including a missing reading.
+function updateMetrics(id,values){
+ const box=$(id)
+ if(!box.firstElementChild){
+  box.innerHTML=values.map(([title,,,,symbol])=>
+   '<div class="metric"><small>'+(symbol?icon(symbol):'')+esc(title)+'</small><strong>—</strong>'+
+   (symbol?'<small></small>':'')+'</div>').join('')
+ }
+ values.forEach(([title,value,unit,digits,symbol,note],i)=>{
+  const item=box.children[i],number=item.children[1]
+  // Titles and units come only from the fixed dashboard vocabulary.
+  if(symbol)setText(item.lastElementChild,note)
+  else setText(item.firstElementChild,title)
+  const v=fmt(value,'',digits)
+  if(number.firstChild.data!==v)number.firstChild.data=v
+  if(num(value)){
+   const suffix=number.lastElementChild||number.appendChild(document.createElement('em'))
+   setText(suffix,unit)
+  }else number.lastElementChild?.remove()
+ })
+}
 function home(){
  const l=live
  const steamTime=dose?.kind!=='purge'&&Number.isInteger(l.steam_elapsed_s)&&l.steam_elapsed_s>=0?clock(l.steam_elapsed_s):''
@@ -345,10 +380,12 @@ function home(){
  text('state',power||l.state_name)
  text('lcd','LCD · '+screens[l.scr])
  text('reason',l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
- html('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
-  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
- html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">'+fmt(l.sw)+'<em>g</em></p><div>'+esc(scaleName())+
+ updateMetrics('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
+  [k,l['t_'+v],'°C',1,i,i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐']))
+ html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">—<em>g</em></p><div>'+esc(scaleName())+
   '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
+ const grams=$('grams').firstChild,reading=fmt(l.sw)
+ if(grams.data!==reading)grams.data=reading
  html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
  const current=l.zero_wait?null:run||result
  const analysis=current&&!run?analysisPanel(current):''
@@ -360,8 +397,11 @@ function home(){
   [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
  const b=run?.mode==='brew'
  const duration=current?.outcome?.stop_ms/1000||p?.[0]||0
- $('metrics').hidden=!!(analysis&&current.outcome)
- if(!$('metrics').hidden)html('metrics',metric('경과 시간',duration,'s')+metric('압력',p?p[1]:l.pressure,'bar',2)+metric('유량',p?p[2]:l.flow,'mL/s',2)+metric(current?.mode==='brew'?'누적 주입량':num(stableWeight(current?.outcome))?'최종 무게':current?.outcome?'정지 시 무게':'추출량',current?.outcome?shotWeight(current):p?p[3]:l.weight,'g'))
+ setHidden($('metrics'),!!(analysis&&current.outcome))
+ if(!$('metrics').hidden)updateMetrics('metrics',[
+  ['경과 시간',duration,'s',1],['압력',p?p[1]:l.pressure,'bar',2],['유량',p?p[2]:l.flow,'mL/s',2],
+  [current?.mode==='brew'?'누적 주입량':num(stableWeight(current?.outcome))?'최종 무게':current?.outcome?'정지 시 무게':'추출량',
+   current?.outcome?shotWeight(current):p?p[3]:l.weight,'g',1]])
  html('liveAnalysis',analysis)
  showTraces($('liveTraces'),current)
  const wandView=$('liveSteam'),latest=steamLog.find(showSteamCurve)
@@ -376,7 +416,10 @@ function home(){
  const anchor=solo?$('title').parentElement:$('monitorFoot')
  if(wandView.nextElementSibling!==anchor)anchor.before(wandView)
  drawSteam(wandView,legacy||solo?latest:null)
- html('monitorFoot',(steamTime?'<span>스팀 '+steamTime+'</span>':'')+'<span>'+esc(b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')+'</span><span>현재 저울 '+fmt(l.sw,' g')+'</span><span class="footBattery">저울 배터리 '+scaleBattery()+'</span>')
+ html('monitorFoot',(steamTime?'<span>스팀 '+steamTime+'</span>':'')+
+  '<span id="sampleCount"></span><span id="grossWeight"></span><span class="footBattery">저울 배터리 '+scaleBattery()+'</span>')
+ text('sampleCount',b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')
+ text('grossWeight','현재 저울 '+fmt(l.sw,' g'))
 }
 function button(action,i,title,desc,active){
  return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span>'+icon('next')+'</button>'
@@ -421,18 +464,44 @@ function selectRecord(){
  if(recIndex>=cloud.length)recIndex=0
  archive=cloud[recIndex]?.points?cloud[recIndex]:null
 }
+// A poll can change the live telemetry without changing any row of a
+// paged archive. Compare just the displayed fields, including a late
+// settled weight. Never keep the records' sample arrays alive here.
+function recordList(list,machine){
+ const el=$('records'),prev=el._rows
+ const year=machine?0:new Date().getFullYear()
+ if(el._scope===source&&el._selected===recIndex&&el._year===year&&
+    prev?.length===list.length&&list.every((r,i)=>{
+     const p=prev[i]
+     return p.name===r.name&&(machine?
+      p.seq===r.seq&&p.duration===r.duration&&p.final===r.final&&
+      p.hasOutcome===!!r.outcome&&p.stable===stableWeight(r.outcome):
+      p.time===r.time&&p.mode===r.mode)
+    }))return
+ const rows=list.map(r=>machine?
+  {name:r.name,seq:r.seq,duration:r.duration,final:r.final,hasOutcome:!!r.outcome,stable:stableWeight(r.outcome)}:
+  {name:r.name,time:r.time,mode:r.mode})
+ const markup=rows.map((r,j)=>{
+  const weight=r.hasOutcome?(num(r.stable)?fmt(r.stable,' g'):'안정값 없음'):r.final?fmt(r.final,' g'):'무게 없음'
+  const label=machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+weight:
+   shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소')
+  return button('record',j,r.name,label,recIndex===j)
+ }).join('')
+ listView('records',markup,source,recIndex)
+ el._rows=rows;el._year=year
+}
 function historyTab(){
  steamHistory()
  document.querySelectorAll('[data-source]').forEach(e=>{
   const active=e.dataset.source===source
-  e.classList.toggle('active',active);e.setAttribute('aria-pressed',String(active))
+  e.classList.toggle('active',active);setAttr(e,'aria-pressed',String(active))
  })
  const machine=source==='machine',list=machine?cloud:history
  const loading=machine&&connected&&scan<20,waiting=machine&&connected&&(run||live?.act||live?.scr!==1)
  text('recordCount',list.length+(machine?olderSlots.length:0))
- $('moreRecords').hidden=!machine||!olderSlots.length
+ setHidden($('moreRecords'),!machine||!olderSlots.length)
  text('histMsg',machine?(waiting?'머신이 유휴 상태이고 LCD가 홈일 때 조회할 수 있습니다.':loading?'머신 저장 슬롯 확인 중 · '+scan+'/20':'머신 저장 '+cloud.length+'건 · '+(connected?'최근 순':'오프라인 저장본')+(invalid?' · 읽기 오류 '+invalid+'건':'')):'이 브라우저에서 수신한 최근 20건 · 시간은 접속 기기 기준입니다.')
- listView('records',list.map((r,j)=>button('record',j,r.name,machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+(r.outcome?num(stableWeight(r.outcome))?fmt(stableWeight(r.outcome),' g'):'안정값 없음':r.final?fmt(r.final,' g'):'무게 없음'):shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소'),recIndex===j)).join(''),source,recIndex)
+ recordList(list,machine)
  const r=machine?archive:history[recIndex]
  if($('wideTraces').open&&$('record')._record!==r)closeDialog($('wideTraces'))
  if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':empty('아직 추출 기록이 없어요.','연결한 상태에서 추출하면 그래프가 여기에 저장됩니다.','history'))
@@ -512,16 +581,19 @@ function device(){
   const day=[...'월화수목금토일'].filter((v,j)=>d&(1<<j)).join('')
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })}
- card('연결 상태',()=>[
-  ['펌웨어',x.local_version||fw],['웹 버전','__PL_VERSION__'],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
-  ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
-  ...linkRows(),
-  ['응답 시간 20회 중앙값 / 최대',liveTiming.stats().range],
-  ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
-  ['최대 지연 시 LCD 대기 / 처리',liveTiming.stats().peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],
-  ['웹 권한',hasControl()?(l.ticket?'머신 제어 · 프로필 · 저울':'프로필과 저울'):'읽기 전용'],
-  ['이 브라우저',l.client?(l.paused?'일시 중지':'허용됨')+' · '+l.client:l.pair?'승인 대기 · '+l.pair:'미등록'],
-  ['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]])
+ card('연결 상태',()=>{
+  const timing=liveTiming.stats()
+  return [
+   ['펌웨어',x.local_version||fw],['웹 버전','__PL_VERSION__'],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
+   ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
+   ...linkRows(),
+   ['응답 시간 20회 중앙값 / 최대',timing.range],
+   ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
+   ['최대 지연 시 LCD 대기 / 처리',timing.peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],
+   ['웹 권한',hasControl()?(l.ticket?'머신 제어 · 프로필 · 저울':'프로필과 저울'):'읽기 전용'],
+   ['이 브라우저',l.client?(l.paused?'일시 중지':'허용됨')+' · '+l.client:l.pair?'승인 대기 · '+l.pair:'미등록'],
+   ['오류 코드',l.err],['보드 오류 / 미확인', (x.mb_err??'—')+' / '+(x.err_unacked??'—')]]
+ })
  showAge()
  card('블루투스 저울',()=>[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],batteryRow,['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',l.zero_wait||x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(l.tare_start??x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]])
  card('추출 상태',()=>[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']])
@@ -532,13 +604,26 @@ function device(){
  card('센서 · 메모리',()=>[['무게 기록 저장',x.mass_retry?x.mass_retry+'건 재시도 중':x.mass_pending?x.mass_pending+'건 대기':x.mass_pending===0?'대기 없음':'—'],['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
  if($('raw').parentElement.open)text('raw',JSON.stringify({live:l,info,brew:br,profiles,detail},null,2))
 }
+// Explain the existing reload lock on the ready banner only. Recheck it
+// on transitions and again before navigation, including between live polls.
+function updateSiteButton(activity){
+ const button=$('applySite')
+ if(button.hidden)return
+ const {active,shot,steam,aux}=activity||machineActivity()
+ const brewing=run?.mode==='brew'||live?.scr===3
+ const reason=shot||run?(brewing?'브루잉':'추출')+(steam?'·스팀':'')+' 종료 후':
+  steam?'스팀 종료 후':aux?motionNames[aux]+' 종료 후':active||guard?'머신 동작 종료 후':
+  motionPending?'머신 응답 확인 후':sending?'저장·전송 완료 후':
+  result?.outcome?.status==='pending'?'최종 무게 확인 후':
+  document.querySelector('dialog[open]')?'창을 닫은 후':''
+ setDisabled(button,!!reason)
+ if(button._ready)text('siteMessage',button._ready+(reason?' · '+reason+' 적용 가능':''))
+}
 function render(){
- $('applySite').disabled=!!(run||sending||motionPending||guard||machineActivity().active||document.querySelector('dialog[open]')||result?.outcome?.status==='pending')
  syncView()
  if(!connected&&(tab==='home'||tab==='device'))return refreshControls()
  const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',info?.mass_retry?'무게 기록 저장 재시도 중 · 전원을 유지하세요':'',notice,connected?failed:''].filter(Boolean).join(' · ')
- $('warning').hidden=!problem;text('warning',problem)
- $('openShot').hidden=!connected||!run||tab==='home'
+ setHidden($('warning'),!problem);text('warning',problem)
  text('footer',connected?fw+' · '+rt+' ms':'Primus Local')
  ;({home,espresso:()=>profileTab(false),brew:()=>profileTab(true),history:historyTab,device})[tab]()
  refreshControls()
@@ -611,11 +696,23 @@ async function readJSON(path,measure,optional){
   return result?{data:result.data??JSON.parse(result.body),sample:result.sample}:await r.json()
  }finally{clearTimeout(timer);if(measure)activeLive=null;else activeRead=null}
 }
+// The generated query and field order share one schema. Older machines
+// ignore the query and send the original object. Do not retain stale fields.
+const infoFields='__PL_INFO_FIELDS__'.split(' ')
+const infoPath='/info?pack=__PL_INFO_TAG__'
+function decodeInfo(data){
+ if(!('values' in data))return data
+ const v=data.values
+ if(!Array.isArray(v)||v.length!==infoFields.length||v.some(x=>x!==null&&!num(x)))throw Error('info format')
+ delete data.values
+ infoFields.forEach((name,i)=>data[name]=v[i])
+ return data
+}
 async function side(key,optional=false){
  const read=path=>get(path,false,optional)
  const time=Date.now()
  if(key==='info'){
-  const value=await read('/info')
+  const value=decodeInfo(await read(infoPath))
   if(value.slots&&!equal(info?.slots,value.slots))resetArchive()
   info=value
   if(!run&&!machineActivity().active)window.checkPrimusUpdate?.(info.local_version)
@@ -715,9 +812,9 @@ async function poll(){
   if(!connected)await session()
   if(leaving)return
   const from=run?.mode==='espresso'?run.points.length:live?.zero_wait?0:live?.hist_n||0
-  // A fresh tab on the idle home screen must not keep pulling the
-  // previous shot. Firmware restarts at row zero for a new session ID.
-  const idle=live?.scr===1&&!live.act&&!live.drive?.running&&live.drive
+  // A fresh tab on any idle screen other than the result page must not
+  // keep pulling the previous shot. A new controller ID restarts at zero.
+  const idle=live&&live.scr!==2&&!live.act&&!live.drive?.running&&live.drive
   const cursor=run||(idle?{driveId:idle.id,driveNext:idle.total}:result)
   const tail=result?.outcome?.status==='pending'?'&tail='+result.driveId:''
   const seenDose=doseRevision,serial=++controlPoll

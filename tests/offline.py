@@ -24,7 +24,16 @@ for extra in ['&wi=2','&wb=2','&wi=2&wb=-1','&wi=2&wb=0&cmd=stop','&tail=x','&ta
     assert not READ.fullmatch(live+extra)
 
 
+assert READ.fullmatch('/info?pack=0a123456789bcdef')
+for suffix in ('','x'*16,'0'*15,'0'*17,'0'*16+'&cmd=stop'):
+    assert not READ.fullmatch('/info?pack='+suffix)
+
+
 class LCD(MockLCD):
+    def do_GET(self):
+        assert not self.path.startswith('/info?'),self.path
+        return super().do_GET()
+
     def do_POST(self):
         if self.server.reject:
             self.server.posts+=1

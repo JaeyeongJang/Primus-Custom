@@ -67,7 +67,8 @@ if(document.getElementById('applySite')&&isSecureContext&&navigator.serviceWorke
    channel.port1.close()
    if(!/^\d+\.\d+$/.test(data)||data===version||target&&data!==target)return
    panel.hidden=apply.hidden=false
-   message.textContent='웹 '+data+' 준비 완료 · 현재 '+version
+   apply._ready='웹 '+data+' 준비 완료 · 현재 '+version
+   updateSiteButton()
   }
   sw.controller.postMessage('shell-version',[channel.port2])
   setTimeout(()=>channel.port1.close(),3000)
@@ -89,5 +90,5 @@ if(document.getElementById('applySite')&&isSecureContext&&navigator.serviceWorke
   }catch{message.textContent='웹 '+version+' · 다시 연결되면 새 화면을 확인합니다.'}
   finally{busy=false}
  }
- apply.onclick=()=>{if(!apply.disabled&&!document.querySelector('dialog[open]'))location.reload()}
+ apply.onclick=()=>{updateSiteButton();if(!apply.hidden&&!apply.disabled)location.reload()}
 }

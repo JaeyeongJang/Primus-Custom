@@ -23,9 +23,9 @@ static void pl_write_drive(wb_t *b)
             put(b,",\"detail\":[");
             for (unsigned i=0;i<d->n;i++){
                 const pl_drive_row_t *r=&d->rows[i];
-                put(b,"%s[%d,%d,%d,%d,%d,%u,%u,%u]",i?",":"",
-                    r->net10,r->age_ms,r->paddle10,r->pulse_age_ms,r->target10,
-                    r->phase,r->step,r->cap10);
+                const int32_t detail[]={r->net10,r->age_ms,r->paddle10,r->pulse_age_ms,
+                                        r->target10,r->phase,r->step,r->cap10};
+                pl_row(b,i!=0,detail,sizeof detail/sizeof *detail);
             }
             put(b,"]");
         }

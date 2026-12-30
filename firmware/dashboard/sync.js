@@ -61,13 +61,14 @@ async function restore(){
  })
  const items=cachedItems
  await transaction(s=>{
-  s.openKeyCursor().onsuccess=e=>{
-   const c=e.target.result
-   if(!c)return
-   const key=c.key
-   if(key.startsWith('record:'))olderSlots.push(key)
-   else if(!key.startsWith('graph:'))s.get(key).onsuccess=e=>items.set(key,e.target.result)
-   c.continue()
+  // Fetch keys in a single IndexedDB task. The graph bodies and archive
+  // pages stay lazy even if this origin contains thousands of old shots.
+  s.getAllKeys().onsuccess=e=>{
+   for(const key of e.target.result){
+    if(typeof key!=='string')continue
+    if(key.startsWith('record:'))olderSlots.push(key)
+    else if(!key.startsWith('graph:'))s.get(key).onsuccess=e=>items.set(key,e.target.result)
+   }
   }
  },'readonly')
  owner=items.get('owner')||''
@@ -88,8 +89,13 @@ async function restore(){
 }
 const snapshots=new Map()
 async function cacheItem(key,value){
- if(!db||!owner||equal(snapshots.get(key),value))return
+ if(!db||!owner)return
  try{
+  // Archives are written once after the last page. Only compare small
+  // configuration snapshots, without decoding and re-encoding the last one.
+  const archive=key.startsWith('record:')
+  const snapshot=archive?null:JSON.stringify(value)
+  if(!archive&&snapshots.get(key)===snapshot)return
   const time=Date.now()
   await transaction((s,t)=>{
    s.get('owner').onsuccess=e=>{
@@ -97,7 +103,7 @@ async function cacheItem(key,value){
     const put=()=>{s.put(value,key);s.put(time,'time')}
     // Another tab may have attached a JSON curve while this tab was
     // downloading pages. Preserve it only for the exact same legacy shot.
-    if(!key.startsWith('record:')||value.machineWeight||value.localGrams)return put()
+    if(!archive||value.machineWeight||value.localGrams)return put()
     s.get(key).onsuccess=read=>{
      const stored=read.target.result
      if(stored?.localGrams&&sameSlot(stored,value)){
@@ -109,7 +115,7 @@ async function cacheItem(key,value){
    }
   })
   lastSaved=time
-  if(!key.startsWith('record:'))snapshots.set(key,JSON.parse(JSON.stringify(value)))
+  if(!archive)snapshots.set(key,snapshot)
  }catch{storeError()}
 }
 async function saveDetail(d){
@@ -305,17 +311,17 @@ function syncView(){
  updateScreen()
  const count=Object.keys(jobs).length,offline=!connected,connecting=offline&&!problem
  const machineTab=['home','device'].includes(tab)
- $('library').hidden=connected||!machineTab
- for(const name of ['home','device'])$(name).hidden=offline||name!==tab
- $('monitor').hidden=offline||tab!=='home'
- $('openShot').hidden=offline||!run||tab==='home'
- for(const el of document.querySelectorAll('[data-refresh]'))el.disabled=offline
+ setHidden($('library'),connected||!machineTab)
+ for(const name of ['home','device'])setHidden($(name),offline||name!==tab)
+ setHidden($('monitor'),offline||tab!=='home')
+ setHidden($('openShot'),offline||!run||tab==='home')
+ for(const el of document.querySelectorAll('[data-refresh]'))setDisabled(el,offline)
  $('status').classList.toggle('bad',offline&&!connecting)
  text('status',connected?'연결됨 · '+rt+' ms':connecting?'연결 확인 중':'오프라인')
- $('offline').hidden=connected||!problem
+ setHidden($('offline'),connected||!problem)
  html('offline',(problem==='login'?'PIN 로그인이 필요합니다.':problem==='different'?'다른 머신이 감지되어 동기화를 중지했습니다.':'머신에 자동으로 다시 연결합니다.')+' <a href="/a/check.html">연결 확인</a>')
  if(offline){
-  $('warning').hidden=true
+  setHidden($('warning'),true)
   text('footer','Primus Local')
  }
  const records=cloud.filter(r=>r.points).length
@@ -325,20 +331,20 @@ function syncView(){
  const guide=installError||(!connected?'':inProgress&&live?.scr!==1?'머신 LCD를 홈으로 돌려놓으면 남은 프로필과 그래프를 가져옵니다.':
   ready&&owner&&!inProgress&&!storageError&&!standalone&&location.hostname.endsWith('.local')?
    'Safari에서 이 대시보드를 즐겨찾기에 추가하세요. 홈 화면에 추가했다면 머신이 켜져 있을 때 앱에서도 동기화를 마치세요.':'')
- $('setupGuide').hidden=!guide
+ setHidden($('setupGuide'),!guide)
  text('setupGuide',guide)
  text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':connecting?'연결 확인 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
- text('libraryMsg',connecting?'머신 연결을 확인하고 있습니다. 저장한 프로필과 추출 기록은 지금도 볼 수 있습니다.':!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
+ if(!connected)text('libraryMsg',connecting?'머신 연결을 확인하고 있습니다. 저장한 프로필과 추출 기록은 지금도 볼 수 있습니다.':!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
  const states={review:'이전 버전의 목표 무게가 포함된 수정본입니다. 프로필 편집에서 마지막 단계의 종료 조건과 무게를 확인한 뒤 저장하세요. 자동 전송은 멈췄습니다.',
   waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
- $('pending').hidden=!count
+ setHidden($('pending'),!count)
  html('pending',Object.entries(jobs).map(([k,j])=>'<article><b>'+esc(j.title)+'</b><p>'+esc(states[jobState(j)])+'</p>'+comparison(j)+
  (['rejected','uncertain'].includes(jobState(j))?'<button data-retry="'+esc(k)+'">다시 시도</button>':'')+
  '<button data-discard="'+esc(k)+'">수정본 삭제</button></article>').join(''))
- for(const btn of $('pending').querySelectorAll('button'))btn.disabled=sending
- $('syncNow').disabled=sending
- $('eraseLocal').disabled=sending
+ for(const btn of $('pending').querySelectorAll('button'))setDisabled(btn,sending)
+ setDisabled($('syncNow'),sending)
+ setDisabled($('eraseLocal'),sending)
 }
 function startInstall(){
  if(!installStarted&&!leaving){installStarted=true;install()}

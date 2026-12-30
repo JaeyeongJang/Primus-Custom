@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from pwa import MIME, assets
 
-READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info|'
+READ = re.compile(r'/(?:|session|pin\?v=[0-9]{6}&r=[01]|logout|info(?:\?pack=[0-9a-f]{16})?|'
                   r'live(?:\?from=[0-9]{1,10}(?:&drive=[0-9]{1,10}&di=[0-9]{1,10})?'
                   r'(?:&tail=[0-9]{1,10})?(?:&wi=[0-9]{1,10}&wb=[0-9]{1,10})?)?|shot\?from=\d+|'
                   r'prof(?:\?i=\d+)?|brew|history\?slot=\d+(?:&from=\d+)?)')
@@ -98,6 +98,9 @@ class Handler(BaseHTTPRequestHandler):
             # Only this optional adapter talks to older HTTP firmware. Translate
             # its bootstrap response here so both PWA pages use the same JSON.
             upstream = '/' if self.path == '/session' else self.path
+            # The bridge targets older firmware with only named /info fields.
+            if upstream.startswith('/info?'):
+                upstream = '/info'
             if upstream == '/':
                 headers['Accept'] = '*/*'
             conn.request(self.command,upstream,body=body,headers=headers)

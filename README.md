@@ -198,12 +198,13 @@ python tests/https_source.py
 python tests/lcd/integrity.py
 ```
 
-- `firmware/dashboard/`와 `firmware/check.html`은 실기용 PWA입니다. `firmware/local_web/`과 `tools/primus_web.py`는 기기 서버를, `tools/embed_primus.py`는 웹 파일 6개의 압축과 포함을 담당합니다.
+- `firmware/dashboard/`와 `firmware/check.html`은 실기용 PWA입니다. `firmware/local_web/`과 `tools/primus_web.py`는 기기 서버를, `tools/embed_primus.py`는 웹 파일 11개의 펌웨어 포함과 압축을 담당합니다.
 - `web/`은 웹 앱과 교환 형식, `server.py`는 로컬 PC용 연결 도우미, `ondo/`는 일지 모듈과 적용 패치입니다. `ondo/README.md`를 참고하세요. 운영 사이트의 설정 파일과 계정 정보는 필요하지 않습니다.
 - 테스트에는 Python 3.10 이상과 Node.js 18 이상을 사용합니다. 브라우저 테스트 전 `python -m pip install -r requirements-dev.txt`와 `python -m playwright install chromium`을 실행하세요. 시스템에 chromium이 있으면 우선 사용합니다. 실제 로컬 도우미는 Python 표준 라이브러리만 사용합니다.
 
 ## 개발 확인
 
+- [성능 측정과 0.27 비교](tests/performance/README.md)에서 대시보드 갱신, 대용량 기록 복원, JSON 응답, LCD 다시 그리기를 재현할 수 있습니다.
 - `python tests/dashboard_traces.py chromium webkit --screenshots build/graphs`로 웹 시뮬레이터의 자동 영점, 그래프, 저장과 비교를 확인합니다. WebKit이 필요하면 `python -m playwright install webkit`으로 설치합니다.
 - `bash tests/lcd/caramel.sh` 실행 후 `bash tests/lcd/auto_tare.sh`로 PC에서 가상 저울과 실제 제어 코드의 자동 영점 대기, 패들, 후속 주입, 연결 끊김을 확인합니다.
 - python tests/firmware.py --source, python tests/offline.py — 준비한 대시보드의 로그인, 추출 기록, 오프라인 편집과 재접속을 확인합니다.

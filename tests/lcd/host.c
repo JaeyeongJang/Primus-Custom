@@ -73,7 +73,12 @@ float __wrap_ctrl_paddle_cmd(void){return 0;}
 static float fake_g;
 static uint16_t fake_flow[CTRL_HIST];
 const uint16_t *__wrap_ctrl_flow_disp_hist(void){return fake_flow;}
+#ifdef PL_PERF_TEST
+static float perf_flow;
+float __wrap_ctrl_flow_disp(void){return perf_flow;}
+#else
 float __wrap_ctrl_flow_disp(void){return fake_flow[150]*.01f;}
+#endif
 static int tares,sample_age;
 static uint32_t scale_tare_at,scale_link;
 #ifdef PL_SMART_REPLAY
@@ -189,6 +194,9 @@ static int local_port(bool on){return on?80:0;}
 #ifdef PL_CARAMEL_TEST
 #include "caramel.inc"
 #endif
+#ifdef PL_PERF_TEST
+#include "../performance/lcd.inc"
+#endif
 int main(){
  signal(SIGSEGV,crash);signal(SIGABRT,crash);
  fw_host_t host={.abi=FW_DLL_ABI};
@@ -252,6 +260,9 @@ int main(){
  ts+=5000;
  st->tgt_gp=92;st->tgt_st=135;st->tgt_hw=95;st->scale=1;
  prep_done=true;
+#ifdef PL_PERF_TEST
+ return performance_lcd(st);
+#endif
 #ifdef PL_STEAM_TEST
  extern void steam_test_tick(uint32_t now, bool toggle);
  if(getenv("PL_WEB_PIPE")){web_pipe_ready(ts);browser_pipe();return 0;}

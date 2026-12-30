@@ -4,6 +4,7 @@
 #include RESPONSE_SOURCE
 #ifdef PL_RESPONSE_BASE
 /* The baseline predates the extra telemetry. No HTTP on this bench. */
+uint32_t ctrl_board_ms(void){return t_now;}
 int ctrl_steam_elapsed_s(void){return -1;}
 int ctrl_steam_display_s(void){return -1;}
 bool ctrl_dismiss_steam(void){return false;}

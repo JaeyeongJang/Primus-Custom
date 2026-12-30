@@ -35,7 +35,8 @@ static int httpd_req_get_hdr_value_str(httpd_req_t *r,const char *k,char *s,size
     return v && snprintf(s,n,"%s",v)<(int)n?ESP_OK:ESP_FAIL;
 }
 namespace primus {static const char host[]="primus.local";}
-static std::string input,output;
+static std::string input,output,body_text="{\"v\":[1,2]}";
+static unsigned lock_time,format_time=3;
 static bool mx=true,locked=false,busy=false;
 static unsigned ticks,reads;
 static int status=200;
@@ -44,7 +45,7 @@ static unsigned millis(){return ticks;}
 static int xSemaphoreTakeRecursive(bool,int n){
     assert(!locked);
     if(busy){ticks+=n;return 0;}
-    locked=true;return 1;
+    ticks+=lock_time;locked=true;return 1;
 }
 static void nkp_unlock(){assert(locked);locked=false;}
 static int httpd_ws_recv_frame(httpd_req_t *,httpd_ws_frame_t *p,size_t n){
@@ -67,8 +68,8 @@ void fw_mirror_take(const fw_mreq_t *q){
     ++reads;
 }
 size_t fw_mirror_format(char *body,size_t size,fw_mresp_t *rs){
-    assert(!locked);rs->status=status;ticks+=3;
-    return snprintf(body,size,"{\"v\":[1,2]}");
+    assert(!locked);rs->status=status;ticks+=format_time;
+    return snprintf(body,size,"%s",body_text.c_str());
 }
 #include "stream.inc"
 
@@ -97,6 +98,16 @@ int main(){
     assert(stream(&r)==ESP_OK && output=="[503,60,0,null]" && reads==3);
     busy=false;status=403;
     assert(stream(&r)==ESP_OK && output=="[403,0,3,null]" && reads==4);
+    // Long timings make the relocated prefix overlap its source. A
+    // nearly full snapshot must survive unchanged, overflow must not send.
+    status=200;
+    lock_time=1000000000u;
+    format_time=3000000000u;
+    body_text="{\"tail\":\""+std::string(FW_MIRROR_OUT-54,'x')+"\"}";
+    assert(stream(&r)==ESP_OK && output=="[200,1000000000,3000000000,"+body_text+"]");
+    body_text.assign(FW_MIRROR_OUT,'z');
+    output.clear();
+    assert(stream(&r)==ESP_FAIL && output.empty() && !locked);
     r.free_ctx(r.sess_ctx);
     puts("PASS WSS upgrade, origin, cookie, cursor allowlist, lock timeout, expired session and frame encoding");
 }

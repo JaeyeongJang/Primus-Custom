@@ -7,6 +7,8 @@ extern bool pl_history_index(uint32_t *);
 extern bool pl_history_weights(int, const mk_shot_t *, uint32_t, uint16_t *, pl_shot_result_t *);
 extern int pl_history_read(int, mk_shot_t *, uint32_t *, bool);
 
+// Generated from the ordered field list below when preparing both assets.
+#define PL_INFO_TAG "__PL_INFO_TAG__"
 #define PL_STATUS(X) \
  X(have_resp) X(duty_hw) X(duty_gp) X(duty_st) X(on_hw) X(on_gp) X(on_st) \
  X(fb_hw) X(fb_gp) X(fb_st) X(amps) X(heat_raw[0]) X(heat_raw[1]) X(heat_raw[2]) \
@@ -33,7 +35,7 @@ typedef struct {
     unsigned sm_goals,history_state;
     uint16_t settings[PL_SETTING_COUNT];
     uint32_t settings_rev;
-    bool indexed;
+    bool indexed, packed;
     uint32_t slots[MK_HIST_MAX];
 } pl_info_t;
 #undef PL_FIELD
@@ -53,6 +55,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s, bool allowed
     if (!pjs) { Q.kind = R_404; return; }
     if (!strcmp(rq->path, "/info")) {
         pl_info_t *x = (pl_info_t *)pjs;
+        x->packed = !strcmp(rq->query, "pack=" PL_INFO_TAG);
         x->settings_rev=pl_settings_read(x->settings);
         x->history_state=pl_history_state();
         int n = 0;

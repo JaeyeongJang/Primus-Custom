@@ -170,21 +170,17 @@ static void pl_build_home(void){"""),
          (('static lv_obj_t *bt_ver, *pp_fill', 'static void build_prep('),
           'static lv_obj_t *pp_fill, *pp_heat, *pp_bar, *pp_note;\n'),
          ('#include "lcd.inc"', '#include "lcd.inc"\n'+fragment('startup')))
-    edit('ui_naoken_shot.inc',
-         ('if (!all) dp_put(x0, y0, x1, y1);',"""if (!all) { dp_put(x0, y0, x1, y1); if ((i)==10 || (i)==11) dp_put(0,240,239,479); if ((i)==13) dp_put(240,240,479,479); }"""))
     edit('design.inc',
          ('    num_apply(v);\n}\nstatic void pl_num_toggle', '    if(N.set==set_tw)pl_weight_paused=false;\n    num_apply(v);\n}\nstatic void pl_num_toggle'),
          ('    if(bv.run && bn.ned>=184 && bn.ned<=268)dl_ray(bn.ned,212,238,GOLD,3);',''),
-         (('    sweep(240,240,235,94,179,2,0x614d3c);','\n}\n\n/* Field taps'),"""    if(h&&md_vis(0,240,239,479)){
-        int p=lroundf(82*fminf(1,fmaxf(0,strtof(bv.pv,NULL)/12)));
-        int f=lroundf(82*fminf(1,fmaxf(0,strtof(bv.fv,NULL)/9)));
+         (('    sweep(240,240,235,94,179,2,0x614d3c);','\n}\n\n/* Field taps'),"""    if(bv.run&&h&&md_vis(0,240,239,479)){
+        int p=pl_shot_arcs[0],f=pl_shot_arcs[1];
         sweep(240,240,228,94,176,4,PL_DIM);sweep(240,240,218,94,176,4,PL_DIM);
         if(p)sweep(240,240,228,94,94+p,4,PL_MINT);
         if(f)sweep(240,240,218,94,94+f,4,GOLD);
     }
-    if(h&&bv.ws&&md_vis(240,240,479,479)){
-        float target=b_goal(h,bv.run),g=strtof(bv.wv,NULL);
-        int w=lroundf(82*fminf(1,fmaxf(0,g/(target>0?target:g>40?80:40))));
+    if(bv.run&&h&&bv.ws&&md_vis(240,240,479,479)){
+        int w=pl_shot_arcs[2];
         sweep(240,240,228,4,86,4,PL_DIM);
         if(w)sweep(240,240,228,86-w,86,4,PL_GOLD);
     }"""),
@@ -266,14 +262,7 @@ static void menu_draw(void);
             }
             for(int i=0;i<(bv.ws?2:1);i++)dl_box(bv.ws?181+118*i:240,309,1,22,0,PL_EDGE);"""),
          ('dot(PL_MID,PL_ACTION,PL_RADIUS,0x9b3c29);dl_box(PL_MID-11,PL_ACTION-11,22,22,5,0xfff4dc);','dot(240,395,38,CORAL);symbol(&ci_stop,240,395,NIGHT);'),
-         ('if(h&&md_vis(0,240','if(bv.run&&h&&md_vis(0,240'),
-         ('if(h&&bv.ws&&md_vis','if(bv.run&&h&&bv.ws&&md_vis'),
-         ('target>0?target:g>40?80:40','target>0?target:fmaxf(40,ceilf(g/40)*40)'),
          ('md_vis(0,0,479,142)','md_vis(0,0,479,153)'))
-    edit('ui_naoken_shot.inc',
-         ('112, 83, 368, 116','111, 86, 369, 133'),
-         ('49, 84, 431, 138','49, 84, 431, 154'),
-         ('45, 10, 435, 84','45, 10, 435, 94'))
     edit('ui_naoken_list.inc',
          ('return list_box_k(id,title,sub,back,NULL,false,NULL,NULL,NULL);',"""if(id==M_WATER||id==M_SCALE||id==M_EXTRACT||id==M_CLEAN||id==M_SYSTEM)
         return list_box_k(id,title,sub,back,&dm_home,false,ev_to_home,NULL,NULL);
@@ -307,20 +296,19 @@ static void pl_hide_timer(lv_event_t *e){
 }
 static void build_brew(void)"""),
          ('    b_back = dk_back(f, DW_SHOT', '    hot_at(f,326,123,124,48,pl_hide_timer);\n    b_back = dk_back(f, DW_SHOT'),
-         ('111, 86, 369, 133','86, 99, 391, 146'),
-         ('    bv.run = run;', '''    int timer=ctrl_steam_display_s()+(ctrl_steam_running()?1000:0);
-    if(md_chg(&bd,12,(uint32_t)timer,NULL)&&!all)dp_put(86,99,391,146);
-    uint32_t gauge=(run||ctrl_steam_running())&&g_prefs.steam_on?
-        1u+g_prefs.steam_power*100u+(uint32_t)pl_steam_arc(s):0;
-    if(md_chg(&bd,2,gauge,NULL)&&!all)dp_put(240,0,479,239);
-    bv.run = run;'''),
-         ('49, 84, 431, 154','35, 84, 445, 290'),
-         (('        float dur = run ? s->hist_n / 10.0f : h->dur_s, span = sc_span', '\n    }\n    if (all) dp_all();'),"""        float dur=h->dur_s,span=fmaxf(run?20:1,dur);
-        int x=73+lroundf(334*dur/span);
-        if(md_chg(&bd,5,(uint32_t)lroundf(span*10),NULL)){
-            if(!all)dp_put(32,147,449,295);
-            md_chg(&bd,6,x,NULL);
-        }else if(md_chg(&bd,6,x,&a))dp_put((int)a-15,154,x+7,289);"""))
+         (('/* the lower scale:', 'static void b_leave_home('), ''),
+         (('static dneedle_t bn', 'static bool b_top_line'), ''),
+         (('static int b_secs(', 'static void b_leave_home('), ''),
+         (('static struct { bool run, fl,', 'static bool b_top_line'), """static struct {
+    bool run, fl, ws;
+    float target;
+    char l2[112], big[8], pv[16], fv[16], wv[16];
+} bv;
+"""),
+         (('#define B_TOP_W ', 'static int pl_steam_arc('), ''))
+    shot=ui/'ui_naoken_shot.inc'
+    original=shot.read_text()
+    shot.write_text(original[:original.index('static void update_brew(')]+fragment('shot_update'))
     lcd=ui/'lcd.inc'
     lcd.write_text(lcd.read_text().split('static void milk_smart(')[0]+fragment('pages'))
     # The scene and all its dirty rectangles already start with face_src.
@@ -464,16 +452,17 @@ static void ev_cl_alarm(lv_event_t *e){
          ('static float run_dose(void) { return ctrl_shot_dose(); }',fragment('smart')),
          ('s->paddle_mode ? "" : pr->name','s->paddle_mode ? "" : pl_smart_shot ? "스마트 추출" : pr->name'),
          ('    last_act = s->act;', '    if(s->act!=ACT_BREW)pl_smart_shot=false;\n    last_act = s->act;'))
-    edit('ui_naoken_shot.inc',
-         ('if (run && !s->paddle_mode && !strcmp(t, "추출 중")', 'if (run && !pl_smart_shot && !s->paddle_mode && !strcmp(t, "추출 중")'),
-         ('    if (!run && h && h->name[0]) L2_ADD', """    if (run && pl_smart_shot && !s->paddle_mode) {
-        if(pl_targets==PL_BOTH_GOALS)snprintf(l2,n,"%.0f초 · %g g",(double)g_prefs.sm_s,(double)tg);
-        else if(pl_targets==PL_TIME_GOAL)snprintf(l2,n,"%.0f초 도달 시 정지",(double)g_prefs.sm_s);
-        else if(pl_targets==PL_WEIGHT_GOAL)snprintf(l2,n,"%g g 예측 정지",(double)tg);
-        else snprintf(l2,n,"직접 정지");
-        return;
-    }
-    if (!run && h && h->name[0]) L2_ADD"""))
+    # The shot overlay owns its steam gauge. Do not repaint the scene
+    # underneath it a second time when just the steam temperature changed.
+    edit('ui_naoken.c',
+         ('case M_BREW: update_brew(s); pl_steam_tick(s); break;', 'case M_BREW: update_brew(s); break;'),
+         # History arrays are stable for the duration of this LCD snapshot.
+         ('    const uint8_t *stp = ctrl_hist_step();', '''    const uint16_t *flow = ctrl_flow_disp_hist();
+    const int pi_n = ctrl_hist_pi_n();
+    const uint8_t *stp = ctrl_hist_step();'''),
+         ('o->f[n] = ctrl_flow_disp_hist()[i]', 'o->f[n] = flow[i]'),
+         ('i < ctrl_hist_pi_n()', 'i < pi_n'),
+         ('i >= ctrl_hist_pi_n()', 'i >= pi_n'))
     edit('pl_native.inc',
          ('"목표 시간 · 초"', '"목표 시간"'), ('"목표 무게 · g"', '"목표 무게"'),
          ('{ brew_screen_owned = true; show(M_BREW); }', """{

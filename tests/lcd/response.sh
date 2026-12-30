@@ -11,7 +11,12 @@ from smart_drive import controller
 from zipfile import ZipFile
 with ZipFile(R/'vendor/Naoken_src_20261227_194_9.zip') as z:
     raw=z.read('naoken_fw/src/core/ctrl.c').decode().replace('\r\n','\n')
-(R/'build/response/base.c').write_text(controller(raw,replace))
+# The current Smart sample collector uses the drive logger's scale encoder.
+# Bring only that pure conversion into the old controller fixture.
+trace=(R/'firmware/drive_trace.inc').read_text()
+encoder=trace[trace.index('static int16_t pl_fixed('):trace.index('static int pl_age(')]
+anchor='static void pl_capture_smart('
+(R/'build/response/base.c').write_text(replace(controller(raw,replace),anchor,encoder+anchor))
 PY
 cd build/diagnostic/naoken_fw
 L=.pio/libdeps/naoken/lvgl

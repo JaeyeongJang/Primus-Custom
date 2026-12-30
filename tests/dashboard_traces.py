@@ -95,6 +95,31 @@ def exercise(pw, engine, out):
               JSON.stringify(old)===raw
           }finally{run=saved}
         }""")
+        # A legacy /live scale update or the last brewing mass can land
+        # between two sample ticks. Check both auto-scales and pinned values,
+        # then reload equally sized arrays as an archive merge would do.
+        assert page.evaluate("""() => {
+          const r={mode:'espresso',points:[[0,4,1,2],[.1,7,2,3]],temps:[[0,95,92,174],[.1,95,92,174]]}
+          const box=document.createElement('div'),refresh=()=>showTraces(box,r)
+          const value=key=>box.querySelector('[data-trace='+key+'] b')?.textContent
+          const max=()=>Number([...box.querySelectorAll('[data-axis=weight] text')].at(-1)?.textContent)
+          refresh()
+          box._traces.inspect(.1)
+          if(value('scale'))throw Error('invented scale value')
+          captureEspresso(r,{link_ok:true,hist_n:2,sw:52.4},true)
+          refresh()
+          if(value('scale')!=='52.4 g'||!(max()>=52.4))throw Error('late scale value')
+          r.points[1][6]=1.2
+          refresh()
+          if(value('scale')!=='1.2 g'||max()!==40)throw Error('stale axis')
+          r.points[1][3]=8.4
+          refresh()
+          if(value('weight')!=='8.4 g')throw Error('late shot weight')
+          r.points=[[0,1,1,2],[.1,2,1,3]]
+          r.temps=[[0,92,91,173],[.1,92,91,173]]
+          refresh()
+          return !value('scale')&&value('pressure')==='2.00 bar'&&value('boiler')==='92.0 °C'
+        }""")
         # Unit labels sit directly above their scales. The initial markers
         # coincide with the last point of the main series, not a goal.
         assert live.evaluate("""root=>{

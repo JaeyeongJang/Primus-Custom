@@ -130,12 +130,15 @@ python tests/lcd/smart_replay.py /path/to/primus-1798525912701.json --csv replay
 - `tools/primus_web.py`는 원본에서 필요한 기기 식별, PIN, 상태와 프로필 직렬화, LCD 입력값 검증 부분을 가져옵니다. `native/*.inc`는 이 단계에서 채워지는 위치 표시입니다.
 - `server.c`, `session.inc`, `response.inc`는 접속과 응답을 담당합니다. 한 HTTP 작업자가 요청을 순서대로 처리하므로 기록 조회와 프로필 저장이 같은 8 KiB 작업 공간을 사용합니다. HTTP 작업자를 늘릴 때는 요청별로 분리해야 합니다.
 - `fields.inc`, `profile_fields.inc`, `post.inc`, `../commands.inc`는 대시보드가 생성하는 평면 JSON을 검사합니다. 이름은 UTF-8을 16진수로 표현하며, 단계와 주입 행은 숫자 목록입니다. 검사를 마치면 `profiles.inc`와 `../actions.inc`가 기존 LCD의 저장 함수와 저울 API를 사용합니다.
-- `tools/pwa.py`에서 만든 10개 파일만 `tools/embed_primus.py`가 gzip으로 압축합니다. `web/site.js`는 PC 체험판이고 `web/pc.js`는 `server.py`로 구형 기기를 연결할 때만 포함됩니다.
+- `writer.inc`는 LCD 잠금을 풀고 나서 `/live`, `/shot`, `/history`의 정수 배열과 JSON 문자열을 출력합니다. 제어기에서 측정한 값과 단위는 유지합니다.
+- `tools/embed_primus.py`는 `tools/pwa.py`가 지정한 파일 11개를 펌웨어에 포함합니다. PNG 아이콘은 압축하지 않고 나머지는 gzip으로 전송합니다. 개발 의존성을 설치하면 HTML에는 빌드 시에만 Zopfli를 사용합니다. 미설치 시에는 표준 gzip을 사용합니다. 두 방식 모두 브라우저에서 압축을 푼 내용과 오프라인 캐시 검증값은 같습니다. `web/site.js`는 PC 체험판이고 `web/pc.js`는 `server.py`로 구형 기기를 연결할 때만 포함됩니다.
 - `local_slots()`는 인터넷 즉시 추출에 사용했던 메모리 전용 프로필과 프리셋만 제외합니다. 기존 파일 구조와 유효한 슬롯 번호는 유지합니다. `tests/lcd/integrity.py`가 원본과 대조합니다.
 - `tools/lcd_cleanup.py`에서 이미 교체한 화면과 그리기 코드를 제거합니다. `../lcd/caramel/brew_state.inc`는 표시 중인 프리셋을 비교해 변경된 정보만 갱신합니다. PC 비교용 LCD에서는 자체 타임라인을 계속 사용합니다.
 - `tools/local_log.py`와 `../local_log.inc`는 기존 진단 기록 형식과 오류 분류를 유지합니다. 외부 전송 기능은 제거했습니다. 기록은 머신의 메모리에만 남으며 끄거나 재시작하면 지워집니다.
 
 ## 검증
+
+[성능 측정과 0.27 비교](../../tests/performance/README.md)에는 브라우저, PC용 LCD 및 JSON 응답의 검증 방법을 정리했습니다.
 
 저장소 루트에서 실행합니다. LVGL 9.6.0, GCC, FFmpeg와 Playwright의 브라우저가 필요합니다. 호스트용 실행 파일과 화면 캡처만 생성합니다.
 
@@ -184,5 +187,7 @@ PL_MOTION=1 python tests/native_dashboard.py chromium webkit
 - 머신의 기본 HTTPS 서버에서만 로그인된 `/session` 응답에 `wss: 1`을 포함합니다. 443 포트의 `/stream`을 일반 GET 경로보다 먼저 등록합니다. ESP-IDF 4.4는 핸들러보다 먼저 101 응답을 보내므로 실제 데이터 전송 전에 Host·Origin, 서브넷, IP 및 세션을 검사합니다. 기존 세션과 브라우저 토큰만 연결에 보관하고 매 요청에서 권한을 다시 확인합니다. PIN, 로그인 유지, 프로필 저장, 조작 및 정지는 WSS로 받지 않습니다.
 - 브라우저는 앞선 응답을 처리한 후 다음 상태를 요청합니다. 진단 화면은 `-`를, 대시보드는 `from=…&drive=…&di=…[&tail=…]&wi=…&wb=…`를 보냅니다. 입력은 최대 112바이트인 단일 텍스트 프레임입니다. 응답은 `[상태 코드,LCD 대기 ms,처리 ms,데이터]` 형식입니다. 403은 인증 확인, 503은 LCD 대기 시간 초과를 뜻합니다.
 - 데이터의 `v` 배열은 기존 JSON의 고정 54개 필드를 순서대로 담습니다. 준비 단계에서 `tools/primus_web.py`가 원본 출력 순서를 `latency.js`의 필드 목록과 대조합니다. 새 표본이 없는 `pts`는 생략합니다. 제어 기록, 센서, 스팀 및 권한은 매 응답의 실제 값으로 갱신합니다. 웹 JSON의 `pollDelays[].transport`는 지연 당시 마지막 응답을 전달한 방식을 기록합니다.
+- WSS 1 지원을 알린 머신에서는 첫 HTTPS 조회와 WSS 장애 시의 HTTPS 조회에도 `/live?pack=1`을 사용합니다. 같은 필드 순서와 수신 위치를 사용하며 기존 필드 이름 방식도 읽을 수 있습니다. 명령과 로그인 요청은 이 경로로 전송하지 않습니다.
+- `/info?pack=<16자리 16진수>`는 준비 단계에서 `PL_STATUS`와 `PL_PREFS`의 필드 이름과 순서로 생성한 식별자를 보냅니다. 일치할 때만 숫자 91개를 `values` 배열로 받아 복원합니다. 슬롯, 설정 및 나머지 항목은 이름을 유지합니다. 식별자가 없거나 다르면 기존 JSON을 반환하며 구형 머신을 위한 PC 중계기는 이 매개변수를 제거합니다. 이 식별자는 권한과 무관합니다.
 - 읽기 실패 시 재시도는 1회로 제한합니다. WSS 재연결 간격은 약 3초부터 최대 60초까지 늘어나며 연결이 15초간 안정되면 초기화됩니다. 상태 조회 자체가 실패하면 약 0.4초부터 최대 8초까지 기다립니다. 각 간격에는 기기별 무작위 지연 차이를 둡니다.
 - 개발 환경에서 `bash tests/lcd/caramel.sh`, `bash tests/lcd/steam_time.sh`로 모의 제어기를 준비한 뒤 `python tests/https_source.py`와 `python tests/live_stream.py`를 실행합니다. 전자는 ESP32 어댑터를 모의 전송 계층으로 검사하고 후자는 Chromium·WebKit에서 로컬 TLS 서버와 PC용 제어기로 지연·끊김·권한 변경·명령 중복을 검사합니다. 실물에서의 무선 지연이나 메모리 여유는 별도 확인이 필요합니다.

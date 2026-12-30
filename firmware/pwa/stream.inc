@@ -113,11 +113,13 @@ static esp_err_t stream(httpd_req_t *r) {
     int n=snprintf(mout,prefix,"[%d,%lu,%lu,",status,(unsigned long)(acquired-start),
                    (unsigned long)(millis()-acquired));
     if (n<=0 || size_t(n)>=prefix) return ESP_FAIL;
-    memmove(mout+n,body,size);
-    mout[n+size]=']';
+    // Keep the JSON in place, including long catch-up batches. The small
+    // header can overlap its final position within the reserved prefix.
+    memmove(body-n,mout,n);
+    body[size]=']';
     httpd_ws_frame_t reply={};
     reply.type=HTTPD_WS_TYPE_TEXT;
-    reply.payload=reinterpret_cast<uint8_t *>(mout);
+    reply.payload=reinterpret_cast<uint8_t *>(body-n);
     reply.len=n+size+1;
     return httpd_ws_send_frame(r,&reply);
 }

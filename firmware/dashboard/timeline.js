@@ -65,6 +65,28 @@ function adjustField(label,id,...args){
  const arrow=dir=>'<button type="button" data-nudge="'+dir+'">'+icon('next')+'</button>'
  return '<div class="stageAdjust" id="'+id+'Adjust">'+arrow(-1)+field(label,id,...args)+arrow(1)+'</div>'
 }
+// A just-enabled arrow can receive touchend without a synthesized click
+// after a graph drag. Consume one completed tap, leaving mouse, keyboard
+// and assistive activation on the native click path. Edit buttons only.
+function bindNudge(button,adjust){
+ let tap=null
+ button.onclick=adjust
+ button.ontouchstart=e=>{tap=!button.disabled&&e.touches.length===1?e.touches[0]:null}
+ button.ontouchcancel=()=>{tap=null}
+ const within=t=>t&&tap&&t.identifier===tap.identifier&&Math.hypot(t.clientX-tap.clientX,t.clientY-tap.clientY)<=10
+ button.ontouchmove=e=>{if(e.touches.length!==1||!within(e.touches[0]))tap=null}
+ button.addEventListener('touchend',e=>{
+  if(!e.cancelable)return
+  const t=e.changedTouches[0]
+  const ok=!e.touches.length&&within(t)
+  tap=null
+  e.preventDefault()
+  if(!ok||button.disabled||!button.contains(document.elementFromPoint(t.clientX,t.clientY)))return
+  // Commit any pending typed time before stepping, as clicking would.
+  if(document.activeElement?.matches('input,select'))document.activeElement.blur()
+  button.click()
+ },{passive:false})
+}
 function timelineMarkup(d){
  const controls=adjustField('목표 '+unit(d.k),'stageValue',0,0,d.mhi,.1)+
   adjustField('막대 시각 s','stageTime',1,1,120,.5)+
@@ -98,14 +120,14 @@ class StageTimeline{
   this.adjusters=[this.controls[0],this.controls[1],this.duration].map(input=>{
    const box=input.closest('.stageAdjust')
    const [less,more]=box.querySelectorAll('button')
-   for(const button of [less,more])button.onclick=()=>{
+   for(const button of [less,more])bindNudge(button,()=>{
     if(sending||this.drag||button.disabled)return
     if(button===less)input.stepDown()
     else input.stepUp()
     // Reuse the typed-input path, including validation and time commit.
     input.dispatchEvent(new Event('input',{bubbles:true}))
     input.dispatchEvent(new Event('change',{bubbles:true}))
-   }
+   })
    return {input,less,more}
   })
   for(const input of [this.duration,this.controls[1]]){
@@ -145,8 +167,8 @@ class StageTimeline{
     if(this.rows[i+1])max=this.rows[i+1].end-1
    }
    const v=input.valueAsNumber
-   less.disabled=!(v>min)
-   more.disabled=!(v<max)
+   setDisabled(less,!(v>min))
+   setDisabled(more,!(v<max))
   }
  }
  newRow(values,end){

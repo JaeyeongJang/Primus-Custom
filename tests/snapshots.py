@@ -91,7 +91,7 @@ bool hal_store_load(const char *key,void *buf,size_t n) {
 #include "history.inc"
 ''' + between('static const char *qget(', 'static const char *cookie_value(') + '''
 #include "monitor.inc"
-''' + between('typedef struct { char *o; size_t cap, n; } wb_t;', '/* work log 594: the point arrays') + r'''
+''' + between('typedef struct { char *o; size_t cap, n; } wb_t;', 'static void put_arrs(') + r'''
 #include "format.inc"
 static ctrl_status_t s;
 static void call(const char *p,const char *q) {
@@ -102,6 +102,11 @@ static void call(const char *p,const char *q) {
     assert(b.n<sizeof out-1); puts(out);
 }
 int main(void) {
+    const int32_t limits[]={INT32_MIN,-1,0,1,INT32_MAX};
+    char digits[64];
+    wb_t b={digits,sizeof digits,0};
+    pl_row(&b,false,limits,sizeof limits/sizeof *limits);
+    assert(!strcmp(digits,"[-2147483648,-1,0,1,2147483647]"));
     snprintf(g_scale_rec.name,sizeof g_scale_rec.name,"저울 <테스트>");
     strcpy(g_prefs.wifi_pw,"must-not-be-returned");
     g_scale_rec.model=1;
@@ -112,7 +117,11 @@ int main(void) {
     call("/history","slot=11"); assert(reads==1);
     h_loaded=true; H[0].n=480; strcpy(H[0].name,"Test");
     for (int j=0;j<480;j++){H[0].t[j]=j*10;H[0].p[j]=65535;H[0].spk[j]=255;}
+    s.flow=2.7182818f;s.duty_gp=37.5f;s.stat_water_ml=10000001;
+    g_prefs.flush_s=9;g_prefs.hot_water_ml=125;
     call("/info","");
+    call("/info","pack=" PL_INFO_TAG);
+    call("/info","pack=previous");
     call("/history","slot=11&from=320");
     call("/history","slot=19");
     assert(reads==1 && weight_reads==1);
@@ -200,10 +209,10 @@ int main(void) {
 }
 ''', encoding='utf8')
 exe = root / 'build/test-snapshots'
-subprocess.run(['gcc','-std=c11','-I',fw/'src/core','-I',fw.parent/'fw_common/src','-I',root/'firmware',p,fw/'src/core/nk_sha256.c','-o',exe],check=True)
+subprocess.run(['gcc','-std=c11','-I',fw/'src/core','-I',fw.parent/'fw_common/src','-I',fw/'src/web','-I',root/'firmware',p,fw/'src/core/nk_sha256.c','-o',exe],check=True)
 body = subprocess.check_output([exe]).decode()
 assert 'must-not-be-returned' not in body
-info,busy,cold,indexed,hot,empty,first,active,middle,last,settling,smart,unweighed = map(json.loads,body.splitlines())
+info,busy,cold,indexed,packed,previous,hot,empty,first,active,middle,last,settling,smart,unweighed = map(json.loads,body.splitlines())
 assert settling=={'err':'settling'}
 assert smart['smart_result']==dict(end='예측 정지',drop_ms=5800,local='1.0',finish=[30,360,29770,345,150,2,361])
 assert smart['w']==first['w']
@@ -217,6 +226,18 @@ assert not info['mass_pending'] and not info['mass_retry']
 import sys
 sys.path.insert(0,str(root/'tools'))
 from primus_version import VERSION
+from pwa import info_schema
+names, tag = info_schema()
+assert len(packed['values']) == len(names.split())
+expanded = {**packed, **dict(zip(names.split(), packed['values']))}
+del expanded['values']
+assert expanded == previous == indexed and indexed['duty_gp'] == 37.5
+assert indexed['flush_s'] == 9 and indexed['hot_water_ml'] == 125
+assert 'pack=' + tag in (fw/'web/primus.html').read_text()
+assert tag in (fw/'src/web/monitor.inc').read_text()
+sizes = [len(s.encode()) for s in body.splitlines()[3:5]]
+assert sizes[1] < sizes[0]*.6, sizes
+print('PASS /info full, packed and unknown schema, same values, bytes', sizes)
 assert info['local_version']==VERSION
 assert info['signal_ms']==159 and info['wifi_dbm']==-58
 assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93

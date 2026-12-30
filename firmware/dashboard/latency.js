@@ -2,6 +2,15 @@
 // the unseen rows. Dropping a socket never advances a cursor or replays a POST.
 const liveTiming=(()=>{
  const columns='state state_name act phase link_ok t_hw t_gp t_st tgt_hw tgt_gp tgt_st pressure flow weight scale setpoint sp_kind brew_s preinf_s shot_ml paddle_mode err stop_reason sw so lg level fill_pct preheat_pct hist_n shot adc_bad_total uptime_ms seq prof slp mo pi_n steam_elapsed_s tare_start zero_wait scr rm ctl rdy bt hb heat steam pm mp mf nw sc'.split(' ')
+ function unpack(data){
+  const v=data.v
+  if(!Array.isArray(v)||v.length!==columns.length)throw Error('live format')
+  delete data.v
+  columns.forEach((k,i)=>data[k]=v[i])
+  if(![data.pressure,data.flow].every(Number.isFinite)||
+     ![data.scr,data.hist_n,data.uptime_ms].every(Number.isInteger))throw Error('live fields')
+  return data
+ }
  const recent=[]
  let enabled=false,socket,opening,pending,failures=0,retryAt=0,stableSince=0
  function backoff(){
@@ -37,12 +46,7 @@ const liveTiming=(()=>{
     const [status,wait,work,data]=JSON.parse(event.data)
     if(![200,403,503].includes(status)||![wait,work].every(Number.isInteger))throw Error()
     if(status===200){
-     const v=data.v
-     if(!Array.isArray(v)||v.length!==columns.length)throw Error()
-     delete data.v
-     columns.forEach((k,i)=>data[k]=v[i])
-     if(![data.pressure,data.flow].every(Number.isFinite)||
-        ![data.scr,data.hist_n,data.uptime_ms].every(Number.isInteger))throw Error()
+     unpack(data)
      // A second viewer can evict us from either TLS slot. A single good
      // reply between evictions must not reset the reconnect backoff.
      if(!stableSince)stableSince=performance.now()
@@ -71,10 +75,16 @@ const liveTiming=(()=>{
   })
  }
  async function https(url,signal){
-  const response=await fetch(url,{signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
+  // A v1 machine accepts the stream's compact snapshot over HTTPS too.
+  // The first read and fallback keep the exact same cursor as a WS frame.
+  const compact=enabled
+  const path=compact?'/live?pack=1'+(url.includes('?')?'&'+url.split('?')[1]:''):url
+  const response=await fetch(path,{signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
   const body=await response.text()
   const parts=/lcd;dur=(\d+),\s*app;dur=(\d+)/.exec(response.headers.get('Server-Timing')||'')
-  return {response,body,transport:'HTTPS',wait:parts?Number(parts[1]):null,work:parts?Number(parts[2]):null,
+  const data=compact&&response.ok?JSON.parse(body):null
+  if(data?.v)unpack(data)
+  return {response,body,data,transport:'HTTPS',wait:parts?Number(parts[1]):null,work:parts?Number(parts[2]):null,
    busy:response.status===503&&response.headers.get('X-Primus-Busy')==='lcd'}
  }
  async function request(url,signal){

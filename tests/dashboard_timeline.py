@@ -342,12 +342,29 @@ def exercise(engine, out):
     assert data()==values
     # 9 bar now falls beyond the flow axis, so drag from the visible
     # marker at 8, without keeping the extra unit of hidden offset.
-    point(2,4,dx=-96,capture='flow')
+    point(2,4,dx=-96,capture='flow',touch=engine.name=='chromium')
     expect(arrow('stageValue',1)).to_have_attribute('aria-label','목표 유량 0.1 mL/s 늘리기')
     arrow('stageValue',1).tap()
     assert data()[2][0]==4.1
     arrow('stageValue',-1).tap()
     assert data()[2][0]==4
+    # Fast taps must be counted once, without depending on a synthesized
+    # click. Mouse/keyboard activation still uses the ordinary click handler.
+    for direction,expected in ((1,4.1),(1,4.2),(-1,4.1),(-1,4)):
+        arrow('stageValue',direction).tap()
+        assert data()[2][0]==expected
+    if engine.name=='chromium':
+        button=arrow('stageValue',1)
+        box=button.bounding_box()
+        x,y=box['x']+box['width']/2,box['y']+box['height']/2
+        cdp=page.context.new_cdp_session(page)
+        for event in ('touchCancel','touchEnd'):
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'id':1,'x':x,'y':y}]})
+            if event=='touchEnd':
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'id':1,'x':x-45,'y':y}]})
+            cdp.send('Input.dispatchTouchEvent',{'type':event,'touchPoints':[]})
+            assert data()[2][0]==4
+        cdp.detach()
     page.click('#stageOptions summary')
     enter('#top',5.5)
     point(2,7)

@@ -131,6 +131,36 @@ def exercise(browser,s):
             # the desired version. Leave the current dashboard untouched.
             p.evaluate("checkPrimusUpdate('1.0')")
             wait("!$('applySite').hidden && $('siteMessage').textContent.includes('1.0')")
+            reasons=p.evaluate("""()=>{
+              const label=()=>$('siteMessage').textContent,apply=$('applySite')
+              const ready=label(),seen=[]
+              const base=live,before=result
+              function check(suffix){
+               updateSiteButton()
+               if(apply.disabled!==!!suffix||label()!==(ready+(suffix?' · '+suffix+' 적용 가능':'')))throw Error(label())
+               seen.push(label())
+              }
+              try{
+               live={...live,zero_wait:0,ops:0,scr:1,act:1,steam_elapsed_s:-1}
+               check('추출 종료 후')
+               live.steam_elapsed_s=1;check('추출·스팀 종료 후')
+               live.act=4;check('스팀 종료 후')
+               live.act=2;live.steam_elapsed_s=-1;check('물흘리기 종료 후')
+               live.act=3;check('온수 종료 후')
+               live.act=0;live.scr=3;live.brief={st:1};check('브루잉 종료 후')
+               live.scr=1;result={outcome:{status:'pending'}};check('최종 무게 확인 후')
+               result=before;sending=true;check('저장·전송 완료 후')
+               sending=false;motionPending='stop';check('머신 응답 확인 후')
+               motionPending=''
+               showDialog($('editor'));check('창을 닫은 후')
+               closeDialog($('editor'));check('')
+              }finally{
+               live=base;result=before;sending=false;motionPending=''
+               updateSiteButton()
+              }
+              return seen
+            }""")
+            assert len(reasons)==11 and len(set(reasons))==11
         else:
             assert p.evaluate(update),target
         check(target)

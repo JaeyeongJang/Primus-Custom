@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 from embed_primus import embed
-from pwa import MIME, assets
+from pwa import MIME, assets, info_schema
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'firmware'
@@ -120,27 +120,9 @@ def parts(source, replace):
     points = replace(points, sample, sample + """
         Q.smart[i] = ctrl_smart_sample(j);
         if (Q.smart[i].stage) Q.has_smart = true;""")
-    # Both /shot and the /live tail use this snapshot, outside the LCD lock.
-    end = '    put(b, "]");\n}\nstatic void put_pts('
-    writer = replace(writer, end, r"""    put(b, "]");
-    if (Q.n) {
-        put(b, ",\"sensors\":[");
-        for (int i = 0; i < Q.n; ++i) {
-            const pl_smart_sample_t *s = &Q.smart[i];
-            put(b, "%s[%u,%u,%u,%d]", i ? "," : "", s->hw, s->gp, s->st, s->scale10);
-        }
-        put(b, "]");
-    }
-    if (Q.has_smart) {
-        put(b, ",\"smart\":[");
-        for (int i = 0; i < Q.n; ++i) {
-            pl_smart_sample_t s = Q.smart[i];
-            put(b, "%s[%u,%u,%u]", i ? "," : "", s.pump, s.cap10, s.stage);
-        }
-        put(b, "]");
-    }
-}
-static void put_pts(""")
+    # /live and /shot share a single integer and string encoder.
+    writer = splice(writer, 'static void put_js(', 'static void put_pts(',
+                    (LOCAL/'writer.inc').read_text(encoding='utf8'))
     return {
         'identity': identity,
         'query': block('static const char *qget(', 'static const char *qacct('),
@@ -269,8 +251,9 @@ def configure(fw, port, replace, write, device_https, native):
     path = fw / 'src/web/nk_mirror.c'
     write(path, server_source(native, replace, device_https))
     write(path.with_suffix('.h'), (LOCAL / 'nk_mirror.h').read_bytes())
-    for name in ('monitor.inc', 'format.inc'):
-        write(path.parent / name, (SRC / name).read_bytes())
+    monitor = (SRC / 'monitor.inc').read_text(encoding='utf8')
+    write(path.parent / 'monitor.inc', replace(monitor, '__PL_INFO_TAG__', info_schema()[1]))
+    write(path.parent / 'format.inc', (SRC / 'format.inc').read_bytes())
     install_lcd(fw, replace, write, device_https)
     install_assets(fw, replace, write)
     path = port / 'web_esp32.cpp'

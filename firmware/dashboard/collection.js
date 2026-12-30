@@ -1,8 +1,23 @@
 // Local, named recipes are separate from machine snapshots and the edit queue.
 // Only an explicit transfer can select a recipe on the machine.
-const recipes=new Map()
+// Entries are replaced as a whole, including edits, imports, and sync
+// from other tabs. A live poll does not change either shelf.
+class RecipeStore extends Map{
+ set(id,item){this.index=null;return super.set(id,item)}
+ delete(id){this.index=null;return super.delete(id)}
+ clear(){this.index=null;super.clear()}
+ list(b){
+  if(!this.index){
+   this.index={E:[],B:[]}
+   for(const item of this.values())this.index[family(item.b)].push(item)
+   for(const list of Object.values(this.index))list.sort((a,b)=>b.time-a.time)
+  }
+  return this.index[family(b)]
+ }
+}
+const recipes=new RecipeStore()
 const shelves={E:{local:false,id:null},B:{local:false,id:null}}
-const recipeList=b=>Array.from(recipes.values()).filter(item=>item.b===b).sort((a,b)=>b.time-a.time)
+const recipeList=b=>recipes.list(b)
 const family=b=>b?'B':'E'
 const currentRecipe=b=>recipes.get(shelves[family(b)].id)
 const transferLock=()=>selectionLock()||(info?.recipe_api===1?'':'보관함 전송을 지원하는 머신 펌웨어가 필요합니다.')
@@ -69,7 +84,8 @@ function profileTab(b){
  const k=family(b),view=shelves[k],local=view.local,web=recipeList(b),active=b?br?.cur:profiles?.cur
  const machine=b?(br?.ps||[]).map((p,i)=>({i,n:brewName(i)})):pList()
  const query=$('find'+k).value.trim().toLowerCase()
- const items=(local?web:machine).map(item=>{
+ const reuse=local&&view.rows?.web===web&&view.rows.query===query
+ const items=reuse?view.rows.items:(local?web:machine).map(item=>{
   if(local)return {id:item.id,title:item.title,desc:summarize(b,item.d)}
   const i=item.i,v=project(b,i,b?br.ps[i]:item)
   const desc=[jobs[jobKey(b,i)]?'수정본':'',active===i?(connected?'적용 중':'마지막 선택'):'',
@@ -81,7 +97,7 @@ function profileTab(b){
  text('count'+k,items.length)
  for(const [id,selected] of [['mine',local],['machine',!local]]){
   const el=$(id+k)
-  el.classList.toggle('active',selected);el.setAttribute('aria-pressed',String(selected))
+  el.classList.toggle('active',selected);setAttr(el,'aria-pressed',String(selected))
  }
  text(b?'bcount':'ecount',local?'이 브라우저에 저장됩니다. 전송할 프로필을 선택하세요.':
   !connected?'마지막으로 동기화한 머신 설정입니다.':
@@ -89,16 +105,19 @@ function profileTab(b){
  if(local&&!query&&!items.some(r=>r.id===view.id))view.id=items[0]?.id
  const id=local?view.id:b?preset:selected
  const list=b?'presets':'profiles'
- listView(list,items.map(item=>button(local?'recipe':b?'preset':'profile',item.id,item.title,item.desc,item.id===id)).join('')||
-  (query?empty('검색 결과가 없습니다.','다른 이름으로 검색해 보세요.','search'):''),local?'local':'machine',id,query)
- $('sheet'+k).hidden=!!query&&!items.length
+ if(!reuse||id!==view.rows.id){
+  view.rows=local?{web,items,query,id}:null
+  listView(list,items.map(item=>button(local?'recipe':b?'preset':'profile',item.id,item.title,item.desc,item.id===id)).join('')||
+   (query?empty('검색 결과가 없습니다.','다른 이름으로 검색해 보세요.','search'):''),local?'local':'machine',id,query)
+ }
+ setHidden($('sheet'+k),!!query&&!items.length)
  const d=local?currentRecipe(b)?.d:b?project(b,preset,br?.ps[preset]):detail
  const visible=!query||items.some(item=>item.id===id)
  const good=visible&&d&&(b||local||d.i===selected)
- $('hint'+k).hidden=!good
- $('stepsInfo'+k).hidden=!good
- $('machineTools'+k).hidden=local||!good
- $('localTools'+k).hidden=!local||!good
+ setHidden($('hint'+k),!good)
+ setHidden($('stepsInfo'+k),!good)
+ setHidden($('machineTools'+k),local||!good)
+ setHidden($('localTools'+k),!local||!good)
  const target=b?'preset':'detail'
  if(!visible)return html(target,items.length?empty('목록에서 프로필을 선택하세요.','','search'):'')
  if(!good)return html(target,local?empty('보관함이 비어 있어요.','프로필을 추가하거나 머신에서 복사해 보세요.',b?'filter':'cup'):
@@ -203,7 +222,7 @@ function pourChart(p,current){
 }
 function pourRange(view){
  const controls=view.nextElementSibling
- controls.hidden=view.scrollWidth<=view.clientWidth+1
+ setHidden(controls,view.scrollWidth<=view.clientWidth+1)
  if(controls.hidden)return
  const columns=view.firstElementChild.children,count=columns.length
  const step=columns[0].offsetWidth,x=view.scrollLeft,w=view.clientWidth
@@ -211,8 +230,8 @@ function pourRange(view){
  const [back,label,next]=controls.children
  const range=(first+1)+'–'+last+' / '+count+'회 주입'
  if(label.textContent!==range)label.textContent=range
- back.disabled=x<1
- next.disabled=x+w>=view.scrollWidth-1
+ setDisabled(back,x<1)
+ setDisabled(next,x+w>=view.scrollWidth-1)
  if(!back.onclick){
   const move=dir=>{
    const n=Math.max(1,Math.floor(view.clientWidth/step)-1)
