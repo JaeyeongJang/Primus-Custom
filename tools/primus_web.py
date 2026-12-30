@@ -1,5 +1,6 @@
 """Compose the local-only web server with the pinned native record codecs."""
 from pathlib import Path
+import re
 
 from embed_primus import embed
 from pwa import MIME, assets
@@ -53,6 +54,7 @@ def parts(source, replace):
             block(r'        put(&b, ",\"scr\":', '    case R_CTL:'))
     anchor = '            Q.pts = shot_pts(rq->query, s, LIVE_PTS);'
     telemetry = replace(telemetry,anchor,anchor+"""
+            Q.compact = !strncmp(rq->query,"pack=1&",7) || !strcmp(rq->query,"pack=1");
             char did[12], pos[12];
             if (*qget(rq->query,"wi",pos,sizeof pos)) {
                 Q.with_wand = true;
@@ -91,7 +93,20 @@ def parts(source, replace):
                 Q.tail = *qget(rq->query,"tail",tail,sizeof tail) && strtoul(tail,NULL,10)==Q.drive.id;
             }
 """)
-    live = replace(live,'if (Q.pts) put_pts(&b);','if (Q.pts) put_pts(&b);\n        if (Q.with_drive) pl_write_drive(&b);\n        if (Q.with_wand) pl_write_wand(&b);')
+    # Derive both encodings from the same pinned writer. Only the fixed
+    # prefix is positional. Escaped strings, all point, drive and steam
+    # batches and their cursor offsets keep their original precision.
+    fixed = live[live.index('        put(&b, "{'):live.index('        if (Q.pts)')]
+    key = r'\\"([a-z_]+)\\":'
+    fields = re.findall(key, fixed)
+    fields.remove('sw')  # numeric and null arms each contain this key
+    schema = (SRC/'dashboard/latency.js').read_text(encoding='utf8')
+    if len(set(fields)) != len(fields) or "const columns='"+' '.join(fields)+"'.split(' ')" not in schema:
+        raise ValueError('WSS v1 schema diverged from LCD live fields')
+    compact = re.sub(key, '', fixed).replace('put(&b, "{%', r'put(&b, "{\"v\":[%', 1)
+    live = replace(live, fixed, '        if (Q.compact) {\n'+compact+
+                   '        put(&b, "]");\n        } else {\n'+fixed+'        }\n')
+    live = replace(live,'if (Q.pts) put_pts(&b);','if (Q.pts && (!Q.compact || Q.n)) put_pts(&b);\n        if (Q.with_drive) pl_write_drive(&b);\n        if (Q.with_wand) pl_write_wand(&b);')
     writer = block('typedef struct { char *o; size_t cap, n; } wb_t;', 'static void msg_page(')
     writer = without_lines(writer, 'if (g_prefs.profile == MK_PROF_TEMP', 'bool tmp = i == MK_PROF_TEMP')
     writer = replace(writer, 'if (!tmp && (i >= PROFILE_COUNT || k >= n))', 'if (i >= PROFILE_COUNT || k >= n)')

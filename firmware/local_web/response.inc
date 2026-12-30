@@ -36,8 +36,13 @@ size_t fw_mirror_format(char *out, size_t cap, fw_mresp_t *rs)
             if (Q.csrf[0]) put(&b, "window.NK={dev:\"%s\",fw:\"%s\",csrf:\"%s\"}",
                                Q.device, NK_FW_VERSION, Q.csrf);
         } else if (Q.csrf[0]) {
+#if defined(PL_DEVICE_HTTPS) && defined(ESP_PLATFORM)
+            put(&b, "{\"wss\":1,\"dev\":\"%s\",\"fw\":\"%s\",\"csrf\":\"%s\"}",
+                Q.device, NK_FW_VERSION, Q.csrf);
+#else
             put(&b, "{\"dev\":\"%s\",\"fw\":\"%s\",\"csrf\":\"%s\"}",
                 Q.device, NK_FW_VERSION, Q.csrf);
+#endif
         } else put(&b, "{}");
         break;
     case R_PIN_OK:

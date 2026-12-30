@@ -77,6 +77,8 @@ $('pairButton').onclick=async()=>{
  try{
   const a=await exchange(()=>writeOnce({pl:24,cmd:'pair',v:deviceModel()}))
   if(a.code!=='pending')throw Error('기기 승인 요청을 확인해 주세요.')
+  // The freshly issued device cookie is only sent at upgrade time.
+  liveTiming.close()
   // Display the code only once /live confirms receipt of the new cookie.
   pairTimer=setTimeout(()=>{
    pairing=false
@@ -199,6 +201,7 @@ async function operate(op){
  const stop=isStopping(op),seq=++motionSequence
  const rev=ending?dose.id:stop?'00000000':live.ticket
  motionPending=op
+ prioritizeMotion()
  beginControlCheck(op)
  machineControls()
  text('motionResult','')
@@ -230,7 +233,7 @@ async function operate(op){
   if(seq===motionSequence){
    motionPending='';cooldown=Date.now()+750
    machineControls();setTimeout(machineControls,770)
-   clearTimeout(timer);timer=setTimeout(poll,10)
+   urgent=true;clearTimeout(timer);timer=setTimeout(poll,10)
   }
  }
 }

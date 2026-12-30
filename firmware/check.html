@@ -99,12 +99,12 @@ async function startCache(){
  }
 }
 const fields=['pressure','flow','t_hw','t_gp']
-let epoch=0, count=0, timer, watching=false, pending=false, retry=0
+let activeCheck,epoch=0, count=0, timer, watching=false, pending=false, retry=0
 put('addr',location.host+' · '+location.protocol.slice(0,-1).toUpperCase()+' / Wi-Fi')
 function report(msg,ok){put('msg',msg);el('msg').className=ok?'good':ok===false?'error':''}
 function clearValues(){for(const name of [...fields,'link','scr','err'])put(name,'—');el('app').hidden=el('next').hidden=true;el('savedLink').hidden=false}
 async function get(url){
- const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),2800)
+ const ctl=activeCheck=new AbortController(),timeout=setTimeout(()=>ctl.abort(),2800)
  try{
   const sample=url==='/live'?await liveTiming.request(url,ctl.signal):null
   const r=sample?sample.response:await fetch(url,{cache:'no-store',signal:ctl.signal,redirect:'error'})
@@ -119,13 +119,13 @@ async function get(url){
  }catch(e){
   if(e instanceof TypeError||e.name==='AbortError')throw Error('수신 중단 · Wi-Fi와 LCD의 웹 연결을 확인하세요.')
   throw e
- }finally{clearTimeout(timeout)}
+ }finally{clearTimeout(timeout);if(activeCheck===ctl)activeCheck=null}
 }
 function resetStatus(){
  el('diagnostics').hidden=true
  clearValues()
  for(const k of ['fw','last','count','range','peak'])put(k,'—')
- count=0;liveTiming.reset()
+ count=0;liveTiming.configure(0);liveTiming.reset()
 }
 function showLogin(message,error=false){
  clearTimeout(timer);retry=0;watching=false;resetStatus()
@@ -140,6 +140,7 @@ async function restoreSession(id){
   showLogin('머신 LCD에 표시된 웹 연결 PIN을 입력하세요.')
   return false
  }
+ liveTiming.configure(identity.wss)
  put('fw',identity.fw);watching=true;el('exit').hidden=false
  return true
 }
@@ -162,11 +163,12 @@ async function poll(id){
   const {body,sample}=result
   retry=0
   let x
-  try{x=JSON.parse(body)}catch{}
+  try{x=result.data??JSON.parse(body)}catch{}
   if(!x||!fields.every(k=>Number.isFinite(x[k]))||![0,1].includes(x.link_ok)||!Number.isInteger(x.err)||!Number.isInteger(x.scr))throw Error('상태 응답 형식을 확인할 수 없습니다.')
   el('diagnostics').hidden=false
   put('last',new Date().toLocaleTimeString('ko-KR'))
-  put('count',++count+'회 · '+liveTiming.record(sample)+' ms')
+  put('count',++count+'회 · '+liveTiming.record(sample)+' ms · '+sample.transport)
+  liveTiming.warm()
   const stats=liveTiming.stats()
   put('range',stats.range);put('peak',stats.peak)
   put('link',x.link_ok?'정상':'끊김')
@@ -186,7 +188,7 @@ async function poll(id){
    return
   }
   report(e.message+' · 자동으로 다시 연결합니다.',false)
-  retry=Math.min(8000,retry?retry*2:1200)
+  retry=retry?Math.min(8000,retry*2):liveTiming.delay(1)
   if(!document.hidden)timer=setTimeout(()=>poll(id),retry)
  }finally{
   if(id===epoch){pending=false;startCache()}
@@ -219,6 +221,7 @@ el('login').onsubmit=async ev=>{
 }
 el('exit').onclick=async()=>{
  const id=++epoch
+ activeCheck?.abort()
  watching=false;pending=true;clearTimeout(timer);resetStatus();el('exit').disabled=true
  try{
   if((await get('/logout')).trim()!=='OK')throw Error('logout')
@@ -229,6 +232,9 @@ el('exit').onclick=async()=>{
   if(id===epoch)report('로그아웃을 확인할 수 없습니다. 다시 시도하거나 LCD에서 웹 연결을 꺼 주세요.',false)
  }finally{if(id===epoch){pending=false;el('exit').disabled=false}}
 }
+window.addEventListener('pagehide',()=>{
+ epoch++;clearTimeout(timer);activeCheck?.abort()
+})
 window.onpageshow=e=>{
  if(!e.persisted)return
  epoch++;watching=pending=false;retry=0;clearTimeout(timer);resetStatus()

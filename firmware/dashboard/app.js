@@ -96,6 +96,13 @@ let lastBrew=0,awaitingTare=false
 let due={brew:0,prof:0,info:0,detail:0,slot:0}
 // The LCD has one HTTP worker and two TLS client slots. Never race a
 // background read against a command or include time in our queue in RTT.
+// Motion bypasses this queue. While a WSS feed is open, one optional
+// HTTP read can be outstanding without holding the next sample hostage.
+let activeLive,sideTask,urgent=false
+function prioritizeMotion(){
+ urgent=true
+ if(activeRead?.optional)activeRead.abort()
+}
 let wire=Promise.resolve(),leaving=false,installStarted=false,activeRead
 const exchange=operation=>{
  const request=wire.then(()=>{
@@ -130,6 +137,7 @@ function begin(mode,l,b){
 async function finishDrive(r,l){
  captureDrive(r,l.drive)
  for(let i=0;i<25&&r.driveNext<r.driveTotal;i++){
+  if(urgent||motionPending)return false
   const before=r.driveNext
   try{
    const tail=await get('/live?from='+l.hist_n+driveQuery(r))
@@ -138,6 +146,7 @@ async function finishDrive(r,l){
   if(r.driveNext===before)break
  }
  if(r.driveNext<r.driveTotal)r.drivePartial=true
+ return true
 }
 // Complete the existing browser record on an ordinary live poll. No
 // secondary timer, polling request, or extra shot when the scale settles.
@@ -220,7 +229,7 @@ function recordPoll(r,l,sample,received){
  events.push({at_s:r.mode==='brew'?br?.el:Math.max(0,l.hist_n-1)/10,
   elapsed_ms:elapsed,gap_ms:gap,machine_gap_ms:Number.isInteger(prev?.uptime)&&Number.isInteger(l.uptime_ms)?
    (l.uptime_ms-prev.uptime)>>>0:null,response_ms:sample.ms,lcd_wait_ms:sample.wait,work_ms:sample.work,
-  retry:sample.retried,failed_polls:missed,hidden:document.hidden})
+  transport:sample.transport,retry:sample.retried,failed_polls:missed,hidden:document.hidden})
 }
 async function consume(l,b,sample,received){
  // The native controller can report ACT_BREW and temporary samples while
@@ -250,7 +259,7 @@ async function consume(l,b,sample,received){
     if(b.el>p[0])run.points.push([b.el,l.pressure,l.flow,b.got,null,null,b.sw])
     else p[3]=b.got
    }
-   await finishDrive(run,l)
+   if(!await finishDrive(run,l))return
    finish(b?.end||'브루잉 종료',!b||b.st<2)
   }
  }
@@ -279,13 +288,14 @@ async function consume(l,b,sample,received){
  captureContext(run,l)
  captureDrive(run,l.drive)
  append(l.pts)
- for(let n=0;n<5&&run.points.length<l.hist_n;n++){
+ // Yield catch-up to the next live sample when a command needs readback.
+ for(let n=0;n<5&&!urgent&&!motionPending&&run.points.length<l.hist_n;n++){
   const part=await get('/shot?from='+run.points.length)
   if(part.shot!==l.shot||!part.n||!append(part))break
  }
  captureEspresso(run,l,espresso)
  if(!espresso&&run.points.length>=l.hist_n){
-  await finishDrive(run,l)
+  if(!await finishDrive(run,l))return
   run.completedShot=l.shot
   finish(l.stop_reason)
   due.prof=0
@@ -493,7 +503,7 @@ function device(){
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })}
  card('연결 상태',()=>[
-  ['펌웨어',fw],['로컬 주소',location.host],
+  ['펌웨어',fw],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
   ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
   ['응답 시간 20회 중앙값 / 최대',liveTiming.stats().range],
   ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
@@ -570,24 +580,30 @@ document.addEventListener('click',e=>{
   $(d.record!=null?'record':'sheet'+family(tab==='brew')).scrollIntoView({block:'start'})
  }
 })
-function get(path,measure=false){
- return exchange(()=>readJSON(path,measure))
+function get(path,measure=false,optional=false){
+ if(measure&&liveTiming.ready())return readJSON(path,true,false)
+ return exchange(()=>readJSON(path,measure,optional))
 }
-async function readJSON(path,measure){
+async function readJSON(path,measure,optional){
+ if(optional&&(motionPending||urgent||document.hidden))throw new DOMException('Preempted','AbortError')
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3200)
- activeRead=ctl
+ ctl.optional=optional
+ if(measure)activeLive=ctl
+ else activeRead=ctl
  try{
   const result=measure?await liveTiming.request(path,ctl.signal):null
   const r=result?result.response:await fetch(path,{signal:ctl.signal,credentials:'same-origin',redirect:'error',cache:'no-store'})
+  if(ctl.signal.aborted)throw new DOMException('Aborted','AbortError')
   if(r.status===403)throw Error('auth')
   if(!r.ok)throw Error('HTTP '+r.status)
-  return result?{data:JSON.parse(result.body),sample:result.sample}:await r.json()
- }finally{clearTimeout(timer);activeRead=null}
+  return result?{data:result.data??JSON.parse(result.body),sample:result.sample}:await r.json()
+ }finally{clearTimeout(timer);if(measure)activeLive=null;else activeRead=null}
 }
-async function side(key){
+async function side(key,optional=false){
+ const read=path=>get(path,false,optional)
  const time=Date.now()
  if(key==='info'){
-  const value=await get('/info')
+  const value=await read('/info')
   if(value.slots&&!equal(info?.slots,value.slots))resetArchive()
   info=value
   skipKnownSlots()
@@ -595,7 +611,7 @@ async function side(key){
  }
  if(key==='brew'){
   due.brew=time+(tab==='brew'?6000:12000)
-  const b=await get('/brew')
+  const b=await read('/brew')
   if(!b.ps?.[b.cur])throw Error('brew')
   if(preset==null||!b.ps[preset]||br?.cur!==b.cur)preset=b.cur
   br=b;lastBrew=Date.now()
@@ -603,7 +619,7 @@ async function side(key){
  }
  if(key==='prof'){
   due.prof=time+(tab==='espresso'?6500:15000)
-  const p=await get('/prof')
+  const p=await read('/prof')
   if(!Array.isArray(p.list))throw Error('prof')
   const follow=selected==null||selected===profiles?.cur
   profiles=p
@@ -614,7 +630,7 @@ async function side(key){
  }
  if(key==='detail'||key==='background'){
   if(key==='detail')due.detail=time+9000
-  const id=key==='detail'?selected:missingProfile(),d=await get('/prof?i='+id)
+  const id=key==='detail'?selected:missingProfile(),d=await read('/prof?i='+id)
   if(d.i!==id||!Array.isArray(d.g)){due.prof=0;throw Error('profile')}
   await saveDetail(d)
  }
@@ -639,9 +655,13 @@ async function liveBrew(l){
 }
 function nextRead(){
  const t=Date.now()
- if(document.hidden||leaving||sending||t<cooldown)return
+ if(document.hidden||leaving||sending||motionPending||urgent||sideTask||t<cooldown)return
+ if(controlCheck&&!controlCheck.done&&!controlCheck.uncertain)return
  if(live.zero_wait||dose)return
- if(run)return due.info<=t&&rt<500?'info':undefined
+ // During a pour, steam or runoff, reserve the channel for control,
+ // live cursors and periodic signal diagnostics. Resume the archive later.
+ if(run||live.act||(live.ops&2)||result?.outcome?.status==='pending')
+  return due.info<=t&&rt<500?'info':undefined
  if(tab==='espresso'&&!shelves.E.local&&selected!=null&&due.detail<=t&&!$('editor').open)return 'detail'
  if(tab==='espresso'&&due.prof<=t)return 'prof'
  if(tab==='brew'&&due.brew<=t)return 'brew'
@@ -656,14 +676,26 @@ function nextRead(){
  if(t>=rescanAt){resetArchive();rescanAt=t+120000;checked.clear()}
  if(due.slot<=t&&(scan<20||cloud.some(x=>!x.points)))return 'slot'
 }
+async function pollSide(key){
+ try{await side(key,key!=='upload');failed='';render()}
+ catch(e){
+  if(e.name==='AbortError'){due[key]=0;return}
+  if(['auth','different'].includes(e.message)){
+   problem=e.message;activeLive?.abort();disconnect()
+   return
+  }
+  prefetchAt=retryAt=Date.now()+5000
+  failed='일부 정보를 읽지 못했습니다. 다시 조회합니다.';render()
+ }
+}
 async function poll(){
  if(busy||leaving||(document.hidden&&!run))return
  // A short quiet interval lets the browser settle navigation after a
  // verified write. A long-running tare still receives live samples.
- if(!run&&!dose&&!(live?.ops&2)&&(sending||Date.now()<cooldown)&&Date.now()-stamp<700){
+ if(!urgent&&!run&&!dose&&!(live?.ops&2)&&(sending||Date.now()<cooldown)&&Date.now()-stamp<700){
   clearTimeout(timer);timer=setTimeout(poll,200);return
  }
- busy=true;clearTimeout(timer)
+ busy=true;urgent=false;clearTimeout(timer)
  const start=performance.now()
  try{
   if(!connected)await session()
@@ -719,15 +751,19 @@ async function poll(){
     return
    }
    deferredReads=0
-   try{await side(key);failed='';render()}
-   catch(e){if(['auth','different'].includes(e.message))throw e;prefetchAt=retryAt=Date.now()+5000;failed='일부 정보를 읽지 못했습니다. 다시 조회합니다.';render()}
+   if(liveTiming.ready()&&key!=='upload'){
+    sideTask=pollSide(key).finally(()=>{sideTask=null})
+   }else await pollSide(key)
   }
  }catch(e){
   if(!leaving){missed++;problem=e.message;disconnect();startInstall()}
  }finally{
   busy=false
-  const gap=missed?Math.min(8000,missed*1200):run||dose||live?.zero_wait?(rt<170?200:340):live?.scr===1&&!live.act&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))?220:480
-  if(!leaving)timer=setTimeout(poll,Math.max(rt>=500?130:70,gap-(performance.now()-start)))
+  if(connected&&!leaving&&!motionPending&&!sending&&!pairing)liveTiming.warm()
+  const active=run||dose||live?.zero_wait||live?.act||(controlCheck&&!controlCheck.done)
+  const loading=live?.scr===1&&(scan<20||missingProfile()!=null||cloud.some(r=>!r.points))
+  const gap=missed?liveTiming.delay(missed):active?(rt<170?200:340):loading?220:480
+  if(!leaving)timer=setTimeout(poll,urgent?10:Math.max(rt>=500?130:70,gap-(performance.now()-start)))
  }
 }
 window.addEventListener('resize',render)

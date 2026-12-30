@@ -248,7 +248,7 @@ static struct reply_snapshot {
     bool c_ok;
     char c_cmd[12], c_code[12], c_msg[120];
     float c_v;
-    bool pts, has_smart, with_drive, tail, with_wand, have_profile;
+    bool compact, pts, has_smart, with_drive, tail, with_wand, have_profile;
     unsigned profile_slot;
     uint32_t profile_rev;
     int from, n;
@@ -282,6 +282,21 @@ static bool begin_request(const fw_mreq_t *rq)
 #include "session.inc"
 #include "native/points.inc"
 #include "monitor.inc"
+
+#if defined(PL_DEVICE_HTTPS) && defined(ESP_PLATFORM)
+bool pl_stream_accept(fw_mreq_t *rq)
+{
+    if (!on || !srv_up || !same_subnet(rq->client_ip)) return false;
+    ses_t *s = ses_of(rq);
+    if (!s) return false;
+    // Retain only the session and browser proof. A stream must never
+    // be able to use the remembered-login cookie to create a new session.
+    memset(rq->cookie, 0, sizeof rq->cookie);
+    snprintf(rq->cookie, sizeof rq->cookie, "nkm=%s%s%s", s->tok,
+             s->browser[0] ? "; " PL_CLIENT_COOKIE : "", s->browser);
+    return true;
+}
+#endif
 
 void fw_mirror_take(const fw_mreq_t *rq)
 {

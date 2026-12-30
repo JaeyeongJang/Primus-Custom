@@ -11,7 +11,7 @@ def splice(s, start, end, replacement):
 
 
 def configure(fw, port, replace, write):
-    for name in ('identity.inc', 'server.inc', 'live.inc'):
+    for name in ('identity.inc', 'server.inc', 'live.inc', 'stream.inc'):
         write(port / name, (SRC / name).read_bytes())
     web = fw / 'src/web'
     write(web / 'local_https.h', (SRC / 'local_https.h').read_bytes())
@@ -19,7 +19,7 @@ def configure(fw, port, replace, write):
     s = path.read_text(encoding='utf8')
     # Only replace the station mirror. The update AP owns a separate HTTP server.
     s = splice(s, 'extern "C" int hal_mirror_serve(bool on)', '\n#else',
-               '#include "identity.inc"\n#include "server.inc"\n')
+               '#include "identity.inc"\n#include "stream.inc"\n#include "server.inc"\n')
     # A rejected asset used to leave Safari with an empty document. Preserve
     # the original subnet gate and status, and never echo request data.
     s = replace(s, 'if (!fw_mirror_asset(mrq.path, mrq.client_ip, &gz, &gn, &ct)) { httpd_resp_set_status(r, "404 Not Found"); return httpd_resp_send(r, "", 0); }',

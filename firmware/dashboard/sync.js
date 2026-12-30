@@ -165,6 +165,7 @@ async function fetchIdentity(){
     if(owner!==dev)throw Error('different')
    }
   }
+  if(!connected||csrf!==identity.csrf)liveTiming.configure(identity.wss)
   fw=identity.fw;csrf=identity.csrf
   return dev
  }finally{clearTimeout(timeout)}
@@ -175,6 +176,9 @@ async function session(){
  due.info=due.prof=due.detail=due.brew=0
 }
 function disconnect(){
+ activeLive?.abort()
+ liveTiming.configure(0)
+ if(activeRead?.optional)activeRead.abort()
  resetUpdates();setDose(null)
  preheatETA(null);text('eta','')
  if(tab==='home'&&$('wideTraces').open)closeDialog($('wideTraces'))
@@ -240,7 +244,7 @@ async function archiveStep(){
  skipKnownSlots()
  const token=generation
  if(scan<20){
-  const item=await get('/history?slot='+scan)
+  const item=await get('/history?slot='+scan,false,true)
   if(token!==generation||item.err==='busy')return
   if(item.err)invalid++
   else if(!item.empty){
@@ -257,7 +261,7 @@ async function archiveStep(){
  const item=target&&!target.points?target:cloud.find(v=>!v.points)
  if(!item)return
  const r=partial.get(item.seq)||{...item,points:[],flags:[]},from=r.points.length
- const page=await get('/history?slot='+item.slot+'&from='+from)
+ const page=await get('/history?slot='+item.slot+'&from='+from,false,true)
  if(token!==generation||page.err==='busy')return
  if(page.err==='settling'){due.slot=Date.now()+1100;return}
  if(page.seq!==item.seq||page.from!==from||!Array.isArray(page.points)||from+page.points.length>item.n||(!page.points.length&&from<item.n)){
@@ -405,8 +409,8 @@ $('syncNow').onclick=()=>{
   }
  }
  showTab('home')
- window.addEventListener('online',wake)
- window.addEventListener('pagehide',()=>{leaving=true;clearTimeout(timer);activeRead?.abort()})
+ window.addEventListener('online',()=>{missed=0;urgent=true;wake()})
+ window.addEventListener('pagehide',()=>{leaving=true;clearTimeout(timer);activeRead?.abort();activeLive?.abort()})
  window.addEventListener('pageshow',e=>{
   if(e.persisted){leaving=false;connected=false;csrf='';refreshControls()}
   wake()

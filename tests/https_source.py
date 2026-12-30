@@ -1,5 +1,6 @@
 """Validate TLS source generation in isolation. No toolchain, device or firmware build."""
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -41,6 +42,14 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'r->method==HTTP_GET && mout && rs.status==200 && !rs.set_cookie[0]' in device
     assert 'httpd_resp_set_hdr(r,"X-Primus-Busy","lcd")' in device
     server=(PORT/'server.inc').read_text()
+    stream=(PORT/'stream.inc').read_text()
+    assert stream == (root/'firmware/pwa/stream.inc').read_text()
+    assert '#include "stream.inc"' in device and '#include "stream.inc"' not in src
+    assert server.index('msrv,&streamRoute') < server.index('msrv,&getRoute')
+    assert 'fw_mirror_take_post' not in stream
+    subprocess.run(['c++','-std=c++11','-Wall','-Werror','-I',PORT,'-I',PORT.parent/'src',
+                    root/'tests/stream.cpp','-o',tmp/'stream'],check=True)
+    subprocess.run([tmp/'stream'],check=True)
     assert 'httpd_ssl_start(&msrv,&tls)' in server and 'httpd_ssl_stop(msrv)' in server
     assert '"/primus.cer",HTTP_GET,sendRoot' in server
     assert 'id->rootLen' in server and 'tls.prvtkey_pem=id->key' in server
