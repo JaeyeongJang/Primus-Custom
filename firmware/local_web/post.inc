@@ -103,6 +103,52 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
         strcpy(Q.c_cmd,"pair");strcpy(Q.c_code,"pending");
         return;
     }
+    static const char restore[]="{\"pl\":27,\"cmd\":\"settings\",\"v\":[";
+    if(printable&&!strncmp(body,restore,sizeof restore-1)){
+        if(se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS){Q.kind=R_CTL_RATE;return;}
+        Q.kind=R_CTL_BAD;
+        const char *p=body+sizeof restore-1;
+        uint16_t settings[PL_SETTING_COUNT];
+        for(int i=0;i<PL_SETTING_COUNT;i++){
+            unsigned v=0;
+            if(*p<'0'||*p>'9')return;
+            while(*p>='0'&&*p<='9'){
+                v=v*10+(*p++-'0');
+                if(v>300)return;
+            }
+            if(*p++!=(i==PL_SETTING_COUNT-1?']':','))return;
+            settings[i]=v;
+        }
+        if(strncmp(p,",\"rev\":",7))return;
+        p+=7;
+        uint32_t rev=0;
+        while(*p>='0'&&*p<='9'){
+            unsigned n=*p++-'0';
+            if(rev>(UINT32_MAX-n)/10)return;
+            rev=rev*10+n;
+        }
+        if(!rev||strcmp(p,"}"))return;
+        se->cmd_ms=now?now:1u;
+        Q.kind=R_CTL;Q.c_ok=pl_settings_apply(settings,rev);
+        strcpy(Q.c_cmd,"settings");strcpy(Q.c_code,Q.c_ok?"saved":"changed");
+        if(Q.c_ok)for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
+        return;
+    }
+    // A live read never prolongs steam or water. As for starts, require
+    // approval, origin, CSRF and the exact request shape. No action queue.
+    if(printable && !strncmp(body,"{\"pl\":27,",9)){
+        for(int water=0;water<2;water++)for(int end=0;end<2;end++){
+            uint32_t id=water?se->water_id:se->steam_id;
+            char expected[80];
+            const char *cmd=end?"release":"keep";
+            snprintf(expected,sizeof expected,"{\"pl\":27,\"cmd\":\"%s\",\"v\":%d,\"rev\":\"%08lx\"}",cmd,water,(unsigned long)id);
+            if(strcmp(expected,body))continue;
+            Q.kind=R_CTL;Q.c_ok=ctrl_web_guard(water,id,end);
+            strcpy(Q.c_cmd,cmd);strcpy(Q.c_code,Q.c_ok?"ok":"changed");
+            return;
+        }
+        Q.kind=R_CTL_BAD;return;
+    }
     // Motion has its own exact envelope. Never dispatch legacy receipt tests.
     // Do not queue or replay starts. Stops bypass the ordinary write cooldown.
     if(printable && !strncmp(body,"{\"pl\":23,",9)){
@@ -142,6 +188,8 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
                 se->cmd_ms=now?now:1u;
                 Q.kind=R_CTL;Q.c_v=0;Q.c_ok=pl_operate(op,(op==32||op==64)?&se->water_id:&se->steam_id);
                 Q.applied_ms=hal_millis();
+                if(Q.c_ok&&(op==4||op==8||op==32||op==64))
+                    Q.guard_id=op>=32?se->water_id:se->steam_id;
                 if(Q.c_ok&&(op==8||op==32||op==64))ctrl_web_aux(&Q.aux);
                 strcpy(Q.c_cmd,names[i]);strcpy(Q.c_code,Q.c_ok?"accepted":"busy");
                 Q.c_msg[0]=0;

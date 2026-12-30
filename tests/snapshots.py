@@ -22,6 +22,12 @@ p.write_text(r'''
 #include "prefs.h"
 #include "profiles.h"
 #include "fw_mirror.h"
+#include "pl_channel.h"
+#include "local_web/profile_api.h"
+uint32_t pl_settings_read(uint16_t *values) {
+    for (int i=0;i<PL_SETTING_COUNT;i++)values[i]=i+1;
+    return 1234;
+}
 enum { R_404, R_PL_INFO, R_PL_HISTORY };
 static struct { int kind; } Q;
 #define PJS_N 8192
@@ -123,7 +129,7 @@ int main(void) {
     now+=100;pl_history_flush();pl_history_flush();assert(writes==1 && length==992);
     call("/history","slot=11&from=160");
     call("/history","slot=11&from=320");
-    assert(weight_reads==3);
+    assert(weight_reads==4); /* write verification and two more pages */
     uint16_t out[480];
     assert(!pl_history_weights(11,&H[0],118,out,NULL));
     H[0].p[77]--;
@@ -137,10 +143,13 @@ int main(void) {
     now+=5000;pl_history_flush();
     assert(writes==1&&!length&&!pl_pending_count&&deletes==1);
     hn=1;full=true;pl_history_stage(w,480,valid);now+=5000;pl_history_flush();
-    assert(!pl_pending_count&&writes==1&&!length&&hn==1);
-    full=false;now=UINT32_MAX-2000;pl_history_stage(w,480,valid);
-    now+=4000;pl_history_flush();assert(writes==1);
-    now+=101;pl_history_flush();assert(writes==2);
+    assert(pl_history_state()==0x101&&writes==1&&!length&&hn==1);
+    assert(pl_history_weights(11,&H[0],119,out,NULL)&&out[1]==10);
+    full=false;now+=1999;pl_history_flush();assert(writes==1);
+    now++;pl_history_flush();assert(writes==2&&length==992&&!pl_history_state());
+    now=UINT32_MAX-2000;pl_history_stage(w,480,valid);
+    now+=4000;pl_history_flush();assert(writes==2);
+    now+=101;pl_history_flush();assert(writes==3);
     pl_history_clear();assert(!length&&deletes==21);
     hn=1; strcpy(H[0].name,"스마트 추출");
     review=(pl_shot_result_t){.id=7,.origin_ms=32000,.stop_ms=29770,.drop_ms=5800,.state=1,
@@ -151,7 +160,7 @@ int main(void) {
     pl_history_refresh();assert(pl_settling_slot==11);
     review.state=2;review.settled10=361;
     pl_history_refresh();assert(pl_settling_slot<0);
-    now+=5000;pl_history_flush();assert(writes==3);
+    now+=5000;pl_history_flush();assert(writes==4);
     call("/history","slot=11&from=0");
     disk[80]^=1;
     assert(!pl_history_weights(11,&H[0],119,out,NULL)); /* summary and grams bound together */
@@ -203,6 +212,12 @@ print('PASS consecutive shots, stalled result, slot reuse and smart shot without
 print('PASS stored smart summary, deferred settling, metadata integrity and interruption isolation')
 assert 'slots' not in info and indexed['slots']==[0]*11+[119]+[0]*8
 assert info['sm_goals']==1
+assert info['settings_rev']==1234 and info['settings_v1']==list(range(1,24))
+assert not info['mass_pending'] and not info['mass_retry']
+import sys
+sys.path.insert(0,str(root/'tools'))
+from primus_version import VERSION
+assert info['local_version']==VERSION
 assert info['signal_ms']==159 and info['wifi_dbm']==-58
 assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36

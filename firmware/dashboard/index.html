@@ -37,6 +37,7 @@
   <div class="tools"><button type="button" class="soft" id="backupGraphs">미저장 기록 JSON 저장</button><button type="button" class="soft" id="retryGraphs">저장 다시 시도</button></div>
  </div>
  <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
+ <div class="flex" id="siteUpdate" data-version="__PL_VERSION__" hidden><span id="siteMessage" role="status"></span><button type="button" id="applySite" class="action" hidden>새 화면 열기</button></div>
  <p id="saved" role="status"></p>
  <article id="library" hidden>
   <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL __PL_VERSION__</div>
@@ -119,6 +120,10 @@
  <section id="device" hidden>
   <div class="heading flex"><h1>머신 정보</h1><button class="soft" data-refresh="info" data-icon="refresh">다시 읽기</button></div>
   <div id="deviceCards" class="cols"></div>
+  <details class="tests" id="displayPrefs"><summary>화면 유지</summary>
+   <label class="row">자동 잠금 방지<select id="screenMode"><option value="active">추출·스팀 중</option><option value="always">항상</option><option value="off">사용 안 함</option></select></label>
+   <p id="screenStatus" class="sub" role="status"></p>
+  </details>
   <details class="tests" id="signalTests">
    <summary>신호 수신 시험 <span class="tag">실제 작동 없음</span></summary>
    <p id="permission" class="sub"></p>
@@ -161,6 +166,16 @@
  </div>
  <p id="setupGuide" class="sub" hidden></p>
  <button type="button" class="soft" id="retryInstall" hidden>오프라인 화면 저장 다시 시도</button>
+ <details id="backups"><summary>백업 및 복원</summary>
+  <p class="sub">내 보관함, 동기화한 프로필, 추출·스팀 기록과 머신 설정을 한 파일에 저장합니다. 로그인 정보와 원격 조작 권한은 제외합니다.</p>
+  <div class="tools"><button type="button" class="action" id="backupDownload">백업 저장</button>
+   <button type="button" class="soft" id="backupChoose">파일 복원</button>
+   <input type="file" hidden id="backupInput" accept=".json,application/json"></div>
+  <details hidden id="settingPreview"><summary>복원할 머신 설정</summary><div id="settingValues"></div></details>
+  <button type="button" class="soft" id="sendSettings" hidden>머신 설정 적용</button>
+  <div class="tools" id="fixedPI"></div>
+  <p class="sub" role="status" id="backupStatus"></p>
+ </details>
  <details id="install"><summary>오프라인 사용 설정</summary>
   <p id="installMsg"></p><p>이 브라우저에 추출 기록과 프로필을 보관합니다. 머신에서 가져와 수정한 항목은 앱을 열고 원격 조작을 허용하면 동기화됩니다. 내 보관함의 프로필은 전송할 때만 머신에 저장됩니다.</p>
   <button type="button" class="soft" id="eraseLocal">이 기기 저장본 삭제</button>
@@ -185,6 +200,8 @@
 /*editor.js*/
 /*control.js*/
 /*records.js*/
+/*reliability.js*/
+/*backup.js*/
 /*sync.js*/</script>
 </body>
 </html>

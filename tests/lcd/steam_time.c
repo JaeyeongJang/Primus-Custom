@@ -3,6 +3,8 @@
 #include <assert.h>
 
 /* Advance the simulated board independently of the web command. */
+void verify_web_timeout(void){pl_wand_tick();assert(!ctrl_steam_running());}
+
 void web_pipe_frame(uint32_t now)
 {
     pl_board_ms=now;
@@ -66,9 +68,9 @@ static void test_web_timer(void){
     assert(!ctrl_web_end_aux(&dose)&&S.act==ACT_HOTWATER);
     ctrl_web_aux(&dose);
     assert(dose.id==token&&dose.op==64&&!dose.ml&&!dose.target_ml);
-    water_refresh-=5000;ctrl_web_water_live(token);web_water_tick();
+    water_refresh-=4999;assert(ctrl_web_guard(true,token,false));web_water_tick();
     assert(S.act==ACT_HOTWATER);
-    water_refresh-=5000;ctrl_web_water_live(token-1);web_water_tick();
+    water_refresh-=5000;assert(!ctrl_web_guard(true,token,false));web_water_tick();
     assert(S.act==ACT_NONE);
     ctrl_hotwater_toggle();web_water_tick();assert(S.act==ACT_HOTWATER);
     ctrl_hotwater_toggle();g_prefs.hot_water_ml=prev_ml;
@@ -93,13 +95,14 @@ static void test_web_timer(void){
     uint32_t id=ctrl_web_steam(false);
     assert(id&&st_run);
     assert(!ctrl_web_end_aux(&dose)&&st_run);
-    wand.refresh-=5000;ctrl_web_steam_live(id);
+    wand.refresh-=4999;assert(ctrl_web_guard(false,id,false));
     pl_wand_tick();assert(st_run);
-    wand.refresh-=5000;ctrl_web_steam_live(id-1);
+    wand.refresh-=5000;assert(!ctrl_web_guard(false,id,false));
     pl_wand_tick();assert(!st_run);
     S.allow_heat=false;assert(!ctrl_web_steam(true));
     S.allow_heat=true;
     ctrl_steam_toggle();assert(st_run);
+    assert(!ctrl_web_guard(false,id,true));
     wand.refresh-=5000;pl_wand_tick();assert(st_run);
     ctrl_web_steam_end();ctrl_web_steam_end();assert(!st_run);
     S.act=ACT_BREW;

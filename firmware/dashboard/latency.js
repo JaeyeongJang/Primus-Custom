@@ -83,6 +83,7 @@ const liveTiming=(()=>{
   let retried=false
   const stream=frame(url,signal)
   let reply=stream&&await stream
+  const fallback=!!stream&&!reply
   if(signal.aborted)throw new DOMException('Aborted','AbortError')
   if(!reply){
    retried=!!stream
@@ -96,7 +97,7 @@ const liveTiming=(()=>{
    reply=await https(url,signal)
   }
   const {wait,work,transport}=reply
-  return {...reply,sample:{ms:Math.round(performance.now()-start),retried,wait,work,transport}}
+  return {...reply,sample:{ms:Math.round(performance.now()-start),retried,fallback,wait,work,transport}}
  }
  window.addEventListener('pagehide',()=>configure(0))
  window.addEventListener('online',()=>{retryAt=0})

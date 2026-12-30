@@ -15,7 +15,7 @@ MIME={'primus.html':'text/html; charset=utf-8','check.html':'text/html; charset=
 
 def assets():
     page=(D/'index.html').read_text(encoding='utf8')
-    for file in ['style.css','traces.css','timeline.css','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','sync.js']:
+    for file in ['style.css','traces.css','timeline.css','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','reliability.js','backup.js','sync.js']:
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
@@ -33,6 +33,7 @@ def assets():
             pages[name]=html.replace(token,script)
     items={name:html.replace('__PL_VERSION__',VERSION).encode() for name,html in pages.items()}
     items.update({name:(D/name).read_bytes() for name in MIME if name not in items})
+    items['sw.js']=items['sw.js'].replace(b'__PL_VERSION__',VERSION.encode())
     rev=sha256(b''.join(items.values())).hexdigest()[:16]
     fingerprints={k:b64encode(sha256(v).digest()).decode() for k,v in items.items() if k!='sw.js'}
     items['sw.js']=items['sw.js'].replace(b'__REVISION__',rev.encode()).replace(

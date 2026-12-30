@@ -24,6 +24,24 @@ void ctrl_web_water_live(uint32_t id){
 void ctrl_web_water_end(void){
     if(S.act==ACT_FLUSH||S.act==ACT_HOTWATER)act_stop("웹 정지");
 }
+/* Only the foreground initiator may maintain this particular remote run.
+ * Expired and local operations cannot be renewed or stopped by a late release. */
+bool ctrl_web_guard(bool water,uint32_t id,bool release){
+    if(!id)return false;
+    uint32_t now=hal_millis();
+    if(water){
+        if(web_water_id!=id || (S.act!=ACT_FLUSH && S.act!=ACT_HOTWATER))return false;
+        if(release)ctrl_web_water_end();
+        else if(now-water_refresh<5000u)ctrl_web_water_live(id);
+        else return false;
+    }else{
+        if(!st_run||!wand.remote||wand.session!=id)return false;
+        if(release)ctrl_web_steam_end();
+        else if(now-wand.refresh<5000u)ctrl_web_steam_live(id);
+        else return false;
+    }
+    return true;
+}
 /* Snapshot the active dose, not the settings for the next start. An ID
  * identifies one run only. It is never a substitute for session checks. */
 void ctrl_web_aux(pl_aux_t *a){

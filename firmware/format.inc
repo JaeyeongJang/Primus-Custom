@@ -29,6 +29,13 @@ static void pl_format(wb_t *b)
         int dbm=pl_wifi_rssi();
         put(b, ",\"wifi_dbm\":%d,\"signal_ms\":%lu", dbm, (unsigned long)hal_millis());
         put(b, ",\"edit\":%d,\"sm_goals\":%u,\"recipe_api\":1", x->permission, x->sm_goals);
+        put(b,",\"mass_pending\":%u,\"mass_retry\":%u",x->history_state&255,x->history_state>>8);
+        put(b,",\"local_version\":\"%s\"",PL_RELEASE);
+        if(x->settings_rev){
+            put(b,",\"settings_rev\":%lu,\"settings_v1\":[",(unsigned long)x->settings_rev);
+            for(int i=0;i<PL_SETTING_COUNT;i++)put(b,"%s%u",i?",":"",x->settings[i]);
+            put(b,"]");
+        }
         if (x->indexed) {
             put(b, ",\"slots\":[");
             for (int i = 0; i < MK_HIST_MAX; i++)

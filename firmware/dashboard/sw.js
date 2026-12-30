@@ -68,6 +68,10 @@ self.addEventListener('message',e=>{
   e.waitUntil(acceptCopy(e.data.body))
   return
  }
+ if(e.data==='shell-version'){
+  e.ports[0]?.postMessage('__PL_VERSION__')
+  return
+ }
  if(e.data!=='verify-shell'||!e.ports[0])return
  e.waitUntil(fill().then(()=>e.ports[0].postMessage(true),()=>e.ports[0].postMessage(false)))
 })

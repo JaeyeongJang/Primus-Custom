@@ -165,6 +165,10 @@ async def exercise(browser, engine, tls, lcd):
             await wait("liveTiming.mode()==='WSS'")
         button('delete '+str(code))
         await wait('!live.ctl && !live.ops')
+        # Isolate stream expiration. A racing /info 403 could otherwise
+        # legitimately retire the old socket before it sees a single frame.
+        await page.evaluate('window.savedRead=nextRead;nextRead=()=>null;void 0')
+        await wait("!sideTask && liveTiming.ready() && liveTiming.mode()==='WSS'")
         button('restart')
         await wait("connected && liveTiming.mode()==='WSS' && !live.ctl")
         for _ in range(90):
@@ -172,6 +176,7 @@ async def exercise(browser, engine, tls, lcd):
                 break
             await page.wait_for_timeout(50)
         assert any(code==403 for code,_ in frames)
+        await page.evaluate('nextRead=window.savedRead;void 0')
         await wait("connected && liveTiming.mode()==='WSS' && !live.ctl")
         assert actions==['pair','shot','stop'] and not errors, (actions, errors)
         print('PASS',engine,'priority shot/stop, slow side read, LCD busy, malformed/closed/late frame, new cookie, revocation, restart and no POST replay')

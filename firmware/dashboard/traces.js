@@ -121,7 +121,7 @@ function finishRows(r){
 function driveQuery(r){
  return '&drive='+(r?.driveId||0)+'&di='+(r?.driveNext||0)
 }
-function captureDrive(r,d){
+function captureDrive(r,d,catchup=false){
  if(!d||!r||!!d.brew!==(r.mode==='brew'))return
  // The brewing screen can start its countdown before the first pour.
  // Until a fresh session exists the ring still belongs to the last brew.
@@ -135,6 +135,7 @@ function captureDrive(r,d){
   r.origin_ms=d.origin_ms
   if(d.previewRate===4)r.previewRate=4
  }
+ const before=r.drive.length,backlog=Math.max(0,(r.driveTotal||0)-r.driveNext)
  if(d.from>r.driveNext)r.drivePartial=true
  for(let i=0;i<d.rows.length;i++){
   const a=d.rows[i]
@@ -149,6 +150,8 @@ function captureDrive(r,d){
  }
  r.driveNext=Math.max(r.driveNext,d.from+d.rows.length)
  r.driveTotal=d.total
+ const added=r.drive.length-before
+ recordCoverage(r,catchup||missed?added:Math.min(added,backlog))
  captureFinish(r,d)
 }
 function exportShot(r){
@@ -159,7 +162,10 @@ function exportShot(r){
  // 10 Hz browser trace can be reattached after switching browsers.
  const {localGrams,...record}=r
  const mass=r.seq!=null&&archiveWeight(r)
- const linked=mass?.linked&&mass.source!=='machine'?{weightTrace:{hz:10,grams:mass.samples.map(p=>p[3])}}:{}
+ const linked=mass?.source==='combined'?
+  {recoveredWeight:{source:'browser',columns:['s','g'],points:mass.samples.flatMap((p,i)=>
+   r.points[i][3]==null&&num(p[3])?[[p[0],p[3]]]:[])}}:
+  mass?.linked&&mass.source!=='machine'?{weightTrace:{hz:10,grams:mass.samples.map(p=>p[3])}}:{}
  return {columns,...shotExportInfo(r),...linked,...(steam.length?steamExport(steam):{}),...(r.drive?{driveColumns}:{}),
   ...(r.diagnostics?{diagnosticColumns}:{}),...(r.outcome?{runoffColumns:['ms_after_stop','net_g']} :{}),
   temperatureColumns:['s','boiler_c','grouphead_c','steam_c'],
@@ -187,6 +193,19 @@ function archiveWeight(r){
  let samples,source
  if(r.machineWeight){
   samples=r.points;source='machine'
+  if(samples.some(p=>p[3]==null)){
+   const matches=history.filter(h=>archiveMatches(r,h))
+   if(matches.length===1&&matches[0].sensorHz===10){
+    const data=matches[0].points
+    samples=samples.map(p=>{
+     const q=data[Math.round(p[0]*10)]
+     // A calculated mass can continue even when the scale is offline.
+     if(p[3]!=null||!num(q[6]))return p
+     source='combined'
+     return [...p.slice(0,3),q[3],...p.slice(4)]
+    })
+   }
+  }
  }else if(r.localGrams){
   samples=r.localGrams.map((g,i)=>[i/10,null,null,g]);source='json'
  }else{

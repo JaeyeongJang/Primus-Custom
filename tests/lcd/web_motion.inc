@@ -34,7 +34,19 @@ static void web_heat_and_water_test(const char *stop){
     send_motion("hoff",512);
     assert(!g_prefs.steam_on&&!g_prefs.heat_on&&pl_operations()==128);
     assert(!pl_operate(512,&unused)&&!pl_operate(256,&unused));
+    uint16_t settings[PL_SETTING_COUNT];
+    unsigned rev=pl_settings_read(settings);
+    assert(rev);
+    char backup[320];
+    settings[5]=32;
+    int used=snprintf(backup,sizeof backup,"{\"pl\":27,\"cmd\":\"settings\",\"v\":[");
+    for(int i=0;i<PL_SETTING_COUNT;i++)used+=snprintf(backup+used,sizeof backup-used,"%s%u",i?",":"",settings[i]);
+    snprintf(backup+used,sizeof backup-used,"],\"rev\":%u}",rev);
+    web_post(backup,200,"saved");
+    assert(g_prefs.sm_s==32&&!g_prefs.heat_on&&!g_prefs.steam_on);
+    web_post(backup,200,"changed");
     send_motion("heat",128);
+    assert(!pl_settings_apply(settings,pl_settings_read(settings)));
     assert(st->state==MS_PREHEAT&&g_prefs.heat_on&&!g_prefs.steam_on);
     send_motion("sheat",256);
     assert(g_prefs.steam_on&&!(pl_operations()&(1|4|8|32|64)));
@@ -70,6 +82,28 @@ static void web_motion_test(void){
     char cmd[96];
     const char *stop="{\"pl\":23,\"cmd\":\"stop\",\"v\":0,\"rev\":\"00000000\"}";
     web_heat_and_water_test(stop);
+    pl_coffee_eta.seconds=93;pl_steam_eta.seconds=47;
+    web_request("/live","wi=0&wb=0",200);
+    assert(strstr(web_out,"\"eta\":[93,47]"));
+    pl_coffee_eta.seconds=pl_steam_eta.seconds=0;
+    send_motion("steam",4);
+    const char *guard=strstr(web_out,"\"guard\":\"");
+    assert(guard);
+    char id[9];memcpy(id,guard+9,8);id[8]=0;
+    snprintf(cmd,sizeof cmd,"{\"pl\":27,\"cmd\":\"keep\",\"v\":0,\"rev\":\"%s\"}",id);
+    web_post(cmd,200,"\"ok\":true");
+    snprintf(cmd,sizeof cmd,"{\"pl\":27,\"cmd\":\"release\",\"v\":0,\"rev\":\"%s\"}",id);
+    web_post(cmd,200,"\"ok\":true");
+    assert(!ctrl_steam_running());
+    send_motion("steam",4);
+    web_post(cmd,400,"bad");
+    assert(ctrl_steam_running());
+    // Passive polling must never keep an unattended steam run alive.
+    for(int i=0;i<6;i++){ts+=1000;web_request("/live","wi=0&wb=0",200);}
+    extern void verify_web_timeout(void);
+    verify_web_timeout();
+    send_motion("steam",4);
+    web_post(stop,200,"accepted");
     show(M_BREWING);
     web_request("/live","wi=0&wb=0",200);
     assert(strstr(web_out,"\"brief\":{\"cur\":")&&strstr(web_out,"\"left\":[")&&!strstr(web_out,"\"ps\":["));

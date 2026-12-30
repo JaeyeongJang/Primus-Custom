@@ -90,6 +90,7 @@ size_t fw_mirror_format(char *out, size_t cap, fw_mresp_t *rs)
         put_js(&b, Q.c_msg);
         if(Q.c_ok&&!strcmp(Q.c_code,"accepted"))
             put(&b,",\"applied_ms\":%lu",(unsigned long)Q.applied_ms);
+        if(Q.guard_id)put(&b,",\"guard\":\"%08lx\"",(unsigned long)Q.guard_id);
         pl_write_aux(&b);
         put(&b, "}");
         break;

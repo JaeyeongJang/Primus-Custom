@@ -339,3 +339,77 @@ static void pl_build_brew(void){
     pl_mid=dk_area(f,PL_MID,PL_POUR_ACTION,84,84,ev_bw_mid,NULL);
     lv_obj_add_event_cb(pl_mid,ev_bw_hold,LV_EVENT_ALL,NULL);
 }
+
+/* Exclude credentials, pairing, schedules, calibration, live heater state,
+ * maintenance counters and selected slots. No raw prefs_t crosses the wire. */
+uint32_t pl_settings_read(uint16_t *values){
+#ifdef PL_BOOT_KEY
+    const prefs_t *p=&g_prefs;
+    uint16_t fields[]={
+        p->theme,pl_boot_style,pl_sensors,p->brightness,pl_targets,
+        lroundf(p->sm_s),lroundf(p->sm_g*2),ctrl_purge_ds(),p->tare_start,
+        p->flush_s,p->hot_water_ml,p->clean_alarm_l,p->auto_off_min,
+        p->auto_off_heat,p->aoff_screen,p->ws_predict,p->pump_react,
+        p->steam_power,p->ctrl_mode,lroundf(p->max_pres),lroundf(p->max_flow*10),
+        lroundf(prefs_esp_target()),lroundf(p->target_weight*2)
+    };
+    _Static_assert(sizeof fields==PL_SETTING_COUNT*sizeof *values,"settings layout");
+    memcpy(values,fields,sizeof fields);
+    return pl_revision(2166136261u,fields,sizeof fields);
+#else
+    return 0;
+#endif
+}
+bool pl_settings_apply(const uint16_t *v,uint32_t expected){
+#ifdef PL_BOOT_KEY
+    const char *why=NULL;
+    uint16_t old[PL_SETTING_COUNT];
+    if(!expected||pl_settings_read(old)!=expected||!pl_writable(&why)||
+       !pl_ready_to_select(&why)||g_prefs.heat_on||g_prefs.steam_on||rb_note)return false;
+    const uint16_t lo[]={0,0,1,10,0,15,20,5,0,1,0,10,0,0,0,0,0,1,0,1,10,70,0};
+    const uint16_t hi[]={7,2,7,100,3,60,160,30,1,20,300,150,120,1,1,1,2,7,1,12,90,98,200};
+    for(int i=0;i<PL_SETTING_COUNT;i++)if(v[i]<lo[i]||v[i]>hi[i])return false;
+    if(v[3]%5||v[10]%10||
+       !(v[11]==10||v[11]==25||v[11]==50||v[11]==75||v[11]==100||v[11]==150)||
+       !(v[12]==0||v[12]==10||v[12]==20||v[12]==30||v[12]==60||v[12]==120))return false;
+    prefs_t previous=g_prefs;
+    uint8_t boot=v[1],sensors=v[2],goals=pl_goal_record(v[4]);
+    if((old[1]!=boot&&!hal_store_save(PL_BOOT_KEY,&boot,1))||
+       (old[2]!=sensors&&!hal_store_save("pl-temp",&sensors,1))||
+       (old[4]!=v[4]&&!hal_store_save("pl-smart",&goals,1))||
+       !ctrl_purge_save(v[7]))goto rollback;
+    prefs_t *p=&g_prefs;
+    p->theme=v[0];p->brightness=v[3];p->sm_s=v[5];p->sm_g=v[6]*.5f;
+    p->tare_start=v[8];p->flush_s=v[9];p->hot_water_ml=v[10];p->clean_alarm_l=v[11];
+    p->auto_off_min=v[12];p->auto_off_heat=v[13];p->aoff_screen=v[14];
+    p->ws_predict=v[15];p->pump_react=v[16];p->steam_power=v[17];p->ctrl_mode=v[18];
+    p->max_pres=v[19];p->max_flow=v[20]*.1f;p->brew_temp=v[21];p->target_weight=v[22]*.5f;
+    if(p->target_weight>0)p->tw_last=p->target_weight;
+    prefs_save();prefs_flush();
+    prefs_t check;
+    if(!hal_store_load("prefs",&check,sizeof check)||memcmp(&check,p,sizeof check)){
+        g_prefs=previous;prefs_save();prefs_flush();goto rollback;
+    }
+    pl_sensors=sensors;pl_boot_style=boot;pl_targets=v[4];pl_weight_paused=false;
+    hal_backlight(p->brightness);
+    if(old[0]!=v[0])rebuild_noted("화면 테마 적용 중…");
+    else dp_all();
+    return true;
+rollback:
+    if(old[1]!=boot)hal_store_save(PL_BOOT_KEY,&pl_boot_style,1);
+    if(old[2]!=sensors)hal_store_save("pl-temp",&pl_sensors,1);
+    goals=pl_goal_record(pl_targets);
+    if(old[4]!=v[4])hal_store_save("pl-smart",&goals,1);
+    ctrl_purge_save(old[7]);
+#endif
+    return false;
+}
+
+void pl_heat_times(int *brew,int *steam){
+#ifdef PL_BOOT_KEY
+    *brew=pl_coffee_eta.seconds;
+    *steam=pl_steam_eta.seconds;
+#else
+    *brew=*steam=0;
+#endif
+}

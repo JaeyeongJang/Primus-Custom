@@ -50,7 +50,14 @@ def exercise(browser,s):
     p.on('pageerror',lambda e: errors.append(str(e)))
     p.set_default_timeout(20000)
     def wait(test):
-        p.wait_for_function('async()=>!!('+test+')')
+        if 'await ' not in test:
+            p.wait_for_function('()=>!!('+test+')')
+            return
+        for _ in range(200):
+            if p.evaluate('async()=>!!('+test+')'):
+                return
+            p.wait_for_timeout(100)
+        raise AssertionError(test)
     def check(ver):
         key='primus-ui-'+re.search(rb"cache=prefix\+'([0-9a-f]+)'",assets[ver]['sw.js'])[1].decode()
         wait(f"""(await caches.keys()).filter(k=>k.startsWith('primus-ui-')).join()==='{key}'""")
@@ -119,12 +126,22 @@ def exercise(browser,s):
             # A bad public page cannot replace the active registration.
             check('0.23')
             s.broken=False
-        assert p.evaluate(update),target
+        if target=='1.0':
+            # First alert comes only after the active public worker reports
+            # the desired version. Leave the current dashboard untouched.
+            p.evaluate("checkPrimusUpdate('1.0')")
+            wait("!$('applySite').hidden && $('siteMessage').textContent.includes('1.0')")
+        else:
+            assert p.evaluate(update),target
         check(target)
         # Installing the next worker must not navigate a user away from an edit.
         assert 'LOCAL '+target not in p.locator('#home .eyebrow').first.text_content()
-        idle()
-        p.reload()
+        if target=='1.0':
+            p.click('#applySite')
+            wait("document.querySelector('#home .eyebrow')?.textContent.includes('LOCAL 1.0')")
+        else:
+            idle()
+            p.reload()
         wait('ready&&connected&&info&&history.length===1&&recipes.size===2')
         assert 'LOCAL '+target in p.locator('#home .eyebrow').first.text_content()
         assert p.evaluate("""async expected=>{

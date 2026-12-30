@@ -75,6 +75,7 @@ bool ctrl_web_water_ready(void);
 bool ctrl_web_shot_ready(void);
 uint32_t ctrl_web_water_start(bool hot);
 void ctrl_web_water_live(uint32_t id);
+bool ctrl_web_guard(bool water,uint32_t id,bool release);
 void ctrl_web_water_end(void);
 typedef struct {
     uint32_t id, elapsed_ms, limit_ms;

@@ -194,8 +194,17 @@ static void test_history_weight(void)
     assert(strstr(web_out,"\"n\":5")&&!strstr(web_out,"\"w\":"));
     web_request("/history","slot=0&from=0",200);
     assert(strstr(web_out,"\"w\":[0,75,null,225,300]"));
+    extern unsigned pl_history_state(void);
     ts+=4101;
+    reject_mass_save=true;
     pl_history_flush();
+    assert(pl_history_state()==257);
+    web_request("/history","slot=0&from=2",200);
+    assert(strstr(web_out,"\"w\":[null,225,300]"));
+    reject_mass_save=false;
+    ts+=2100;
+    pl_history_flush();
+    assert(!pl_history_state());
     uint8_t file[32+2*5];
     assert(load_item("plw00",file,sizeof file));
     web_request("/history","slot=0&from=2",200);

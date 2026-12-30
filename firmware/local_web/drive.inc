@@ -57,6 +57,7 @@ static void pl_write_aux(wb_t *b)
 }
 static void pl_write_wand(wb_t *b)
 {
+    put(b,",\"eta\":[%d,%d]",Q.brew_eta,Q.steam_eta);
     pl_write_aux(b);
     const pl_brew_live_t *p=&Q.brief;
     if(p->n){

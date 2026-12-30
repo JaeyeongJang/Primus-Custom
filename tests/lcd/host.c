@@ -98,9 +98,10 @@ static int linkscale(char *k,int n,int *bat){if(k&&n>0)snprintf(k,n,"BLE");if(ba
 static bool local_clock(int64_t *t){*t=1796941818;return true;}
 /* A fresh RAM-only store. No persistence or host machine files. */
 static struct {char key[64];size_t size;void *data;} items[64];
-static bool reject_device_save;
+static bool reject_device_save,reject_mass_save;
 static unsigned device_writes;
 static bool save_item(const char *key,const void *data,size_t size){
+ if(reject_mass_save&&!strncmp(key,"plw",3))return false;
  if(!strcmp(key,"pl_clients2")){
   if(reject_device_save)return false;
   device_writes++;

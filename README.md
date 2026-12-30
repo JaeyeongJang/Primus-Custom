@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.26 · KD360X 자동 업데이트
+## 0.27 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.27/README.md) · [BIN](firmware/v0.27/Primus-Local-v0.27-KD360X-test.bin) · [SHA-256](firmware/v0.27/Primus-Local-v0.27-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.27)
+
+**실물 검증 전 시험판입니다.** 보일러와 스팀 예열을 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.27을 승인하세요. 빌드는 **20261230_20_4_T**입니다. 0.23 이하는 먼저 0.24를 설치하세요.
+
+- **머신 정보 → 연결 상태**에서 웹과 펌웨어가 모두 0.27인지 확인한 뒤 원격 조작을 사용하세요. 웹에서 시작한 스팀과 출수는 화면을 벗어나면 정지를 요청하고, 유지 신호가 5초 동안 끊기면 멈춥니다.
+- 예열 예상 시간을 LCD와 동기화하고 아이패드 화면 유지, 기록 복구, 연결 통계, 백업 및 복원과 스마트 추출 분석을 개선했습니다.
+
+## 0.26 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.26/README.md) · [BIN](firmware/v0.26/Primus-Local-v0.26-KD360X-test.bin) · [SHA-256](firmware/v0.26/Primus-Local-v0.26-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.26)
 

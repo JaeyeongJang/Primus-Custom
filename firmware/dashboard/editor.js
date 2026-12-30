@@ -195,10 +195,47 @@ function machineControls(){
   b.disabled=disabled
  }
 }
+// Never persist a guard. Background telemetry, reconnects and local
+// controls cannot acquire one. The controller owns the 5 s deadline.
+let guard=null,guardEpoch=0
+async function guardMessage(g,end){
+ const ctl=new AbortController(),limit=setTimeout(()=>ctl.abort(),1700)
+ try{
+  const response=await fetch('/ctl',{method:'POST',redirect:'error',keepalive:end,signal:ctl.signal,
+   headers:{'Content-Type':'application/json','X-NK-CSRF':g.csrf},
+   body:JSON.stringify({pl:27,cmd:end?'release':'keep',v:g.water,rev:g.id})})
+  return response.ok&&(await response.json()).ok
+ }catch{return false}finally{clearTimeout(limit)}
+}
+function releaseGuard(){
+ guardEpoch++
+ const g=guard
+ guard=null
+ if(g){clearTimeout(g.timer);guardMessage(g,true)}
+}
+function startGuard(op,id,epoch){
+ if(!/^[0-9a-f]{8}$/.test(id))return
+ const g={id,csrf,water:Number(op==='flush'||op==='hot')}
+ if(epoch!==guardEpoch||document.hidden||leaving||!motionAccess())return void guardMessage(g,true)
+ guard=g
+ async function maintain(){
+  if(guard!==g)return
+  if(document.hidden||leaving||!motionAccess()||Date.now()-stamp>2500)return releaseGuard()
+  const ok=await guardMessage(g,false)
+  if(guard!==g)return
+  if(!ok)return releaseGuard()
+  g.timer=setTimeout(maintain,1400)
+ }
+ g.timer=setTimeout(maintain,1400)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseGuard()})
+window.addEventListener('pagehide',releaseGuard)
+window.addEventListener('offline',releaseGuard)
 async function operate(op){
  if(!motionAvailable(op))return
  const ending=op.startsWith('end')
  const stop=isStopping(op),seq=++motionSequence
+ const epoch=guardEpoch
  const rev=ending?dose.id:stop?'00000000':live.ticket
  motionPending=op
  prioritizeMotion()
@@ -207,6 +244,10 @@ async function operate(op){
  text('motionResult','')
  try{
   const a=await writeOnce({pl:23,cmd:op,v:0,rev})
+  if(a.code==='accepted'&&a.guard)startGuard(op,a.guard,epoch)
+  if(a.code==='accepted'&&stop){
+   clearTimeout(guard?.timer);guard=null;guardEpoch++
+  }
   if(seq===motionSequence){
    controlReceipt(a.code==='accepted',a.code,a.aux?.id,a.applied_ms)
    if(a.code==='accepted'&&(a.aux||ending||op==='stop'||op==='soff'&&dose?.kind==='purge')){

@@ -246,8 +246,10 @@ static struct reply_snapshot {
     bool tare_start, zero_wait;
     char state_name[20], stop[64], prof[40], sc[80], nwhy[96];
     bool c_ok;
+    uint32_t guard_id;
     char c_cmd[12], c_code[12], c_msg[120];
     float c_v;
+    int brew_eta,steam_eta;
     bool compact, pts, has_smart, with_drive, tail, with_wand, have_profile;
     unsigned profile_slot;
     uint32_t profile_rev;

@@ -52,3 +52,42 @@ async function prepareOffline(){
   })])
  }finally{initialShell='';clearTimeout(timer);port?.close();document.documentElement.classList.add('neo')}
 }
+
+// An installed worker may be older than the firmware even when verify-shell
+// succeeds. Check the actual active worker, not a cached version label.
+if(document.getElementById('applySite')&&isSecureContext&&navigator.serviceWorker){
+ const sw=navigator.serviceWorker,version=document.getElementById('siteUpdate').dataset.version
+ const panel=document.getElementById('siteUpdate'),apply=document.getElementById('applySite')
+ const message=document.getElementById('siteMessage')
+ let retry=0,busy=false,target=''
+ function inspect(){
+  if(!sw.controller)return
+  const channel=new MessageChannel()
+  channel.port1.onmessage=({data})=>{
+   channel.port1.close()
+   if(!/^\d+\.\d+$/.test(data)||data===version||target&&data!==target)return
+   panel.hidden=apply.hidden=false
+   message.textContent='웹 '+data+' 준비 완료 · 현재 '+version
+  }
+  sw.controller.postMessage('shell-version',[channel.port2])
+  setTimeout(()=>channel.port1.close(),3000)
+ }
+ sw.addEventListener('controllerchange',inspect)
+ window.checkPrimusUpdate=async value=>{
+  if(!/^\d+\.\d+$/.test(value)||busy||document.hidden)return
+  if(target!==value){target=value;retry=0;panel.hidden=apply.hidden=true}
+  if(value===version||!apply.hidden||Date.now()<retry)return
+  busy=true;retry=Date.now()+60000
+  panel.hidden=false
+  message.textContent='웹 '+version+' · 머신 '+value+' · 새 화면 확인 중'
+  try{
+   const reg=await sw.getRegistration('/a/')
+   if(!reg)throw Error()
+   inspect()
+   if(!reg.installing)await reg.update()
+   inspect()
+  }catch{message.textContent='웹 '+version+' · 다시 연결되면 새 화면을 확인합니다.'}
+  finally{busy=false}
+ }
+ apply.onclick=()=>{if(!apply.disabled&&!document.querySelector('dialog[open]'))location.reload()}
+}

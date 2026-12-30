@@ -72,6 +72,8 @@ async function restore(){
  },'readonly')
  owner=items.get('owner')||''
  if(!owner)return
+ if(items.has('restored-pi'))showFixedPI(items.get('restored-pi'))
+ if(validSettings(items.get('restored-settings')))showRestoredSettings(items.get('restored-settings'))
  lastSaved=items.get('time')||0
  profiles=items.get('profiles');selected=profiles?.cur
  br=items.get('brew');preset=br?.cur
@@ -176,6 +178,8 @@ async function session(){
  due.info=due.prof=due.detail=due.brew=0
 }
 function disconnect(){
+ releaseGuard()
+ linkSince=0
  activeLive?.abort()
  liveTiming.configure(0)
  if(activeRead?.optional)activeRead.abort()
@@ -298,6 +302,7 @@ function comparison(j){
  return diff.length?'<details><summary>차이 보기</summary>'+table(['설정','기기 수정본','머신'],diff.map(([k,label])=>[label,display(local[k]),display(actual[k])]))+'</details>':''
 }
 function syncView(){
+ updateScreen()
  const count=Object.keys(jobs).length,offline=!connected,connecting=offline&&!problem
  const machineTab=['home','device'].includes(tab)
  $('library').hidden=connected||!machineTab

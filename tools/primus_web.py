@@ -58,6 +58,7 @@ def parts(source, replace):
             char did[12], pos[12];
             if (*qget(rq->query,"wi",pos,sizeof pos)) {
                 Q.with_wand = true;
+                pl_heat_times(&Q.brew_eta,&Q.steam_eta);
                 Q.board_ms=ctrl_board_ms();
                 Q.pump_cmd=s->pump_out;
                 if(Q.scr==3)pl_brew_snapshot(&Q.brief);
@@ -68,10 +69,6 @@ def parts(source, replace):
                 Q.device_code=registered(se)?nk_mirror_code(se->client):0;
                 Q.request_code=requested(se)?nk_mirror_code(se->client):0;
                 Q.purge_ds=ctrl_purge_ds();
-                if(Q.ctl_ok){
-                    ctrl_web_steam_live(se->steam_id);
-                    ctrl_web_water_live(se->water_id);
-                }
                 if(!se->tickets[0].id||Q.uptime-se->tickets[0].issued>=1200u||
                    se->tickets[0].profile!=g_prefs.profile||se->tickets[0].ops!=Q.ops){
                     se->tickets[1]=se->tickets[0];

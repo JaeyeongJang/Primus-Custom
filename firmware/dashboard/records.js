@@ -36,10 +36,15 @@ function mergeSamples(a,b){
 // samples from BOTH writers, with the complete 10 Hz trace as the base.
 function mergeShot(a,b){
  if(!shotId(a)||shotId(a)!==shotId(b))return b
- const [main,other]=a.points.length>b.points.length||
+ const [main,other]=!!a.checkpoint!==!!b.checkpoint?(a.checkpoint?[b,a]:[a,b]):
+  a.points.length>b.points.length||
   a.points.length===b.points.length&&(!a.partial||b.partial)?[a,b]:[b,a]
  const r={...other,...main,time:Math.min(a.time,b.time)}
- r.points=main.points.map((p,i)=>{
+ if(!main.checkpoint){
+  delete r.checkpoint
+  if(other.checkpoint){r.partial=!!main.partial;r.end=main.end}
+ }
+ r.points=r.mode==='brew'?mergeSamples(main.points,other.points):main.points.map((p,i)=>{
   const q=other.points[i]
   if(!q||q[0]!==p[0])return p
   const v=q.length>p.length?q.slice():p.slice()
@@ -240,7 +245,15 @@ async function storeGraphs(type,rows,legacy){
   if(!erasing)for(const [r,h] of entries)if(graphHeads.get(r)===h)unsavedGraphs.set(h.key,r)
  }
  graphNotice()
+ if(db&&unsavedGraphs.size&&!retryGraphsTimer&&graphRetries<4){
+  retryGraphsTimer=setTimeout(()=>{
+   retryGraphsTimer=0
+   if(!erasing&&unsavedGraphs.size)$('retryGraphs').click()
+  },2000*2**graphRetries++)
+ }
+ if(!unsavedGraphs.size)graphRetries=0
 }
+let retryGraphsTimer=0,graphRetries=0
 function saveHistory(){return storeGraphs('shot',history)}
 function saveSteam(){
  wandSaved=Date.now()
@@ -270,7 +283,7 @@ function readGraph(r){
 // pressure and flow sample. Skip unrelated shots using the summary first.
 function neededGraphs(r){
  if(!r)return []
- if(r.seq!=null)return r.machineWeight||r.localGrams?[]:history.filter(v=>{
+ if(r.seq!=null)return (r.machineWeight&&!r.points?.some(p=>p[3]==null))||r.localGrams?[]:history.filter(v=>{
   const h=graphHeads.get(v)
   return !v.points&&h&&v.mode==='espresso'&&!v.partial&&Math.abs(h.last-r.duration)<=.11&&
    num(h.final)&&Math.abs(h.final-r.final)<=1
@@ -397,7 +410,7 @@ function recordActions(r,incomplete){
  const mass=r.seq!=null&&archiveWeight(r)
  const canImport=!incomplete&&mass?.source==='final'&&r.final>0&&r.points.length>=10
  let note=''
- if(mass)note=mass.source==='machine'?'머신에 저장된 추출 무게 곡선입니다.':
+ if(mass)note=mass.source==='combined'?'같은 추출의 브라우저 기록으로 무게 누락 구간을 채웠습니다.':mass.source==='machine'?'머신에 저장된 추출 무게 곡선입니다.':
   mass.source==='browser'?'같은 추출의 브라우저 기록에서 무게 곡선을 불러왔습니다.':
   mass.source==='json'?'이 브라우저에 저장한 JSON의 무게 곡선입니다.':
   canImport?'최종 무게만 남아 있어요. 같은 추출의 브라우저 JSON에서 무게 곡선을 불러올 수 있습니다.':

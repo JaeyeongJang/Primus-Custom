@@ -42,3 +42,9 @@ unsigned pl_operations(void);
 bool pl_operate(unsigned op, uint32_t *session);
 const char *pl_local_action(const char *cmd, int slot, const char **why);
 void pl_show_receipt(int number);
+
+/* Non-actuating preferences only, in a versioned fixed order. */
+#define PL_SETTING_COUNT 23
+uint32_t pl_settings_read(uint16_t *values);
+bool pl_settings_apply(const uint16_t *values,uint32_t expected);
+void pl_heat_times(int *brew,int *steam);

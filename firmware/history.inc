@@ -54,6 +54,13 @@ _Static_assert(offsetof(pl_masses_t,tag)==120 && offsetof(pl_masses_t,grams)==15
 static pl_masses_t *pl_pending[MK_HIST_MAX];
 static uint32_t pl_mass_due;
 static unsigned pl_pending_count;
+static uint8_t pl_retries[MK_HIST_MAX];
+static uint32_t pl_retry_at[MK_HIST_MAX];
+unsigned pl_history_state(void){
+    unsigned delayed=0;
+    for(int i=0;i<MK_HIST_MAX;i++)if(pl_retries[i])delayed++;
+    return (delayed<<8)|pl_pending_count;
+}
 static int pl_settling_slot=-1;
 
 static size_t pl_mass_size(int n) {
@@ -89,6 +96,7 @@ static void pl_mass_release(int slot)
     if (pl_settling_slot==slot) pl_settling_slot=-1;
     hal_psram_free(pl_pending[slot]);
     pl_pending[slot]=NULL;
+    pl_retries[slot]=0;
     pl_pending_count--;
 }
 
@@ -167,12 +175,22 @@ void pl_history_flush(void)
         pl_mass_key(key,slot);
         pl_masses_t *data=pl_pending[slot];
         if (slot==pl_settling_slot) continue;
+        if(pl_retries[slot] && (int32_t)(hal_millis()-pl_retry_at[slot])<0) continue;
         bool smart=data->result.id!=0;
         size_t size=pl_mass_size(H[k].n)+(smart?offsetof(pl_masses_t,tag):0);
         const void *bytes=smart?(const void *)data:pl_mass_payload(data);
-        if (H[k].n>MK_HIST_PTS || !hal_store_save(key,bytes,size))
-            hal_log("primus: weight history not saved (slot %d)",slot);
-        pl_mass_release(slot);
+        // Keep the RAM copy until the exact bytes are readable. Back off
+        // per slot so a full filesystem cannot starve newer shots.
+        void *check=H[k].n<=MK_HIST_PTS?hal_psram_alloc(size):NULL;
+        bool ok=check&&hal_store_save(key,bytes,size)&&hal_store_load(key,check,size)
+            && !memcmp(check,bytes,size);
+        if(check)hal_psram_free(check);
+        if(ok)pl_mass_release(slot);
+        else{
+            if(!pl_retries[slot])hal_log("primus: retrying weight history (slot %d)",slot);
+            if(pl_retries[slot]<6)pl_retries[slot]++;
+            pl_retry_at[slot]=hal_millis()+(1000u<<pl_retries[slot]);
+        }
         pl_mass_due=hal_millis()+500;
         return;
     }

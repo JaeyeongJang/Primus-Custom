@@ -141,7 +141,7 @@ async function finishDrive(r,l){
   const before=r.driveNext
   try{
    const tail=await get('/live?from='+l.hist_n+driveQuery(r))
-   captureDrive(r,tail.drive)
+   captureDrive(r,tail.drive,true)
   }catch{break}
   if(r.driveNext===before)break
  }
@@ -209,6 +209,7 @@ function append(a){
 const lastPoll=new WeakMap()
 function recordPoll(r,l,sample,received){
  if(!sample)return
+ captureLink(r,sample)
  const prev=lastPoll.get(r)
  lastPoll.set(r,{received,uptime:l.uptime_ms})
  const gap=prev?Math.round(received-prev.received):null
@@ -303,9 +304,17 @@ async function consume(l,b,sample,received){
 }
 // MS_PREHEAT ends when both boiler and group are ready. preheat_pct
 // includes steam, which the espresso readiness gate does not wait for.
+function lcdCountdown(seconds){
+ return !Number.isInteger(seconds)||!seconds?'':seconds<0?'계산 중':clock(seconds)+' 남음'
+}
 const preheatETA=(()=>{
  let samples=[],target,estimate=''
  return l=>{
+  // Existing cached clients and older firmware may have no LCD estimate.
+  if(Array.isArray(l?.eta)){
+   samples=[];estimate=''
+   return lcdCountdown(l.eta[0])
+  }
   const valid=l?.state===2&&l.heat&&l.link_ok&&!l.mo&&!l.err&&!l.act&&!l.zero_wait&&
    [l.hb,l.t_hw,l.t_gp,l.uptime_ms].every(num)&&l.hb>0&&l.t_hw>0&&l.t_gp>0
   if(!valid){samples=[];return estimate=''}
@@ -337,7 +346,7 @@ function home(){
  text('lcd','LCD · '+screens[l.scr])
  text('reason',l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
  html('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
-  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(i==='steam'&&steamTime?'사용 중 '+steamTime:l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
+  metric(k,l['t_'+v],'°C').replace('<small>','<small>'+icon(i)).replace('</strong>','</strong><small>'+(i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐')+'</small>')).join(''))
  html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">'+fmt(l.sw)+'<em>g</em></p><div>'+esc(scaleName())+
   '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
  html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
@@ -442,6 +451,7 @@ function historyTab(){
   if(!isSmart(r))extra.push(['첫 방울',r.drop_ms?fmt(r.drop_ms/1000,' s',2):'—'])
   if(r.r1||r.r2)extra.push(['초기 / 이후 유속',[r.r1,r.r2].map(v=>v?fmt(v/1000,' g/s',2):'—').join(' / ')])
  }else{
+  if(r.connection)extra.push(['제어 기록 미수신 / 복구',r.connection.missing+' / '+r.connection.recovered+'개'])
   extra.push(['온도 설정',fmt(r.temp,' °C',0)])
   if(!isSmart(r))extra.push(['종료',r.end])
  }
@@ -503,8 +513,9 @@ function device(){
   return [day+' '+pad(h)+':'+pad(m),!(f&4)?'비활성':f&2?'가열 끄기':t+' °C · 스팀 '+on(f&1)]
  })}
  card('연결 상태',()=>[
-  ['펌웨어',fw],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
+  ['펌웨어',x.local_version||fw],['웹 버전','__PL_VERSION__'],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
   ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
+  ...linkRows(),
   ['응답 시간 20회 중앙값 / 최대',liveTiming.stats().range],
   ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
   ['최대 지연 시 LCD 대기 / 처리',liveTiming.stats().peak],['Wi-Fi 신호',x.wifi_dbm<0?x.wifi_dbm+' dBm':'—'],['메인보드',l.link_ok?'정상':'끊김'],['접속 기기',x.viewers],['가동 시간',clock(l.uptime_ms/1000)],['응답 번호',l.seq],
@@ -518,13 +529,14 @@ function device(){
  card('설정',()=>[['패들 모드',l.pm?'유량':'압력'],['패들 위치',fmt(x.paddle*100,' %')],['최대 압력',fmt(l.mp,' bar')],['최대 유량',l.mf===10?'최대':fmt(l.mf,' mL/s')],['펌프 반응',['낮음','보통','높음'][x.pump_react]??x.pump_react],['스팀 세기',x.steam_power],['물 흘리기',fmt(x.flush_s,' s')],['온수',x.hot_water_ml===0?'수동':fmt(x.hot_water_ml,' mL',0)],['무게 정지',x.ws_predict?'예측 정지':'목표 도달'],['스마트 목표',smartTargets(x)]])
  card('사용량 · 세척',()=>[['추출 및 주입 횟수',l.shot],['스팀 횟수',x.stat_steams],['물 사용량',fmt(x.stat_water_ml,' mL')],['커피 세척',x.stat_cleans],['스팀 세척',x.stat_steam_cleans],['세척 이후 사용량',fmt(x.water_l,' L',2)],['세척 알림 기준',fmt(x.clean_alarm_l,' L',0)],['남은 세척 시간',fmt(x.clean_left_s,' s')],['압력 ADC 읽기 실패',l.adc_bad_total]])
  card('화면 · 예약',()=>[['밝기',fmt(x.brightness,' %',0)],['절전',['해제','시계','화면 꺼짐'][l.slp]],['자동 꺼짐',x.auto_off_min===0?'꺼짐':fmt(x.auto_off_min,'분',0)],['자동 꺼짐 대상',x.auto_off_heat?'가열':'머신'],['시각 동기화',schedule[0]==='1'?'완료':'대기'],...timings()])
- card('센서 · 메모리',()=>[['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
+ card('센서 · 메모리',()=>[['무게 기록 저장',x.mass_retry?x.mass_retry+'건 재시도 중':x.mass_pending?x.mass_pending+'건 대기':x.mass_pending===0?'대기 없음':'—'],['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
  if($('raw').parentElement.open)text('raw',JSON.stringify({live:l,info,brew:br,profiles,detail},null,2))
 }
 function render(){
+ $('applySite').disabled=!!(run||sending||motionPending||guard||machineActivity().active||document.querySelector('dialog[open]')||result?.outcome?.status==='pending')
  syncView()
  if(!connected&&(tab==='home'||tab==='device'))return refreshControls()
- const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',notice,connected?failed:''].filter(Boolean).join(' · ')
+ const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',info?.mass_retry?'무게 기록 저장 재시도 중 · 전원을 유지하세요':'',notice,connected?failed:''].filter(Boolean).join(' · ')
  $('warning').hidden=!problem;text('warning',problem)
  $('openShot').hidden=!connected||!run||tab==='home'
  text('footer',connected?fw+' · '+rt+' ms':'Primus Local')
@@ -606,6 +618,8 @@ async function side(key,optional=false){
   const value=await read('/info')
   if(value.slots&&!equal(info?.slots,value.slots))resetArchive()
   info=value
+  if(!run&&!machineActivity().active)window.checkPrimusUpdate?.(info.local_version)
+  if(info.settings_v1)await cacheItem('settings_v1',info.settings_v1)
   skipKnownSlots()
   due.info=Date.now()+(rt>=500?4000:tab==='device'?1600:2400)
  }
@@ -710,6 +724,9 @@ async function poll(){
   const {data:l,sample}=await get('/live?from='+from+driveQuery(cursor)+tail+'&wi='+wandNext+'&wb='+wandBoot,true)
   if(!num(l.pressure)||!num(l.flow)||!Number.isInteger(l.scr)||!Number.isInteger(l.hist_n))throw Error('format')
   const received=performance.now()
+  sample.reconnected=!linkSince&&!!dashboardLink.samples.length
+  if(!linkSince)linkSince=Date.now()
+  observeLink(dashboardLink,sample,sample.reconnected)
   rt=liveTiming.record(sample)
   // A delayed reply must not renew a stale permission or start ticket.
   // Use the earliest possible sampling time for motion controls.
@@ -739,6 +756,7 @@ async function poll(){
   if(connected&&changed){stamp=sampled;machineControls()}
   await liveBrew(l)
   await consume(l,l.scr===3||run?.mode==='brew'?br:null,sample,received)
+  checkpoint()
   stamp=sampled;missed=0;connected=true;problem='';markUpdate()
   render()
   // Leave room for the next sample after a slow response. Keep explicit
@@ -756,7 +774,12 @@ async function poll(){
    }else await pollSide(key)
   }
  }catch(e){
-  if(!leaving){missed++;problem=e.message;disconnect();startInstall()}
+  if(!leaving){
+   missed++;dashboardLink.failed_polls++
+   const stats=shotLinks.get(run)
+   if(stats){stats.failed_polls++;recordCoverage(run)}
+   problem=e.message;disconnect();startInstall()
+  }
  }finally{
   busy=false
   if(connected&&!leaving&&!motionPending&&!sending&&!pairing)liveTiming.warm()
