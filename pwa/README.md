@@ -1,6 +1,12 @@
-# Primus Local 0.17–0.27 · KD360X
+# Primus Local 0.17–0.28 · KD360X
 
-[0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+[0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+
+## 0.28 · 웹 업데이트와 프로필 편집
+
+- 기존 북마크나 홈 화면 앱으로 열고 **머신 정보 → 연결 상태**에서 펌웨어와 웹이 모두 0.28인지 확인하세요. 이전 화면에 **새 화면 열기**가 보이면 머신 동작과 저장을 마친 뒤 누르세요. 0.28 웹부터 이 버튼을 사용할 수 없는 동안에는 추출, 전송, 최종 무게 확인 등 대기 사유가 같은 안내에 표시됩니다.
+- 에스프레소 프로필 그래프에서 점을 드래그한 직후에도 편집 화살표를 눌러 값을 조정할 수 있습니다.
+- 실시간 그래프 갱신과 저장된 기록 불러오기를 개선했습니다. 임시 저장한 추출은 최종 저장 시 늦게 들어온 저울값과 온도 기록을 함께 확인합니다.
 
 ## 0.27 · 아이패드 사용 안내
 

@@ -4,7 +4,7 @@
 // Single source for the LCD, web UI, artifact names and update checks.
 // Keep the two components decimal. 0.10 is newer than 0.9.
 #define PL_MAJOR 0
-#define PL_MINOR 27
+#define PL_MINOR 28
 #define PL_STRING_(x) #x
 #define PL_STRING(x) PL_STRING_(x)
 #define PL_RELEASE PL_STRING(PL_MAJOR) "." PL_STRING(PL_MINOR)
