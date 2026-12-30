@@ -65,6 +65,11 @@ aside{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .selectionBox .tools{margin-top:12px;flex-wrap:nowrap}
 .selectionBox .soft{flex:1;white-space:nowrap;padding:9px 4px;font-size:13px}
 .tests{margin:20px 0}
+#ondo .row{display:flex;align-items:center;gap:12px;margin:12px 0}
+#ondo input{min-width:0;flex:1;font-size:16px}
+#ondo .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#ondoNotice:empty{display:none}
+@media(max-width:540px){#ondo .row{display:grid;gap:6px}#ondo input{width:100%}}
 .tests .sub{font-size:12px;margin-top:6px}
 .tag{display:inline-block;border-radius:5px;background:var(--light);color:var(--coffee);font-size:12px;vertical-align:middle;padding:4px 8px;letter-spacing:0;margin-left:6px}
 .probes{gap:6px}

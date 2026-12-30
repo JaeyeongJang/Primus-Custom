@@ -1,0 +1,275 @@
+// Optional, upload-only integration. No machine request, command or credential
+// belongs in this protocol. The relay resolves the UID from the grant.
+const ondo=(()=>{
+ const api='__PL_ONDO_API__'
+ const key='ondo:link:'+api,prefix='ondo:job:'+api
+ const range=()=>IDBKeyRange.bound(prefix,prefix+'\uffff')
+ const supported=location.protocol==='https:'&&/^primus-[0-9a-f]{8}\.local$/.test(location.host)
+ let link=null,count=0,working=false,request,tick,failures=0,notice='',paused=false
+ const address=location.origin
+ $('ondoAddress').value=supported?address:'머신 HTTPS 주소에서 열어 주세요.'
+ $('ondoAddress').onclick=()=> $('ondoAddress').select()
+ $('ondoCopy').disabled=!supported
+ $('ondoCopy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(address);say('주소를 복사했습니다.')}
+  catch{$('ondoAddress').select();say('선택한 주소를 복사하세요.')}
+ }
+ const linked=()=>!!(supported&&link&&link.owner===owner&&dbAvailable()&&!erasing)
+ const idle=()=>!document.hidden&&!leaving&&!erasing&&!sending&&!motionPending&&!guard&&!run&&
+  !machineActivity().active&&result?.outcome?.status!=='pending'
+ const canPair=()=>supported&&dbAvailable()&&connected&&info&&live&&Date.now()-stamp<5500&&idle()&&
+  (Array.isArray(info.slot_rev)||scan===20&&!invalid)
+ const say=msg=>{notice=msg;refresh()}
+ function refresh(){
+  if(!$('ondo').open)return
+  const on=linked()
+  setHidden($('ondoPair'),!!link);setHidden($('ondoLinked'),!link)
+  setDisabled($('ondoConnect'),!!(working||link||!canPair()))
+  setDisabled($('ondoRetry'),working||!on||!count)
+  setDisabled($('ondoRemove'),working&&!request)
+  text('ondoState',!supported?'머신의 로컬 HTTPS 주소에서 연결할 수 있어요.':
+   link&&!on?'머신 확인 필요':on?link.account+' · '+(paused?'연결 확인 필요':working?'전송 중':'자동 동기화')+
+    ' · 대기 '+count+'건'+(link.last?' · 최근 전송 '+new Date(link.last).toLocaleString('ko-KR'):''):
+    working?'계정 확인 중':canPair()?'연결 안 됨':'머신 연결과 기록 확인을 마친 뒤 대기 상태에서 연결하세요.')
+  text('ondoNotice',notice)
+ }
+ $('ondo').ontoggle=refresh
+ function stop(){
+  clearTimeout(tick);request?.abort();link=null;count=failures=0;paused=false
+  $('record')._record=null
+ }
+ function schedule(ms=1200){
+  clearTimeout(tick)
+  if(linked()&&count&&!paused&&!document.hidden&&!leaving)
+   tick=setTimeout(drain,ms)
+ }
+ async function data(){
+  let grant,n
+  await transaction(s=>{
+   s.get(key).onsuccess=e=>grant=e.target.result
+   s.count(range()).onsuccess=e=>n=e.target.result
+  },'readonly')
+  return {grant,n}
+ }
+ async function reload(){
+  if(!db||!supported)return
+  try{
+   const {grant,n}=await data()
+   if(!grant||grant.owner!==owner||grant.id!==link?.id)stop()
+   link=grant?.owner===owner?grant:null;count=n
+   paused=!!link?.paused
+   refresh();schedule()
+  }catch{say('연동 저장소를 읽지 못했습니다.')}
+ }
+ function restore(items){
+  if(supported&&items.get(key)?.owner===owner&&owner)reload()
+ }
+ // Redirects must never carry an upload token to another destination.
+ async function postToOndo(route,body,grant){
+  const ctl=request=new AbortController(),timeout=setTimeout(()=>ctl.abort(),15000)
+  try{
+   const headers={'Content-Type':'application/json'}
+   if(grant)headers.Authorization='Bearer '+grant.token
+   const response=await fetch(api+route,{method:'POST',mode:'cors',redirect:'error',credentials:'omit',
+    referrerPolicy:'no-referrer',cache:'no-store',headers,body:JSON.stringify(body),signal:ctl.signal})
+   if(!response.ok)throw Object.assign(Error(),{status:response.status})
+   return await response.json()
+  }finally{clearTimeout(timeout);if(request===ctl)request=null}
+ }
+ $('ondoConnect').onclick=async()=>{
+  if(link||working||!canPair())return
+  const code=$('ondoCode').value.trim()
+  if(!/^[A-Za-z0-9_-]{22,128}$/.test(code))return say('ondocoffee에서 발급한 일회용 코드를 붙여넣으세요.')
+  $('ondoCode').value=''
+  const device=owner
+  working=true;say('')
+  try{
+   const g=await postToOndo('pair',{version:1,code,origin:address})
+   if(g?.version!==1||g.origin!==address||typeof g.token!=='string'||!/^[a-zA-Z0-9_-]{43,256}$/.test(g.token)||
+      typeof g.linkId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(g.linkId)||
+      typeof g.account!=='string'||!g.account.trim()||g.account.length>80||/[\u0000-\u001f\u202a-\u202e]/.test(g.account))
+    throw Error()
+   if(owner!==device||!canPair()||!confirmDialog(g.account+' 계정에 이 머신의 새 추출 기록을 자동으로 보낼까요?\n프로필 이름, 추출 결과, 온도와 스팀 그래프가 포함됩니다.'))return
+   const baseline=Array.from({length:20},(_,i)=>info.slot_rev?.[i]??cloud.find(r=>r.slot===i)?.revision??0)
+   const next={owner:device,id:g.linkId,account:g.account,token:g.token,since:Date.now(),baseline,
+    boot:live.wand?.boot,drive:live.drive?.id||0}
+   await transaction((s,t)=>{
+    s.get('owner').onsuccess=e=>{if(e.target.result!==device||!canPair())return t.abort()
+     s.add(next,key)}
+   })
+   link=next;paused=false;count=0;failures=0
+   $('record')._record=null;channel?.postMessage('ondo-link');say('계정을 연결했습니다.')
+  }catch(e){
+   say(e.status===404?'ondocoffee 연동 API를 확인하세요.':e.status>=400&&e.status<500?
+    '주소를 확인하고 새 코드를 발급해 주세요.':'연결하지 못했습니다. 인터넷과 ondocoffee 설정을 확인하세요.')
+  }finally{working=false;refresh()}
+ }
+ $('ondoRemove').onclick=async()=>{
+  if(!link||!confirmDialog('이 브라우저의 연결과 전송 대기 기록을 지울까요? 로컬 기록과 이미 전송한 기록은 유지됩니다.'))return
+  const old=link
+  stop();working=true
+  try{
+   await transaction((s,t)=>{
+    s.get(key).onsuccess=e=>{if(e.target.result?.id!==old.id)return t.abort()
+     s.delete(key);s.delete(range())}
+   })
+   channel?.postMessage('ondo-link')
+   try{
+    const answer=await postToOndo('unlink',{version:1},old)
+    if(answer?.revoked!==true)throw Error()
+    say('연결을 해제했습니다.')
+   }catch{say('이 브라우저에서 해제했습니다. ondocoffee 계정 설정에서도 연결을 해제하세요.')}
+  }catch{await reload();say('연결 해제를 완료하지 못했습니다.')}
+  finally{working=false;refresh()}
+ }
+ // Build a new, bounded schema. Never spread a local archive, POST object,
+ // service response or imported JSON into an external payload.
+ const finite=n=>num(n)?n:null
+ const curve=(values,width)=>(values||[]).map(row=>Array.from({length:width},(_,i)=>finite(row[i])))
+ function payload(r){
+  const machine=r.seq!=null,o=r.outcome,mode=r.mode==='brew'?'brew':'espresso'
+  const [steamBoot,driveId,origin_ms]=Array.isArray(r.shot_session)?r.shot_session:[]
+  const session=machine?shotId({mode,steamBoot,driveId,origin_ms}):shotId(r)
+  const source=machine?'machine':'browser'
+  const shotKey=session||(machine?'slot-'+r.slot+'-'+r.seq+'-'+(r.revision||0):'local-'+r.time)
+  const mass=machine?archiveWeight(r):null
+  const rows=curve(r.points,7)
+  if(machine&&mass.source==='combined')mass.samples.forEach((p,i)=>rows[i][3]=finite(p[3]))
+  const actual=stableWeight(o)
+  const weight=actual??(machine?(r.final>0?r.final:null):o?.stop_g??rows.at(-1)?.[3])
+  const method=shotMethods(r).filter(v=>driveModes.includes(v))
+  const duration=finite(o?.stop_ms/1000)??finite(machine?r.duration:rows.at(-1)?.[0])
+  return {version:1,shotKey,source,mode,methods:method,
+   profile:typeof r.name==='string'?r.name.slice(0,160):'',startedAtMs:machine?null:finite(r.time),
+   durationS:duration,weightG:finite(weight),weightSource:actual!=null?'settled':machine?'archive':
+    num(o?.stop_g)?'stop':mode==='brew'?'poured':'display',
+   targetG:finite(o?.target_g??r.target),targetS:finite(o?.target_s),temperatureC:finite(r.temp),
+   smart:!!isSmart(r),piEndS:finite(infusionEnd(r)),partial:!!(r.partial||r.drivePartial),
+   points:rows,temperatures:curve(r.temps,4),
+   recoveredGrams:mass?.linked&&['json','browser'].includes(mass.source)?mass.samples.map(p=>finite(p[3])):null,
+   steam:machine?[]:steamForShot(r).filter(w=>w.points&&showSteamCurve(w)).map(w=>({
+    offsetMs:(w.start_ms-r.origin_ms)|0,durationMs:finite(w.duration_ms),points:curve(w.points,5)}))}
+ }
+ // One durable job per source and extraction. Replacement and acknowledgement
+ // compare the exact revision so a late scale or steam sample cannot be lost.
+ async function enqueueRecord(r,manual){
+  const grant=link
+  if(!linked()||!r?.points?.length||r.checkpoint||r.outcome?.status==='pending')return false
+  if(!manual){
+   if(r.seq!=null){
+    if(!r.revision||grant.baseline[r.slot]===r.revision)return false
+    const [boot,id]=r.shot_session||[]
+    if(boot&&boot===grant.boot&&id<=grant.drive)return false
+   }else if(!num(r.time)||r.time<grant.since||
+    (r.steamBoot&&r.steamBoot===grant.boot&&r.driveId<=grant.drive))return false
+  }
+  const body=payload(r)
+  if(new Blob([JSON.stringify(body)]).size>768*1024)throw Error('large')
+  const k=prefix+body.source+':'+body.shotKey
+  const job={body,id:grant.id,revision:crypto.getRandomValues(new Uint32Array(4)).join('-')}
+  await transaction((s,t)=>{
+   s.get(key).onsuccess=e=>{
+    if(e.target.result?.id!==grant.id||link?.id!==grant.id)return t.abort()
+    s.put(job,k)
+   }
+  })
+  if(link?.id!==grant.id)return false
+  const state=await data()
+  if(state.grant?.id!==grant.id||link?.id!==grant.id)return false
+  count=state.n;refresh();schedule()
+  return true
+ }
+ function saved(r){
+  if(!linked())return
+  enqueueRecord(r,false).catch(e=>say(e.message==='large'?'전송 한도를 넘었습니다. 측정 데이터를 파일로 저장하세요.':
+   '전송 대기열에 저장하지 못했습니다. 추출 기록에서 다시 보내세요.'))
+ }
+ async function send(r){
+  const dest=$('recordNotice')
+  if(!linked()||!confirmDialog(link.account+' 계정에 이 추출 기록을 보낼까요?'))return
+  try{dest.textContent=await enqueueRecord(r,true)?'전송 대기에 추가했습니다.':'추출 완료 후 다시 시도하세요.'}
+  catch(e){dest.textContent=e.message==='large'?'전송 한도를 넘었습니다.':'대기열을 저장하지 못했습니다.'}
+ }
+ async function drain(){
+  if(!linked()||working||paused||!count)return
+  if(!idle())return schedule(3500)
+  const grant=link
+  let job,k,delay=650
+  working=true;refresh()
+  try{
+   await transaction(s=>{
+    s.get(key).onsuccess=e=>{
+     if(e.target.result?.id!==grant.id||e.target.result.paused)return
+     s.openCursor(range()).onsuccess=e=>{
+      const c=e.target.result
+      if(!c)return
+      if(c.value.id!==grant.id||c.value.blocked)return c.continue()
+      job=c.value;k=c.key
+     }
+    }
+   },'readonly')
+   if(link!==grant)return
+   if(!job){
+    count=(await data()).n
+    if(count){say('일부 기록을 보낼 수 없습니다. 연동 설정을 확인한 뒤 다시 시도하세요.');delay=0}
+    return
+   }
+   if(!idle())return
+   const ack=await postToOndo('shots',job.body,grant)
+   if(ack?.saved!==true||ack.shotKey!==job.body.shotKey||ack.source!==job.body.source)throw Error()
+   if(link!==grant)return
+   const last=Date.now()
+   await transaction(s=>{
+    s.get(key).onsuccess=e=>{
+     const current=e.target.result
+     if(current?.id!==grant.id)return
+     s.put({...current,last},key)
+     s.get(k).onsuccess=e=>{if(e.target.result?.revision===job.revision)s.delete(k)}
+    }
+   })
+   const state=await data()
+   if(link!==grant)return
+   count=state.n;grant.last=last;failures=0;say('')
+  }catch(e){
+   if(link!==grant)return
+   delay=Math.min(300000,5000*2**Math.min(6,failures++))
+   if(e.status===401||e.status===403){
+    paused=true;say('권한이 만료됐습니다. 연결을 해제하고 새 코드로 연결하세요.')
+    await transaction(s=>{s.get(key).onsuccess=e=>{
+     if(e.target.result?.id===grant.id)s.put({...e.target.result,paused:true},key)
+    }}).catch(()=>{})
+   }else if([400,413,422].includes(e.status)&&job){
+    await transaction(s=>{s.get(k).onsuccess=e=>{
+     if(e.target.result?.revision===job.revision)s.put({...job,blocked:true},k)
+    }}).catch(()=>{})
+    say('전송할 수 없는 기록을 보관하고 다음 기록을 확인합니다.')
+   }else say('전송 대기 중 · 연결이 복구되면 자동으로 다시 시도합니다.')
+  }finally{
+   working=false;refresh()
+   if(delay)schedule(delay)
+  }
+ }
+ $('ondoRetry').onclick=async()=>{
+  if(!linked()||working)return
+  const id=link.id
+  try{
+   await transaction(s=>{
+    s.get(key).onsuccess=e=>{
+     if(e.target.result?.id!==id)return
+     s.put({...e.target.result,paused:false},key)
+     s.openCursor(range()).onsuccess=e=>{
+      const c=e.target.result
+      if(!c)return
+      if(c.value.blocked)c.update({...c.value,blocked:false})
+      c.continue()
+     }
+    }
+   })
+   paused=false;failures=0;say('');schedule(1)
+  }catch{say('전송 대기열을 확인하세요.')}
+ }
+ window.addEventListener('online',()=>schedule())
+ window.addEventListener('pageshow',()=>schedule())
+ document.addEventListener('visibilitychange',()=>schedule())
+ return {restore,reload,refresh,linked,stop,saved,send}
+})()

@@ -3,7 +3,8 @@
 #include <math.h>
 extern unsigned pl_smart_targets(void);
 extern unsigned pl_history_state(void);
-extern bool pl_history_index(uint32_t *);
+extern bool pl_history_index(uint32_t *,uint32_t *,bool);
+extern uint32_t pl_history_identity(int,const mk_shot_t *,uint32_t,uint32_t *);
 extern bool pl_history_weights(int, const mk_shot_t *, uint32_t, uint16_t *, pl_shot_result_t *);
 extern int pl_history_read(int, mk_shot_t *, uint32_t *, bool);
 
@@ -36,12 +37,12 @@ typedef struct {
     uint16_t settings[PL_SETTING_COUNT];
     uint32_t settings_rev;
     bool indexed, packed;
-    uint32_t slots[MK_HIST_MAX];
+    uint32_t slots[MK_HIST_MAX],revisions[MK_HIST_MAX];
 } pl_info_t;
 #undef PL_FIELD
 typedef struct {
     mk_shot_t shot;
-    uint32_t seq;
+    uint32_t seq,revision,session[3];
     int slot, from, result;
     bool weighted;
     pl_shot_result_t smart;
@@ -65,7 +66,7 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s, bool allowed
         PL_PREFS(PL_P)
 #undef PL_S
 #undef PL_P
-        x->indexed = pl_history_index(x->slots);
+        x->indexed = pl_history_index(x->slots,x->revisions,s->act==ACT_NONE&&!ctrl_steam_running());
         x->permission = allowed;
         x->sm_goals = pl_smart_targets();
         x->model = mk_scale_registered() ? g_scale_rec.model : 0;
@@ -85,6 +86,8 @@ static void pl_capture(const fw_mreq_t *rq, const ctrl_status_t *s, bool allowed
                 && ui_naoken_web_screen() != 3;
     x->result = !idle && x->from>=0 ? -1 : pl_history_read(x->slot, &x->shot, &x->seq, idle);
     x->smart.id=0;
+    x->session[0]=0;
+    if(x->result==1)x->revision=pl_history_identity(x->slot,&x->shot,x->seq,x->from==0?x->session:NULL);
     x->weighted = x->result==1 && x->from>=0 &&
                   pl_history_weights(x->slot,&x->shot,x->seq,x->grams,&x->smart);
     if (x->smart.id && x->smart.state==PL_SETTLING) x->result=-2;

@@ -24,16 +24,94 @@ int pl_history_read(int slot, mk_shot_t *out, uint32_t *seq, bool idle)
     return ok ? 1 : 0;
 }
 
+/* Optional session links are independent of hsXX and plwXX. Old firmware
+ * and manual recovery can keep reading the exact same files. Only bind a
+ * link to the native curve it was saved with, even after slot reuse. */
+#include "nk_sig.h"
+#include "ctrl.h"
+typedef struct { uint32_t session[3]; uint8_t tag[32]; } pl_session_link_t;
+static pl_session_link_t pl_links[MK_HIST_MAX];
+static uint32_t pl_link_pending,pl_link_due;
+static uint32_t pl_slot_revision[MK_HIST_MAX];
+static void pl_link_tag(const mk_shot_t *s,uint32_t seq,pl_session_link_t *link){
+    nk_sha256_t ctx;
+    nk_sha256_init(&ctx);
+    nk_sha256_update(&ctx,&seq,sizeof seq);
+    nk_sha256_update(&ctx,link->session,sizeof link->session);
+    nk_sha256_update(&ctx,s->name,sizeof s->name);
+    nk_sha256_update(&ctx,&s->kind,sizeof s->kind);
+    nk_sha256_update(&ctx,&s->n,sizeof s->n);
+    nk_sha256_update(&ctx,&s->dur_s,sizeof s->dur_s);
+    nk_sha256_update(&ctx,&s->final_g,sizeof s->final_g);
+    nk_sha256_update(&ctx,&s->target_g,sizeof s->target_g);
+    size_t n=s->n<=MK_HIST_PTS?s->n:0;
+    nk_sha256_update(&ctx,s->t,n*2);
+    nk_sha256_update(&ctx,s->p,n*2);
+    nk_sha256_update(&ctx,s->f,n*2);
+    nk_sha256_update(&ctx,s->sp,n*2);
+    nk_sha256_update(&ctx,s->spk,n);
+    nk_sha256_final(&ctx,link->tag);
+}
+static uint32_t pl_curve_revision(const mk_shot_t *s,uint32_t seq){
+    pl_session_link_t key={0};
+    pl_link_tag(s,seq,&key);
+    uint32_t v;
+    memcpy(&v,key.tag,sizeof v);
+    return v?v:1u;
+}
+static void pl_link_key(char key[12],int slot){snprintf(key,12,"plid%02d",slot);}
+uint32_t pl_history_identity(int slot,const mk_shot_t *s,uint32_t seq,uint32_t *out){
+    uint32_t rev=pl_curve_revision(s,seq);
+    if(out&&slot>=0&&slot<MK_HIST_MAX){
+        pl_session_link_t link=pl_links[slot];
+        char key[12];pl_link_key(key,slot);
+        if(!link.session[0]&&!hal_store_load(key,&link,sizeof link))return rev;
+        pl_session_link_t check=link;
+        pl_link_tag(s,seq,&check);
+        if(link.session[0]&&link.session[1]&&!memcmp(check.tag,link.tag,sizeof link.tag))
+            memcpy(out,link.session,sizeof link.session);
+    }
+    return rev;
+}
+static void pl_link_stage(int slot){
+    pl_slot_revision[slot]=0;
+    pl_link_pending&=~(1u<<slot);
+    pl_session_link_t *link=&pl_links[slot];
+    memset(link,0,sizeof *link);
+    if(!ctrl_history_session(link->session))return;
+    pl_link_tag(&H[0],Hseq[0],link);
+    pl_link_pending|=1u<<slot;
+    pl_link_due=hal_millis()+500;
+}
+static void pl_link_flush(void){
+    if(!pl_link_pending||(int32_t)(hal_millis()-pl_link_due)<0)return;
+    for(int slot=0;slot<MK_HIST_MAX;slot++)if(pl_link_pending&(1u<<slot)){
+        char key[12];pl_link_key(key,slot);
+        pl_link_pending&=~(1u<<slot);
+        if(!hal_store_save(key,&pl_links[slot],sizeof pl_links[slot]))
+            hal_log("primus: session link unavailable after reboot (slot %d)",slot);
+        pl_link_due=hal_millis()+500;
+        return;
+    }
+}
 /* Report just the occupied slots when the native history is already in RAM.
  * Cold boot deliberately falls back to the original idle-only slot reader. */
-bool pl_history_index(uint32_t *slots)
+bool pl_history_index(uint32_t *slots,uint32_t *revisions,bool idle)
 {
     if (!h_loaded || !H || g_nk_safe || hn < 0 || hn > MK_HIST_MAX) return false;
     memset(slots, 0, sizeof *slots * MK_HIST_MAX);
+    memset(revisions, 0, sizeof *revisions * MK_HIST_MAX);
     for (int k = 0; k < hn; k++) {
         int i = Hslot[k];
         if (i < 0 || i >= MK_HIST_MAX || !Hseq[k] || slots[i]) return false;
         slots[i] = Hseq[k];
+        if(!pl_slot_revision[i]){
+            /* Cold archives may contain 20 full curves. Never hash them
+             * for the first time while dispensing or steaming. */
+            if(!idle)return false;
+            pl_slot_revision[i]=pl_curve_revision(&H[k],Hseq[k]);
+        }
+        revisions[i]=pl_slot_revision[i];
     }
     return true;
 }
@@ -41,8 +119,6 @@ bool pl_history_index(uint32_t *slots)
 /* Keep hs00..hs19 readable by previous releases. One optional companion
  * per slot has a digest and a centigram value at each native timestamp.
  * UINT16_MAX is a missing scale sample, never a zero. */
-#include "nk_sig.h"
-#include "ctrl.h"
 #include <stddef.h>
 typedef struct {
     pl_shot_result_t result; /* optional prefix, only new smart records */
@@ -136,6 +212,7 @@ void pl_history_stage(const float *weight, int count, const uint8_t *valid)
     pl_settle_history(true);
     int slot=Hslot[0];
     pl_mass_release(slot);
+    pl_link_stage(slot);
     const mk_shot_t *s=&H[0];
     if (!weight || !valid || !s->n || s->n>MK_HIST_PTS || count<=0 || !memchr(s->name,0,sizeof s->name)) return;
     pl_masses_t *data=hal_psram_alloc(sizeof *data);
@@ -166,7 +243,8 @@ void pl_history_stage(const float *weight, int count, const uint8_t *valid)
  * shots completed back-to-back with the steam valve open. No poll writes. */
 void pl_history_flush(void)
 {
-    if (g_nk_safe || !pl_pending_count || (int32_t)(hal_millis()-pl_mass_due)<0) return;
+    if (g_nk_safe) return;
+    if (!pl_pending_count || (int32_t)(hal_millis()-pl_mass_due)<0) {pl_link_flush();return;}
     pl_history_refresh();
     for (int k=0;k<hn;k++) {
         int slot=Hslot[k];
@@ -234,6 +312,10 @@ static void pl_mass_remove(int slot)
     char key[12];
     pl_mass_key(key,slot);
     hal_store_remove(key);
+    pl_slot_revision[slot]=0;
+    pl_link_pending&=~(1u<<slot);
+    memset(&pl_links[slot],0,sizeof pl_links[slot]);
+    pl_link_key(key,slot);hal_store_remove(key);
 }
 void pl_history_delete(int k)
 {

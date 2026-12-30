@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' __PL_ONDO_API__; img-src 'self' data:; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#f6f4ef">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Primus">
@@ -124,6 +124,21 @@
    <label class="row">자동 잠금 방지<select id="screenMode"><option value="active">추출·스팀 중</option><option value="always">항상</option><option value="off">사용 안 함</option></select></label>
    <p id="screenStatus" class="sub" role="status"></p>
   </details>
+  <details class="tests" id="ondo">
+   <summary>ondocoffee 연동__PL_ONDO_LABEL__</summary>
+   <p class="sub" id="ondoState" role="status">연결 안 됨</p>
+   <div id="ondoPair">
+    <p class="sub">ondocoffee 계정 설정에 이 주소를 등록한 뒤 일회용 코드를 입력하세요.</p>
+    <label class="row">머신 주소<input id="ondoAddress" readonly aria-label="머신 주소"></label>
+    <label class="row">일회용 코드<input id="ondoCode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"></label>
+    <div class="tools"><button class="soft" id="ondoCopy">주소 복사</button><button class="action" id="ondoConnect">연결</button></div>
+   </div>
+   <div id="ondoLinked" hidden>
+    <p class="sub">새 추출의 결과와 그래프를 자동으로 보냅니다. 이전 기록은 추출 기록에서 선택해 보낼 수 있어요.</p>
+    <div class="tools"><button class="soft" id="ondoRetry">다시 시도</button><button class="soft" id="ondoRemove">연결 해제</button></div>
+   </div>
+   <p class="sub" id="ondoNotice" role="status"></p>
+  </details>
   <details class="tests" id="signalTests">
    <summary>신호 수신 시험 <span class="tag">실제 작동 없음</span></summary>
    <p id="permission" class="sub"></p>
@@ -202,6 +217,7 @@
 /*records.js*/
 /*reliability.js*/
 /*backup.js*/
+/*ondo.js*/
 /*sync.js*/</script>
 </body>
 </html>

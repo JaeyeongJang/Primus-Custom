@@ -67,7 +67,7 @@ async function restore(){
    for(const key of e.target.result){
     if(typeof key!=='string')continue
     if(key.startsWith('record:'))olderSlots.push(key)
-    else if(!key.startsWith('graph:'))s.get(key).onsuccess=e=>items.set(key,e.target.result)
+    else if(!key.startsWith('graph:')&&!key.startsWith('ondo:job:'))s.get(key).onsuccess=e=>items.set(key,e.target.result)
    }
   }
  },'readonly')
@@ -115,6 +115,7 @@ async function cacheItem(key,value){
    }
   })
   lastSaved=time
+  if(archive)ondo.saved(value)
   if(!archive)snapshots.set(key,snapshot)
  }catch{storeError()}
 }
@@ -248,7 +249,9 @@ $('pending').onclick=async e=>{
 function skipKnownSlots(){
  const slots=info?.slots
  if(!Array.isArray(slots)||slots.length!==20||!slots.every(n=>Number.isInteger(n)&&n>=0))return
- while(scan<20&&(!slots[scan]||cloud.some(r=>r.slot===scan&&r.seq===slots[scan]&&r.points)))scan++
+ const rev=info.slot_rev
+ while(scan<20&&(!slots[scan]||cloud.some(r=>r.slot===scan&&r.seq===slots[scan]&&r.points&&
+  (!rev||r.revision===rev[scan]))))scan++
 }
 async function archiveStep(){
  skipKnownSlots()
@@ -259,7 +262,7 @@ async function archiveStep(){
   if(item.err)invalid++
   else if(!item.empty){
    const old=cloud.find(r=>r.seq===item.seq)
-   if(!old||old.n!==item.n||old.duration!==item.duration||old.final!==item.final||old.slot!==item.slot){
+   if(!old||old.revision!==item.revision||old.n!==item.n||old.duration!==item.duration||old.final!==item.final||old.slot!==item.slot){
     cloud=cloud.filter(r=>r.seq!==item.seq)
     cloud.push({...item,name:item.name||'패들 추출'})
     cloud.sort((a,b)=>b.seq-a.seq)
@@ -274,14 +277,17 @@ async function archiveStep(){
  const page=await get('/history?slot='+item.slot+'&from='+from,false,true)
  if(token!==generation||page.err==='busy')return
  if(page.err==='settling'){due.slot=Date.now()+1100;return}
- if(page.seq!==item.seq||page.from!==from||!Array.isArray(page.points)||from+page.points.length>item.n||(!page.points.length&&from<item.n)){
+ if(page.seq!==item.seq||page.revision!==item.revision||page.from!==from||!Array.isArray(page.points)||from+page.points.length>item.n||(!page.points.length&&from<item.n)){
   resetArchive();due.slot=Date.now()+3000;return
  }
  // A legacy history page has no w array. Never attach partially
  // received weights if pages from a slot do not agree.
  const weighed=Array.isArray(page.w)&&page.w.length===page.points.length&&
   page.w.every(g=>g===null||Number.isInteger(g)&&g>=0&&g<=60000)
- if(!from)archiveAnalysis(r,page)
+ if(!from){
+  archiveAnalysis(r,page)
+  if(Array.isArray(page.shot_session)&&page.shot_session.length===3)r.shot_session=page.shot_session
+ }
  if(!from&&weighed)r.machineWeight=true
  if(r.machineWeight&&!weighed){
   for(const p of r.points)p[3]=null
@@ -308,6 +314,7 @@ function comparison(j){
  return diff.length?'<details><summary>차이 보기</summary>'+table(['설정','기기 수정본','머신'],diff.map(([k,label])=>[label,display(local[k]),display(actual[k])]))+'</details>':''
 }
 function syncView(){
+ ondo.refresh()
  updateScreen()
  const count=Object.keys(jobs).length,offline=!connected,connecting=offline&&!problem
  const machineTab=['home','device'].includes(tab)
@@ -373,6 +380,7 @@ $('eraseLocal').onclick=async()=>{
  if(sending||!confirmDialog('이 브라우저의 보관함, 기록, 프로필과 미전송 수정본을 모두 지울까요? 머신 기록은 유지됩니다.'))return
  try{
   sending=true;erasing=true;clearTimeout(timer)
+  ondo.stop()
   if(db)await transaction(s=>s.clear())
   steamLog=[];localStorage.removeItem(wandKey)
   localStorage.removeItem(storage)
@@ -390,11 +398,13 @@ $('syncNow').onclick=()=>{
 ;(async()=>{
  try{await restore()}catch{db=null;storeError()}
  await restoreGraphs(cachedItems)
+ ondo.restore(cachedItems)
  cachedItems.clear()
  if(cloud.length&&!history.length){source='machine';selectRecord()}
  if(db&&window.BroadcastChannel){
   channel=new BroadcastChannel('primus-profile-updates')
   channel.onmessage=async({data:key})=>{
+   if(key==='ondo-link'){ondo.reload();return}
    if(/^recipe:[0-9a-f]{24}$/.test(key)){
     try{
      await transaction(s=>{s.get(key).onsuccess=e=>{

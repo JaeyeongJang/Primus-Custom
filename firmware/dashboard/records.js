@@ -252,6 +252,13 @@ async function storeGraphs(type,rows,legacy){
    }
   })
   for(const [r,h] of entries)if(graphHeads.get(r)===h)unsavedGraphs.delete(h.key)
+  if(!legacy&&ondo.linked()){
+   for(const [r] of entries){
+    if(type==='shot')ondo.saved(r)
+    else if(!steamOpen(r))for(const shot of history)
+     if(shot.points&&shot.steamBoot===r.boot&&r.driveIds.includes(shot.driveId))ondo.saved(shot)
+   }
+  }
   if(legacy){
    // Delete only the exact legacy value we verified, after commit.
    try{if(localStorage.getItem(legacy.key)===legacy.raw)localStorage.removeItem(legacy.key)}catch{}
@@ -433,6 +440,7 @@ function recordActions(r,incomplete){
  return (note?'<p class="sub">'+note+'</p>':'')+
   '<div class="detailActions"><button type="button" class="action" data-from-shot '+(incomplete?'disabled':'')+'>'+icon('plus')+'프로필로 만들기</button>'+
   measurementButton('json',incomplete)+
+  (ondo.linked()&&!incomplete?'<button class="soft" type="button" id="ondoSend">ondocoffee에 보내기</button>':'')+
   (canImport?'<button type="button" class="soft" data-load-weight>무게 곡선 불러오기</button><input id="weightFile" type="file" hidden accept=".json,application/json">':'')+
   '</div><p id="recordNotice" role="status"></p>'
 }

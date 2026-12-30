@@ -99,6 +99,7 @@ typedef struct {
     pl_wand_row_t rows[PL_WAND_BATCH];
 } pl_wand_batch_t;
 void ctrl_wand_read(pl_wand_batch_t *b,uint32_t boot,uint32_t from);
+bool ctrl_history_session(uint32_t session[3]);
 #define PL_BATCH 48
 typedef struct {
     uint32_t ms;

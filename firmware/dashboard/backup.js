@@ -38,7 +38,9 @@ async function exportBackup(){
   s.openCursor().onsuccess=e=>{
    const c=e.target.result
    if(!c)return
-   const k=c.key,r=c.value
+   const k=c.key
+   if(k.startsWith('ondo:')){c.continue();return}
+   const r=c.value
    if(k==='settings_v1')settings=r
    if(k.startsWith('recipe:'))library.push({title:r.title,b:r.b,d:r.d})
    if(k.startsWith('record:'))records.push(r)

@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.28 · KD360X 자동 업데이트
+## 0.29 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.29/README.md) · [BIN](firmware/v0.29/Primus-Local-v0.29-KD360X-test.bin) · [SHA-256](firmware/v0.29/Primus-Local-v0.29-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.29)
+
+**실물 검증 전 시험판입니다.** 예열을 모두 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트 → 목록 불러오기**에서 0.29를 선택하고 승인하세요. 빌드는 **20261230_22_6_T**입니다. 0.13–0.23에서는 0.24를 먼저 설치하세요.
+
+- 프리머스 웹에서 **머신 정보 → ondocoffee 연동**을 열고 일회용 코드로 계정을 연결할 수 있습니다. 연결 후 웹을 열어 두면 새 추출 기록을 자동 전송합니다.
+- 이전 기록은 **추출 기록 → ondocoffee에 보내기**에서 선택하세요. 웹과 머신에 각각 남은 같은 추출은 공통 식별자로 연결합니다.
+
+## 0.28 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.28/README.md) · [BIN](firmware/v0.28/Primus-Local-v0.28-KD360X-test.bin) · [SHA-256](firmware/v0.28/Primus-Local-v0.28-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.28)
 

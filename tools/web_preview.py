@@ -12,7 +12,8 @@ def preview(*, review=False):
     files = assets()
     html = files['primus.html'].decode()
     html = re.sub(r'<link rel="(?:manifest|apple-touch-icon)"[^>]+>\n','',html)
-    html = html.replace("connect-src 'self'", "connect-src 'none'")
+    html, count = re.subn(r"connect-src [^;]+;", "connect-src 'none';", html)
+    assert count == 1, 'Preview must not contact the production relay'
     html = html.replace("worker-src 'self'", "worker-src 'none'")
     html = html.replace("img-src 'self' data:; font-src 'self'", "img-src data:; font-src data:")
     for filename, mime in [('regular.woff2','font/woff2'),('bold.woff2','font/woff2'),('icon-192.png','image/png')]:

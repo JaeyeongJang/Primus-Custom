@@ -529,6 +529,7 @@ function historyTab(){
   (incomplete?'':analysisPanel(r))+'<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
   rows([['시간',fmt(r.outcome?.stop_ms/1000||(machine?r.duration:p?.[0]),' s',r.outcome?2:1)],['최종 무게',fmt(measured,' g')],...finishRows(r),...extra])+
   recordActions(r,incomplete))
+ if($('ondoSend'))$('ondoSend').onclick=()=>ondo.send(r)
  if($('weightFile'))$('weightFile').onchange=e=>restoreWeight(r,e.target)
  box._record=r;box._recordView=box._view;box._massSource=massSource;showShotSteam(r)
  showTraces($('savedTraces'),r)
@@ -713,7 +714,7 @@ async function side(key,optional=false){
  const time=Date.now()
  if(key==='info'){
   const value=decodeInfo(await read(infoPath))
-  if(value.slots&&!equal(info?.slots,value.slots))resetArchive()
+  if(value.slots&&(!equal(info?.slots,value.slots)||!equal(info?.slot_rev,value.slot_rev)))resetArchive()
   info=value
   if(!run&&!machineActivity().active)window.checkPrimusUpdate?.(info.local_version)
   if(info.settings_v1)await cacheItem('settings_v1',info.settings_v1)

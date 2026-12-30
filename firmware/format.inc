@@ -40,6 +40,9 @@ static void pl_format(wb_t *b)
             put(b, ",\"slots\":[");
             for (int i = 0; i < MK_HIST_MAX; i++)
                 put(b, "%s%lu", i ? "," : "", (unsigned long)x->slots[i]);
+            put(b, "],\"slot_rev\":[");
+            for(int i=0;i<MK_HIST_MAX;i++)
+                put(b,"%s%lu",i?",":"",(unsigned long)x->revisions[i]);
             put(b, "]");
         }
         // One formatter for both encodings. Avoid a separate copy of the
@@ -78,6 +81,9 @@ static void pl_format(wb_t *b)
     }
     put(b, "{\"slot\":%d,\"seq\":%lu,\"n\":%d,\"name\":", x->slot, (unsigned long)x->seq, h->n);
     put_js(b, h->name);
+    put(b,",\"revision\":%lu",(unsigned long)x->revision);
+    if(x->session[0])put(b,",\"shot_session\":[%lu,%lu,%lu]",
+        (unsigned long)x->session[0],(unsigned long)x->session[1],(unsigned long)x->session[2]);
     put(b, ",\"kind\":%u,\"duration\":%.2f,\"final\":%.2f,\"target\":%.2f", h->kind,
         (double)h->dur_s, (double)h->final_g, (double)h->target_g);
     put(b, ",\"drop_ms\":%u,\"r1\":%u,\"r2\":%u,\"r9\":%u,\"pc\":[%u,%u,%u,%u],\"delay\":%u,\"qd\":%u",

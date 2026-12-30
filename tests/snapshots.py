@@ -61,23 +61,35 @@ static void hs_key(char *key,size_t n,int slot){snprintf(key,n,"hs%02d",slot);}
 static int reads=0, writes=0, weight_reads=0, deletes=0;
 static uint8_t disk[1200];
 static size_t length;
-static bool full;
+static bool full, bound;
+static uint8_t link_data[44];
+bool ctrl_history_session(uint32_t v[3]){
+    v[0]=1001;v[1]=22;v[2]=6000;return true;
+}
 void hal_log(const char *text,...) {}
 int mk_hist_count(void) { return hn; }
 void mk_hist_delete(int k) { assert(k==0);hn--; }
 void mk_hist_clear(void) { hn=0; }
 bool hal_store_remove(const char *key){
+    if(!strncmp(key,"plid",4)){if(!strcmp(key,"plid11"))bound=false;return true;}
     assert(!strncmp(key,"plw",3));deletes++;
     if(!strcmp(key,"plw11"))length=0;
     return true;
 }
 bool hal_store_save(const char *key,const void *buf,size_t n) {
+    if(!strncmp(key,"plid",4)){
+        assert(n==sizeof link_data);memcpy(link_data,buf,n);bound=true;return true;
+    }
     assert(!strcmp(key,"plw11")&&n<=sizeof disk);
     if(full)return false;
     writes++;length=n;memcpy(disk,buf,n);
     return true;
 }
 bool hal_store_load(const char *key,void *buf,size_t n) {
+    if(!strncmp(key,"plid",4)){
+        if(!bound||n!=sizeof link_data)return false;
+        memcpy(buf,link_data,n);return true;
+    }
     if(!strcmp(key,"plw11")){
         weight_reads++;
         if(!length||length!=n)return false;
@@ -117,6 +129,9 @@ int main(void) {
     call("/history","slot=11"); assert(reads==1);
     h_loaded=true; H[0].n=480; strcpy(H[0].name,"Test");
     for (int j=0;j<480;j++){H[0].t[j]=j*10;H[0].p[j]=65535;H[0].spk[j]=255;}
+    uint32_t slots[20],revisions[20];
+    assert(!pl_history_index(slots,revisions,false)); /* no cold scan under load */
+    assert(pl_history_index(slots,revisions,true)&&pl_history_index(slots,revisions,false));
     s.flow=2.7182818f;s.duty_gp=37.5f;s.stat_water_ml=10000001;
     g_prefs.flush_s=9;g_prefs.hot_water_ml=125;
     call("/info","");
@@ -136,6 +151,13 @@ int main(void) {
     s.act=ACT_NONE;
     now+=4000;pl_history_flush();assert(!writes);
     now+=100;pl_history_flush();pl_history_flush();assert(writes==1 && length==992);
+    assert(bound);
+    memset(pl_links,0,sizeof pl_links); /* reboot */
+    uint32_t ref[3]={0};
+    uint32_t rev=pl_history_identity(11,H,119,ref);
+    assert(ref[0]==1001&&ref[1]==22&&ref[2]==6000);
+    ref[0]=0;H[0].p[10]--;
+    assert(pl_history_identity(11,H,119,ref)!=rev&&!ref[0]);H[0].p[10]++;
     call("/history","slot=11&from=160");
     call("/history","slot=11&from=320");
     assert(weight_reads==4); /* write verification and two more pages */
@@ -244,6 +266,9 @@ assert info['tare_g']==0.1 and info['tare_ms']==110 and info['frames']==93
 assert info['paddle'] is None and info['battery']==75 and info['registered']=='저울 <테스트>' and info['age_ms']==36
 assert busy['err']=='busy' and cold['seq']==118 and hot['seq']==119 and len(hot['points'])==160
 assert hot['points'][-1]==[4790,65535,0,0,255] and empty['empty']
+assert first['shot_session']==[1001,22,6000] and 'shot_session' not in middle
+assert first['revision']==indexed['slot_rev'][11]==middle['revision']==last['revision']
+print('PASS session identity on reboot and revision under slot reuse')
 assert 'w' not in hot and active=={'err':'busy'}
 assert len(first['w'])==len(middle['w'])==len(last['w'])==160
 assert first['w'][0:2]==[0,10] and first['w'][10] is None and first['w'][16] is None

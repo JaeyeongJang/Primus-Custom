@@ -39,7 +39,8 @@ static void guards(uint32_t *now, bool *offline, const char *mode)
         ctrl_drive_read(&batch,pl_id,1250);
         assert(batch.n==2 && batch.rows[0].pump==0 && batch.rows[1].mode==0);
         ctrl_brewing_session_end();
-        assert(!pl_running);
+        uint32_t session[3];
+        assert(!pl_running && !ctrl_history_session(session));
         pl_trace_start(false);
         S.act=ACT_BREW; sm_on=false;
         for(int k=0;k<3;k++){
@@ -166,6 +167,9 @@ void smart_replay(uint32_t *now, float *grams, bool *offline)
             *offline=false;
             pl_drive_batch_t b;
             ctrl_drive_read(&b,0,0);
+            uint32_t session[3];
+            assert(ctrl_history_session(session) && session[0]==wand.boot &&
+                   session[1]==b.id && session[2]==b.origin_ms);
             assert(b.finish.state==kind && b.finish.stop_ms==5000 && b.total==51 && b.n==48);
             assert(b.rows[0].mode==mode && b.rows[0].paddle10==(mode>=3?750:0));
             assert(b.smart==(mode==1));

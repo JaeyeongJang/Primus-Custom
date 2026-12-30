@@ -1,6 +1,24 @@
-# Primus Local 0.17–0.28 · KD360X
+# Primus Local 0.17–0.29 · KD360X
 
-[0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+[0.29](../firmware/v0.29/README.md), [0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+
+## 0.29 · ondocoffee 추출 기록 전송
+
+펌웨어와 웹 버전이 모두 0.29 이상인지 먼저 확인하세요. [ondocoffee 연동 API와 작업 명세](../ondo/Primus-OndoCoffee-Firestore.md)에 맞는 서버와 새 펌웨어가 모두 필요합니다.
+
+1. 실제 사용할 Safari 탭이나 홈 화면 앱에서 머신에 로그인합니다. **머신 정보 → ondocoffee 연동**을 열어 주소를 복사합니다.
+2. ondocoffee 계정 설정에서 머신 주소를 등록하고 일회용 코드를 발급합니다. 프리머스에서 코드를 붙여넣고 연결할 계정을 확인합니다.
+3. 이후 새 추출은 로컬 저장 뒤 전송을 대기합니다. **추출 기록 → ondocoffee에 보내기**로 이전 기록을 직접 보낼 수 있습니다. 전송 시각과 대기 건수는 연동 설정에서 확인합니다.
+4. 브라우저별로 연결합니다. 앱이 닫혀 있거나 잠긴 동안에는 전송이 지연됩니다. 머신이 꺼져 있어도 이미 받은 기록은 앱을 다시 열면 인터넷을 통해 보낼 수 있습니다. 앱을 열지 않은 동안의 데이터는 머신에 남아 있는 범위만 가져옵니다.
+5. 연결 해제 시 이 브라우저의 전송 토큰과 대기열을 지웁니다. 로컬 또는 클라우드에 저장된 추출은 남습니다. 오프라인으로 해제했거나 브라우저 데이터를 삭제한 경우 ondocoffee 계정에서도 해제합니다.
+
+연결한 계정에는 프로필 이름, 추출 요약·곡선, 온도와 함께 사용한 스팀 곡선이 전달됩니다. PIN, 머신 인증 정보, 원격 제어 권한과 네트워크 진단은 제외합니다. 공개 HTML 미리보기는 외부 전송을 차단합니다.
+
+### 개발 서버로 시험하기
+
+기본 패키지는 `https://ondocoffee.kro.kr`만 사용합니다. 시험 펌웨어의 소스 생성 단계에만 환경 변수 `PRIMUS_ONDO_ENV=develop`을 지정하면 `https://develop-develop.ondocoffee.pages.dev`로 고정되며 메뉴에 **ondocoffee 연동 · 개발 서버**가 표시됩니다. 배포 전에는 기본 설정으로 소스를 다시 생성하세요. 각 환경에서 `python tests/ondo_sync.py`로 외부 전송 없이 확인할 수 있습니다.
+
+시험할 때는 개발 사이트에서 발급한 코드를 5분 안에 입력하세요. 첫 연결 후 하루 안에 기존 기록 한 건을 선택해 전송하고 ondocoffee에서 그래프를 확인하세요. 운영 전환 시 개발용 대기열을 비우고 연결을 해제한 다음 운영 사이트에서 새 코드를 발급하세요. 프리머스는 서버별로 연결 정보와 대기열을 구분합니다. 두 사이트에서 같은 Firebase 프로젝트를 쓴다면 저장된 추출 기록은 공유될 수 있습니다.
 
 ## 0.28 · 웹 업데이트와 프로필 편집
 

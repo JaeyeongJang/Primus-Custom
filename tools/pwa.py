@@ -4,6 +4,7 @@ from primus_version import VERSION
 from hashlib import sha256
 from base64 import b64encode
 import json
+import os
 import re
 ROOT=Path(__file__).resolve().parents[1]
 D=ROOT/'firmware/dashboard'
@@ -33,10 +34,19 @@ def info_schema():
 
 def assets():
     page=(D/'index.html').read_text(encoding='utf8')
-    for file in ['style.css','traces.css','timeline.css','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','reliability.js','backup.js','sync.js']:
+    for file in ['style.css','traces.css','timeline.css','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','reliability.js','backup.js','ondo.js','sync.js']:
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))
+    # One relay per build. The CSP and the client must always agree, and
+    # neither the URL nor local storage can select an arbitrary recipient.
+    env = os.environ.get('PRIMUS_ONDO_ENV', 'production')
+    hosts = {'production': 'ondocoffee.kro.kr', 'develop': 'develop-develop.ondocoffee.pages.dev'}
+    if env not in hosts:
+        raise ValueError('PRIMUS_ONDO_ENV must be production or develop')
+    assert page.count('__PL_ONDO_API__') == 2
+    page = page.replace('__PL_ONDO_API__', f'https://{hosts[env]}/api/primus/')
+    page = page.replace('__PL_ONDO_LABEL__', ' · 개발 서버' if env == 'develop' else '')
     names, tag = info_schema()
     assert page.count('__PL_INFO_FIELDS__') == page.count('__PL_INFO_TAG__') == 1
     page = page.replace('__PL_INFO_FIELDS__', names).replace('__PL_INFO_TAG__', tag)

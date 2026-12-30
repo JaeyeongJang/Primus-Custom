@@ -20,6 +20,12 @@ static void pl_wand_init(void){
     wand.boot=hal_random_u32()|1u;
     wand.count=wand.session=0;wand.display=-1;wand.recovering=false;
 }
+/* Same identity used by the dashboard's completed espresso record. */
+bool ctrl_history_session(uint32_t session[3]){
+    if(!wand.boot||!pl_id||pl_running||pl_pours||!pl_finish.stop_ms)return false;
+    session[0]=wand.boot; session[1]=pl_id; session[2]=pl_origin;
+    return true;
+}
 int ctrl_steam_display_s(void){
     return st_run?ctrl_steam_elapsed_s():wand.display;
 }
