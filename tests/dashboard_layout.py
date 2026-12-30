@@ -17,10 +17,10 @@ def check_reconnect_fonts(engine):
         else:route.abort()
     p.route('**/*',respond)
     p.goto('https://primus.test/a/primus.html')
-    p.wait_for_function('()=>window.dropConnection&&!document.querySelector("#library").hidden')
+    p.wait_for_function('()=>window.dropConnection&&!document.querySelector("#home").hidden')
     def sizes():
         p.evaluate('document.fonts.ready')
-        return p.evaluate("""()=>Array.from(document.querySelectorAll('#library h1,#library .tools button'),el=>{
+        return p.evaluate("""()=>Array.from(document.querySelectorAll('#home .machineKeys button span,#temps .metric small:first-child'),el=>{
         const s=getComputedStyle(el),r=document.createRange()
         r.selectNodeContents(el)
         return [s.fontFamily,s.fontSize,s.fontWeight,r.getBoundingClientRect().width,el.offsetHeight]
@@ -30,6 +30,18 @@ def check_reconnect_fonts(engine):
     expect(p.locator('#offline')).to_be_visible()
     p.wait_for_timeout(300)
     after=sizes()
+    assert before
+    expect(p.locator('#offline')).to_contain_text('머신에 자동으로 다시 연결합니다.')
+    for item in ('#monitor','#scale','#selection','#temps','.machineKeys'):
+        expect(p.locator(item)).to_be_visible()
+    assert p.eval_on_selector_all('#temps strong','a=>a.length===3&&a.every(el=>el.firstChild.data==="--")')
+    expect(p.locator('.machineKeys button:enabled,#tare:enabled,#autoTare:enabled')).to_have_count(0)
+    p.click('[data-tab=device]')
+    p.eval_on_selector_all('#device details','a=>a.forEach(el=>el.open=true)')
+    p.wait_for_function('()=>document.querySelectorAll("#deviceCards .row").length>65',timeout=3000)
+    assert p.eval_on_selector_all('#deviceCards .row','a=>a.every(el=>el.lastElementChild.textContent==="-")')
+    expect(p.locator('#raw')).to_have_text('-')
+    expect(p.locator('[data-probe]:enabled')).to_have_count(0)
     browser.close()
     assert before==after,(engine.name,before,after)
     assert all("NanumSquareNeo" in t[0] for t in before)

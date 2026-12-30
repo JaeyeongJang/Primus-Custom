@@ -1,4 +1,5 @@
 let csrf='',sending=false,cooldown=0,draft
+const probeHelp=$('ack').textContent
 const probes=document.querySelectorAll('[data-probe]')
 const hasControl=()=>live?.ticket&&live.ctl!=null?!!live.ctl:!!info?.edit
 function locked(){
@@ -152,16 +153,16 @@ function machineControls(){
  if(pairing&&(live?.pair||live?.client)){clearTimeout(pairTimer);pairing=false}
  const request=mayRequest()
  setHidden($('pairButton'),!request)
- setDisabled($('pairButton'),!!pairing)
+ setDisabled($('pairButton'),!request||!!pairing)
  setHidden($('motionState'),!!request)
  setHidden($('pairNotice'),!known||!live?.pair)
  text('pairCode',known&&live?.pair?String(live.pair):'')
  text('shotLabel',known&&shot?activity.label:'추출')
  text('shotTime',known&&shot&&!live.zero_wait?clock(activity.elapsed):'')
  text('steamTime',known&&fullSteam&&live.steam_elapsed_s>=0?clock(live.steam_elapsed_s):'')
- if(dose?.kind!=='purge')text('purgeTime',num(live?.purge_ds)?(live.purge_ds/10).toFixed(1)+'초':'')
- if(dose?.kind!=='flush')text('flushTime',aux==='flush'?'':num(info?.flush_s)?info.flush_s+'초':'')
- if(dose?.kind!=='hot')text('hotDose',aux==='hot'?'':num(info?.hot_water_ml)?info.hot_water_ml?info.hot_water_ml+' mL':'수동':'')
+ if(dose?.kind!=='purge')text('purgeTime',!connected?'-':num(live?.purge_ds)?(live.purge_ds/10).toFixed(1)+'초':'')
+ if(dose?.kind!=='flush')text('flushTime',!connected?'-':aux==='flush'?'':num(info?.flush_s)?info.flush_s+'초':'')
+ if(dose?.kind!=='hot')text('hotDose',!connected?'-':aux==='hot'?'':num(info?.hot_water_ml)?info.hot_water_ml?info.hot_water_ml+' mL':'수동':'')
  for(const [id,on] of [['heatHint',live?.heat],['steamHint',live?.steam]]){
   const b=$(id).closest('button'),known=connected&&fresh>0&&on!=null
   text(id,known?(on?'ON':'OFF'):'—')
@@ -365,12 +366,12 @@ function refreshControls(){
  text('permission',reason||'머신 화면을 터치한 뒤에는 3초간 기다려 주세요.')
  const scaleWait=wait||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
    info.tare_pending||info.taring?'영점 처리 중입니다.':'')
- const auto=live?.tare_start??info?.tare_start
+ const auto=connected&&(live?.tare_start??info?.tare_start)
  const available=live?.tare_start!=null
  setDisabled($('autoTare'),blocked||!!wait||!available||!!live?.zero_wait)
  setAttr($('autoTare'),'aria-checked',String(!!auto))
- $('autoHint').classList.toggle('active',!!live?.zero_wait)
- text('autoHint',live?.zero_wait?'컵 무게가 안정되면 저울을 0 g으로 맞춥니다.':
+ $('autoHint').classList.toggle('active',connected&&!!live?.zero_wait)
+ text('autoHint',!connected?'-':live?.zero_wait?'컵 무게가 안정되면 저울을 0 g으로 맞춥니다.':
   live?.paddle_mode&&run?'패들로 시작한 추출은 영점 대기 없이 진행합니다.':
   auto==null?'머신 설정 확인 중':!available?'머신의 저울 설정에서 변경하세요.':
   live?.so||info?.scale_off?'저울 사용이 꺼져 있습니다. 머신에서 저울을 켜 주세요.':
@@ -378,7 +379,7 @@ function refreshControls(){
   auto&&details.get(profiles?.cur)?.sc===0?'선택한 에스프레소 프로필은 저울 사용이 꺼져 있습니다.':
   auto?'컵을 올리고 시작하세요. 버튼 추출과 브루잉 첫 주입 전에 영점을 맞춥니다.':'자동 영점이 꺼져 있습니다. 추출 전에 수동으로 맞춰 주세요.')
  setDisabled($('tare'),blocked||!!scaleWait||!!live?.zero_wait)
- text('tareHint',live?.zero_wait?'영점 확인 후 펌프가 시작됩니다.':run?'추출 중에는 영점 조절을 할 수 없습니다.':scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
+ text('tareHint',!connected?'-':live?.zero_wait?'영점 확인 후 펌프가 시작됩니다.':run?'추출 중에는 영점 조절을 할 수 없습니다.':scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
  for(const k of ['E','B']){
   const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur,view=shelves[k]
   const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
@@ -414,6 +415,7 @@ async function command(out,task){
 }
 function post(data){return exchange(()=>writeOnce(data))}
 async function writeOnce(data){
+ if(!connected||!csrf||leaving)throw Error('머신 연결을 확인해 주세요.')
  const body=JSON.stringify({pl:9,...data})
  if(data.pl!==23&&data.pl!==24&&locked())throw Error(locked())
  if(body.length>4096)throw Error('단계 데이터가 너무 큽니다.')

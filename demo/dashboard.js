@@ -149,11 +149,11 @@
  }
  const examples=[...shots,...brewing.slice(0,2).map(brewExample)]
  window.restorePreview=async()=>{
-  if(!history.length){
+  if(!history.length&&!removedShots.length){
    history=examples
    await saveHistory()
-  }else await loadGraphs(neededGraphs(history[0]))
-  if(history[0].points)result=history[0]
+  }else if(history.length)await loadGraphs(neededGraphs(history[0]))
+  if(history[0]?.points)result=history[0]
   el('demoReview').disabled=false
   if(el('demo').hasAttribute('data-review')){
    result=shots[2]

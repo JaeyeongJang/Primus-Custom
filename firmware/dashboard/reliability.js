@@ -95,7 +95,7 @@ function recordCoverage(r,recovered=0){
 function linkRows(){
  const a=linkSummary(dashboardLink)
  return [['평균 / 95% 응답',a.window?a.mean_ms+' / '+a.p95_ms+' ms':'—'],
-  ['최대 응답 · 최근 '+a.window+'회',fmt(a.peak_ms,' ms',0)],
+  [connected?'최대 응답 · 최근 '+a.window+'회':'최대 응답',fmt(a.peak_ms,' ms',0)],
   ['재연결 / HTTPS 대체',a.reconnects+' / '+a.fallbacks+'회'],
   ['조회 실패',a.failed_polls+'회'],['제어 기록 미수신 / 복구',a.missing+' / '+a.recovered+'개'],
   ['연결 유지',clock(a.connected_s)]]

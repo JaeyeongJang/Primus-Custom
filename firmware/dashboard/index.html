@@ -39,11 +39,6 @@
  <div id="openShot" hidden><button class="action" id="jump">진행 중인 추출 보기</button></div>
  <div class="flex" id="siteUpdate" data-version="__PL_VERSION__" hidden><span id="siteMessage" role="status"></span><button type="button" id="applySite" class="action" hidden>새 화면 열기</button></div>
  <p id="saved" role="status"></p>
- <article id="library" hidden>
-  <div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL __PL_VERSION__</div>
-  <h1>내 프리머스</h1><p id="libraryMsg" class="sub"></p>
-  <div class="tools"><button class="action" data-tab="history" data-icon="history">추출 기록 보기</button><button class="soft" data-tab="espresso" data-icon="cup">에스프레소</button><button class="soft" data-tab="brew" data-icon="filter">브루잉</button></div>
- </article>
  <section id="home" hidden>
   <div class="intro">
    <div><div class="eyebrow">WPM KD360X &nbsp; / &nbsp; LOCAL __PL_VERSION__</div>
@@ -112,6 +107,7 @@
    <p class="sub" id="histMsg"></p><div class="list" id="records"></div>
    <button type="button" class="soft" id="moreRecords" hidden>이전 기록 더 보기</button>
   </div><article id="record"></article></div>
+  <p id="recordSync" class="sub" role="status" hidden></p>
   <article id="steamArchive" hidden>
    <div class="flex"><h2>스팀 기록</h2><select id="steamList" aria-label="이 브라우저에 저장된 스팀 기록"></select></div>
    <div class="wandPanel" id="savedSteam"></div>
@@ -134,7 +130,7 @@
     <div class="tools"><button class="soft" id="ondoCopy">주소 복사</button><button class="action" id="ondoConnect">연결</button></div>
    </div>
    <div id="ondoLinked" hidden>
-    <p class="sub">새 추출의 결과와 그래프를 자동으로 보냅니다. 이전 기록은 추출 기록에서 선택해 보낼 수 있어요.</p>
+    <p class="sub">새 추출의 결과와 그래프를 자동으로 보냅니다. 편집을 허용하면 이 브라우저에 남은 기록의 이름 변경과 삭제가 양쪽에 반영됩니다.</p>
     <div class="tools"><button class="soft" id="ondoRetry">다시 시도</button><button class="soft" id="ondoRemove">연결 해제</button></div>
    </div>
    <p class="sub" id="ondoNotice" role="status"></p>
@@ -165,6 +161,12 @@
   <div class="flex dialogHeading"><h2 id="wideTitle">추출 분석</h2><button id="wideClose" class="close" aria-label="분석 화면 닫기" data-icon="close"></button></div>
   <div id="wideView" class="traces"></div>
  </dialog>
+ <dialog id="recordEditor" aria-labelledby="recordHeading"><form id="recordForm">
+  <div class="flex dialogHeading"><h2 id="recordHeading">추출 기록 이름 변경</h2><button type="button" class="close" id="cancelRecord" aria-label="닫기" data-icon="close"></button></div>
+  <label>기록 이름<input type="text" id="recordName" maxlength="80" required autocomplete="off"></label>
+  <p id="recordError" class="remove" role="alert"></p>
+  <div class="dialogFoot"><p class="sub" id="recordScope"></p><button class="action" id="saveRecord">저장</button></div>
+ </form></dialog>
  <dialog id="editor" aria-labelledby="editTitle"><form id="editForm">
   <div class="flex dialogHeading"><h2 id="editTitle"></h2><button type="button" class="close" id="cancel" aria-label="닫기" data-icon="close"></button></div>
   <div id="fields"></div>

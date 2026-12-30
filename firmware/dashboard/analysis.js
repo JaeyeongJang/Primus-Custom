@@ -25,7 +25,7 @@ function shotMethods(r){
 }
 function isSmart(r){
  return r?.mode!=='brew'&&!!(r?.smart||r?.drive?.some(a=>a[1]==='smart')||
-  r?.name==='스마트 추출'&&!r.drive?.some(a=>a[1]!=='idle'))
+  (r?.originalName??r?.name)==='스마트 추출'&&!r.drive?.some(a=>a[1]!=='idle'))
 }
 const difference=(a,b,digits=2)=>num(a)&&num(b)?Number((a-b).toFixed(digits)):null
 function smartAnalysis(r){

@@ -35,7 +35,7 @@ function infusionNote(r,running,phase){
  if(active)return '프리인퓨전 진행 중'
  if(r.piSamples>0||r.flags?.[0]&128)return running?'프리인퓨전 진행 중':'프리인퓨전 중 종료'
  if(r.piSamples===0||r.flags?.length===r.points.length&&!r.flags.some(v=>v&128))return '프리인퓨전 미실시'
- return r.smart||r.name==='스마트 추출'?'프리인퓨전 정보 없음':''
+ return r.smart||(r.originalName??r.name)==='스마트 추출'?'프리인퓨전 정보 없음':''
 }
 function infusionEnd(r){
  if(!r||r.mode==='brew')return null
@@ -672,8 +672,9 @@ const showTraces=(()=>{
    // Keep a reference by identity while background history pages arrive.
    // Avoid rebuilding an open native picker on every live tick.
    const options=r?.mode==='wand'?[]:[...history,...cloud].filter(v=>v!==r&&(v.points?.length||graphHeads.get(v)?.n)&&kind(v)===kind(r))
-   const listChanged=changed||options.length!==this.choices?.length||options.some((v,j)=>v!==this.choices[j])
+   const listChanged=changed||options.length!==this.choices?.length||options.some((v,j)=>v!==this.choices[j]||v.name!==this.choiceNames[j])
    if(listChanged){
+    this.choiceNames=options.map(v=>v.name)
     this.choices=options
     this.options=new Map(options.map((row,j)=>[String(j),row]))
     const name=options.length?'이전 기록과 비교':'비교할 기록 없음'

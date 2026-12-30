@@ -129,6 +129,7 @@ const storage='primus08.shots',curvePreferences=storage+'.curves'
 const scaleName=()=>info?.registered||info?.scale_kind||models[info?.model||0]
 const scaleStatus=()=>live?.zero_wait?'영점 조정 중':num(live?.sw)?'연결됨':info?.scale_link===2?'무게 대기':scaleStages[info?.scale_stage]||'미연결'
 function scaleBattery(){
+ if(!connected)return '<span class="scaleBattery unknown">-</span>'
  const n=info?.battery,linked=info?.scale_link===2
  if(!linked||!Number.isInteger(n)||n<0||n>100)
   return '<span class="scaleBattery unknown">'+(!info?'확인 중':linked?'미수신':'미연결')+'</span>'
@@ -365,37 +366,37 @@ function updateMetrics(id,values){
   // Titles and units come only from the fixed dashboard vocabulary.
   if(symbol)setText(item.lastElementChild,note)
   else setText(item.firstElementChild,title)
-  const v=fmt(value,'',digits)
+  const v=connected?fmt(value,'',digits):symbol?'--':'-'
   if(number.firstChild.data!==v)number.firstChild.data=v
-  if(num(value)){
+  if(num(value)||!connected){
    const suffix=number.lastElementChild||number.appendChild(document.createElement('em'))
    setText(suffix,unit)
   }else number.lastElementChild?.remove()
  })
 }
 function home(){
- const l=live
+ const offline=!connected,l=connected?live:{}
  const steamTime=dose?.kind!=='purge'&&Number.isInteger(l.steam_elapsed_s)&&l.steam_elapsed_s>=0?clock(l.steam_elapsed_s):''
  const power=l.mo?'머신 꺼짐':l.zero_wait?'자동 영점 조정 중':run?(run.mode==='brew'?'브루잉 중':'에스프레소 추출 중'):l.act?acts[l.act]:states[l.state]
- text('state',power||l.state_name)
- text('lcd','LCD · '+screens[l.scr])
- text('reason',l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
+ text('state',offline?(problem?'오프라인':'연결 확인 중'):power||l.state_name)
+ text('lcd','LCD · '+(offline?'-':screens[l.scr]))
+ text('reason',offline?'가열 - · 스팀 -':l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
  updateMetrics('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
-  [k,l['t_'+v],'°C',1,i,i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐']))
- html('scale',head('블루투스 저울',scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">—<em>g</em></p><div>'+esc(scaleName())+
-  '<small>'+(l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
- const grams=$('grams').firstChild,reading=fmt(l.sw)
+  [k,l['t_'+v],'°C',1,i,offline?'목표 --°C':i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐']))
+ html('scale',head('블루투스 저울',offline?'-':scaleStatus())+'<div class="scaleValue"><p class="big" id="grams">—<em>g</em></p><div>'+esc(offline?'-':scaleName())+
+  '<small>'+(offline?'-':l.so?'시간 기준':l.scale?'저울 연동':num(l.sw)?'무게 수신 중':'대기')+'</small></div></div>'+batteryRow())
+ const grams=$('grams').firstChild,reading=offline?'-':fmt(l.sw)
  if(grams.data!==reading)grams.data=reading
- html('selection',head('선택한 프로필',l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',l.prof],['목표 온도',fmt(l.bt,' °C',0)],['브루잉',br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',on(l.heat)+' / '+on(l.steam)]]))
- const current=l.zero_wait?null:run||result
+ html('selection',head('선택한 프로필',offline?'-':l.pm?'유량 패들':'압력 패들')+rows([['에스프레소',offline?'-':l.prof],['목표 온도',offline?'-- °C':fmt(l.bt,' °C',0)],['브루잉',offline?'-':br?brewName(br.cur)+' · '+br.ps[br.cur].t+' °C':'—'],['가열 / 스팀',offline?'-':on(l.heat)+' / '+on(l.steam)]]))
+ const current=offline||l.zero_wait?null:run||result
  const analysis=current&&!run?analysisPanel(current):''
  // The scale's gross cup weight is not extracted coffee.
  const p=l.zero_wait?[0,0,0,0]:current?.points.at(-1)
- text('title',l.zero_wait?'추출 준비':run?'실시간 추출':result?'최근 추출 결과':'실시간 모니터')
- text('phase',l.zero_wait?'영점 조정 중':run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
- text('caption',l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[analysis?'온도 설정 '+fmt(current.temp,' °C',0):current.name,analysis?'':fmt(current.temp,' °C',0),analysis?'':current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
+ text('title',l.zero_wait?'추출 준비':!current?'실시간 모니터':run?'실시간 추출':'최근 추출 결과')
+ text('phase',offline?'연결 대기':l.zero_wait?'영점 조정 중':run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
+ text('caption',offline?'목표 온도 -- °C':l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[analysis?'온도 설정 '+fmt(current.temp,' °C',0):current.name,analysis?'':fmt(current.temp,' °C',0),analysis?'':current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
   [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
- const b=run?.mode==='brew'
+ const b=connected&&run?.mode==='brew'
  const duration=current?.outcome?.stop_ms/1000||p?.[0]||0
  setHidden($('metrics'),!!(analysis&&current.outcome))
  if(!$('metrics').hidden)updateMetrics('metrics',[
@@ -404,7 +405,7 @@ function home(){
    current?.outcome?shotWeight(current):p?p[3]:l.weight,'g',1]])
  html('liveAnalysis',analysis)
  showTraces($('liveTraces'),current)
- const wandView=$('liveSteam'),latest=steamLog.find(showSteamCurve)
+ const wandView=$('liveSteam'),latest=connected&&steamLog.find(showSteamCurve)
  const sameShot=latest&&current?.steamBoot===latest.boot&&latest.driveIds.includes(current.driveId)
  const recent=latest?.points&&latest.boot===l.wand?.boot&&((l.uptime_ms-latest.start_ms)>>>0)-latest.points.at(-1)[0]<30000
  // A cooling wand from the previous shot can still send samples after the next
@@ -418,8 +419,8 @@ function home(){
  drawSteam(wandView,legacy||solo?latest:null)
  html('monitorFoot',(steamTime?'<span>스팀 '+steamTime+'</span>':'')+
   '<span id="sampleCount"></span><span id="grossWeight"></span><span class="footBattery">저울 배터리 '+scaleBattery()+'</span>')
- text('sampleCount',b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')
- text('grossWeight','현재 저울 '+fmt(l.sw,' g'))
+ text('sampleCount',offline?'측정점 -':b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')
+ text('grossWeight','현재 저울 '+(offline?'- g':fmt(l.sw,' g')))
 }
 function button(action,i,title,desc,active){
  return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span>'+icon('next')+'</button>'
@@ -529,6 +530,10 @@ function historyTab(){
   (incomplete?'':analysisPanel(r))+'<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
   rows([['시간',fmt(r.outcome?.stop_ms/1000||(machine?r.duration:p?.[0]),' s',r.outcome?2:1)],['최종 무게',fmt(measured,' g')],...finishRows(r),...extra])+
   recordActions(r,incomplete))
+ for(const id of ['renameRecord','deleteRecord']){
+  const btn=$(id)
+  if(btn)btn.onclick=()=>manageRecord(r,id==='deleteRecord')
+ }
  if($('ondoSend'))$('ondoSend').onclick=()=>ondo.send(r)
  if($('weightFile'))$('weightFile').onchange=e=>restoreWeight(r,e.target)
  box._record=r;box._recordView=box._view;box._massSource=massSource;showShotSteam(r)
@@ -560,7 +565,7 @@ function showAge(){
  ageTimer=setTimeout(showAge,500)
 }
 function device(){
- const x=info||{},l=live
+ const x=connected&&info||{},l=connected?live:{}
  // Keep the disclosure and its focus intact while telemetry updates.
  const grid=$('deviceCards')
  let index=0
@@ -570,11 +575,11 @@ function device(){
    panel=document.createElement('details')
    panel.innerHTML='<summary>'+esc(k)+'</summary><div></div>'
    panel.lastElementChild.id='deviceSection'+index
-   panel.ontoggle=()=>{if(panel.open&&connected&&tab==='device')device()}
+   panel.ontoggle=()=>{if(panel.open&&tab==='device')device()}
    grid.append(panel)
   }
-  if(!panel.open)return
-  html(panel.lastElementChild.id,a().map(v=>typeof v==='function'?v():row(...v)).join(''))
+  if(!panel.open){if(!connected)html(panel.lastElementChild.id,'');return}
+  html(panel.lastElementChild.id,a().map(v=>typeof v==='function'?v():row(v[0],connected?v[1]:'-')).join(''))
  }
  const schedule=(l.sc||'0').split(';')
  function timings(){return schedule.length===1?[['예약','없음']]:schedule.slice(1).map(s=>{
@@ -586,7 +591,7 @@ function device(){
   const timing=liveTiming.stats()
   return [
    ['펌웨어',x.local_version||fw],['웹 버전','__PL_VERSION__'],['로컬 주소',location.host],['실시간 통신',liveTiming.mode()||'—'],
-   ()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
+   !connected?['최근 상태 수신','-']:()=>'<div class="row"><span>최근 상태 수신</span><b id="lastLiveAge">방금</b></div>',
    ...linkRows(),
    ['응답 시간 20회 중앙값 / 최대',timing.range],
    ['갱신 간격 20회 중앙값 / 최대',liveTiming.range(updates)],
@@ -603,7 +608,8 @@ function device(){
  card('사용량 · 세척',()=>[['추출 및 주입 횟수',l.shot],['스팀 횟수',x.stat_steams],['물 사용량',fmt(x.stat_water_ml,' mL')],['커피 세척',x.stat_cleans],['스팀 세척',x.stat_steam_cleans],['세척 이후 사용량',fmt(x.water_l,' L',2)],['세척 알림 기준',fmt(x.clean_alarm_l,' L',0)],['남은 세척 시간',fmt(x.clean_left_s,' s')],['압력 ADC 읽기 실패',l.adc_bad_total]])
  card('화면 · 예약',()=>[['밝기',fmt(x.brightness,' %',0)],['절전',['해제','시계','화면 꺼짐'][l.slp]],['자동 꺼짐',x.auto_off_min===0?'꺼짐':fmt(x.auto_off_min,'분',0)],['자동 꺼짐 대상',x.auto_off_heat?'가열':'머신'],['시각 동기화',schedule[0]==='1'?'완료':'대기'],...timings()])
  card('센서 · 메모리',()=>[['무게 기록 저장',x.mass_retry?x.mass_retry+'건 재시도 중':x.mass_pending?x.mass_pending+'건 대기':x.mass_pending===0?'대기 없음':'—'],['압력 ADC',x.p_adc],['압력 ADC 평균',x.p_adc_avg],['패들 ADC',x.pad_adc],['내부 RAM 여유',fmt(x.heap/1024,' KiB')],['최소 여유',fmt(x.heapMin/1024,' KiB')],['PSRAM 여유',fmt(x.psram/1048576,' MiB',2)],['가열 허용',on(x.allow_heat)],['급수 계통 허용',on(x.allow_hydraulics)]])
- if($('raw').parentElement.open)text('raw',JSON.stringify({live:l,info,brew:br,profiles,detail},null,2))
+ if(!connected)text('raw','-')
+ else if($('raw').parentElement.open)text('raw',JSON.stringify({live:l,info,brew:br,profiles,detail},null,2))
 }
 // Explain the existing reload lock on the ready banner only. Recheck it
 // on transitions and again before navigation, including between live polls.
@@ -622,9 +628,8 @@ function updateSiteButton(activity){
 }
 function render(){
  syncView()
- if(!connected&&(tab==='home'||tab==='device'))return refreshControls()
  const problem=[connected&&!live.link_ok?'메인보드 통신 끊김':'',connected?lErrors(live.err):'',info?.mass_retry?'무게 기록 저장 재시도 중 · 전원을 유지하세요':'',notice,connected?failed:''].filter(Boolean).join(' · ')
- setHidden($('warning'),!problem);text('warning',problem)
+ setHidden($('warning'),!problem||!connected&&['home','device'].includes(tab));text('warning',problem)
  text('footer',connected?fw+' · '+rt+' ms':'Primus Local')
  ;({home,espresso:()=>profileTab(false),brew:()=>profileTab(true),history:historyTab,device})[tab]()
  refreshControls()
@@ -660,7 +665,7 @@ document.addEventListener('click',e=>{
  if(d.refresh==='prof'){due.prof=due.detail=0}
  if(d.refresh==='brew'){due.brew=0}
  if(d.refresh==='info')due.info=0
- if(d.refresh||d.profile!=null)wake()
+ if(connected&&(d.refresh||d.profile!=null))wake()
  if(d.loadWeight!=null)return $('weightFile')?.click()
  if(d.fromShot!=null)return recipeFromRecord($('record')._record)
  if(d.save==='steam'){

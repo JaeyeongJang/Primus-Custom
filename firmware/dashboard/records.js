@@ -48,6 +48,7 @@ function mergeShot(a,b){
   a.points.length>b.points.length||
   a.points.length===b.points.length&&(!a.partial||b.partial)?[a,b]:[b,a]
  const r={...other,...main,time:Math.min(a.time,b.time)}
+ if(a.originalName!=null){r.originalName=a.originalName;r.name=a.name}
  if(!main.checkpoint){
   delete r.checkpoint
   if(other.checkpoint){r.partial=!!main.partial;r.end=main.end}
@@ -105,6 +106,7 @@ function restoreSteamPrefix(r,old){
 }
 function rememberShot(r){
  const id=shotId(r)
+ if(id&&removedShots.includes(id))return
  const old=id&&history.find(v=>shotId(v)===id)
  if(old?.points)Object.assign(r,mergeShot(old,r))
  history=[r,...history.filter(v=>!id||shotId(v)!==id)].slice(0,20)
@@ -114,6 +116,7 @@ function rememberShot(r){
 async function resumeShot(l){
  const d=l.drive,id=shotId({mode:'espresso',steamBoot:l.wand?.boot,driveId:d?.id,origin_ms:d?.origin_ms})
  if(!id||d.running)return false
+ if(removedShots.includes(id))return true
  const candidates=history.filter(r=>r.mode==='espresso'&&r.steamBoot===l.wand.boot&&r.driveId===d.id)
  if(!candidates.length||!await loadGraphs(candidates.flatMap(neededGraphs)))return false
  const r=candidates.find(v=>shotId(v)===id)
@@ -170,7 +173,7 @@ async function storeGraphs(type,rows,legacy){
  if(erasing)return
  const entries=[]
  for(const r of rows){
-  if(!r.points)continue
+  if(!r.points||type==='shot'&&removedShots.includes(ondo.recordKey(r)))continue
   const prev=graphHeads.get(r)
   const stamp=graphStamp(r)
   if(prev?.stamp===stamp&&!unsavedGraphs.has(prev.key))continue
@@ -189,6 +192,8 @@ async function storeGraphs(type,rows,legacy){
   await transaction((s,t)=>{
    s.get('owner').onsuccess=e=>{
     if((e.target.result||'')!==owner)return t.abort()
+    let removed=[]
+    if(type==='shot'&&!legacy)s.get('recent:removed').onsuccess=e=>{removed=e.target.result||[]}
     s.get(dir).onsuccess=e=>{
      const stored=e.target.result||[]
      if(legacy&&stored.length)return t.abort()
@@ -218,6 +223,7 @@ async function storeGraphs(type,rows,legacy){
      }
      function commit(){
       for(const [r,h] of entries){
+       if(type==='shot'&&removed.includes(ondo.recordKey(r))){h.removed=true;continue}
        if(type==='steam')restoreSteamPrefix(r,previous.get(h.key))
        const id=type==='shot'&&shotId(r)
        let writer=checkpointWriters.get(r)
@@ -253,7 +259,8 @@ async function storeGraphs(type,rows,legacy){
   })
   for(const [r,h] of entries)if(graphHeads.get(r)===h)unsavedGraphs.delete(h.key)
   if(!legacy&&ondo.linked()){
-   for(const [r] of entries){
+   for(const [r,h] of entries){
+    if(h.removed)continue
     if(type==='shot')ondo.saved(r)
     else if(!steamOpen(r))for(const shot of history)
      if(shot.points&&shot.steamBoot===r.boot&&r.driveIds.includes(shot.driveId))ondo.saved(shot)
@@ -335,6 +342,7 @@ function graphReady(r,container){
  return false
 }
 async function restoreGraphs(items){
+ removedShots=items.get('recent:removed')||[]
  async function list(type,key){
   const headers=items.get('recent:'+type)
   if(headers?.length)return headers.map(h=>{
@@ -428,6 +436,104 @@ async function restoreWeight(r,input){
 function measurementButton(kind,disabled=false){
  return '<button type="button" class="soft" data-save="'+kind+'"'+(disabled?' disabled':'')+'>측정 데이터 저장</button>'
 }
+// Keep deleted identities for the last LCD slots, so a reload on the result
+// screen or a late scale/checkpoint write cannot recreate the browser copy.
+let removedShots=[]
+const validRecordName=name=>typeof name==='string'&&name.length>0&&name.length<=80&&
+ name===name.trim()&&!/[\x00-\x1f\x7f\u202a-\u202e]/.test(name)
+// Update existing rows only. Browser eviction never goes through this path.
+function writeRecordEdit(s,t,list,entry,change,removed){
+ const {key,name}=change,id=ondo.recordKey(entry)
+ if(name){
+  entry.name=name
+  s.get(key).onsuccess=e=>{
+   const data=e.target.result
+   if(!validGraph(data,'shot')||ondo.recordKey(data)!==id)return t.abort()
+   data.originalName??=data.name
+   data.name=name
+   s.put(data,key)
+  }
+ }else{
+  s.delete(key)
+  list.splice(list.indexOf(entry),1)
+  const i=removed.indexOf(id)
+  if(i>=0)removed.splice(i,1)
+  removed.unshift(id);removed.splice(40)
+  change.removed=removed
+  s.put(removed,'recent:removed')
+ }
+ s.put(list,'recent:shot')
+}
+function applyRecordEdits(changes){
+ const selected=history[recIndex]
+ for(const {key,name,removed} of changes){
+  const r=history.find(v=>graphHeads.get(v)?.key===key)
+  if(removed)removedShots=removed
+  if(!r)continue
+  if(name){
+   r.originalName??=r.name
+   r.name=graphHeads.get(r).name=name
+  }else{
+   history=history.filter(v=>v!==r)
+   if(result===r)result=null
+   unsavedGraphs.delete(key)
+  }
+ }
+ if(source==='local')recIndex=history.includes(selected)?history.indexOf(selected):Math.max(0,Math.min(recIndex,history.length-1))
+ graphNotice()
+ $('record')._record=null
+ render()
+}
+async function editRecord(r,target,name){
+ const h=graphHeads.get(r)
+ if(!h||!dbAvailable()||erasing||!history.includes(r)||unsavedGraphs.has(h.key))throw Error()
+ const key=h.key,id=ondo.recordKey(r),change={key,name}
+ await transaction((s,t)=>{
+  let removed=[]
+  s.get('owner').onsuccess=e=>{if(e.target.result!==owner)return t.abort()}
+  if(!name)s.get('recent:removed').onsuccess=e=>{removed=e.target.result||[]}
+  s.get('recent:shot').onsuccess=e=>{
+   const list=e.target.result||[],entry=list.find(v=>v.key===key)
+   if(!entry||entry.name!==r.name||ondo.recordKey(entry)!==id)return t.abort()
+   writeRecordEdit(s,t,list,entry,change,removed)
+   ondo.queueEdit(s,t,target,id,name)
+  }
+ })
+ applyRecordEdits([change])
+ channel?.postMessage({recordEdits:[change]})
+ if(target)ondo.editsChanged()
+ text('saved',(name?'이름을 변경했습니다.':'이 브라우저에서 삭제했습니다.')+(target?' ondocoffee 동기화 요청을 저장했습니다.':''))
+}
+function manageRecord(r,remove){
+ const target=ondo.editTarget()
+ const dialog=$('recordEditor'),input=$('recordName'),save=$('saveRecord')
+ const where=target?'이 브라우저와 ondocoffee의 '+target.account+' 계정':'이 브라우저'
+ const failure='저장하지 못했습니다. 연결 계정과 기록을 확인하고 다시 시도하세요.'
+ if(remove){
+  if(!confirmDialog('“'+r.name+'” 기록을 '+where+'에서 삭제할까요?\n'+
+    (target?'같은 추출의 두 출처가 ondocoffee에서 함께 삭제됩니다. ':'')+'머신 원본과 커피 일지의 요약은 유지됩니다.'))return
+  editRecord(r,target,null).catch(()=>text('saved',failure))
+  return
+ }
+ const original=r.name
+ input.value=original
+ text('recordScope',where+'에 적용됩니다.')
+ text('recordError','')
+ save.disabled=false
+ $('recordForm').onsubmit=async e=>{
+  e.preventDefault()
+  const name=input.value.trim()
+  if(!validRecordName(name))return text('recordError','이름을 1~80자로 입력하세요.')
+  if(original!==r.name||!history.includes(r))return text('recordError','기록이 변경됐습니다. 창을 닫고 다시 확인하세요.')
+  if(name===r.name)return closeDialog(dialog)
+  save.disabled=true
+  try{await editRecord(r,target,name);closeDialog(dialog)}
+  catch{text('recordError',failure);save.disabled=false}
+ }
+ showDialog(dialog);input.select()
+}
+$('cancelRecord').onclick=()=>closeDialog($('recordEditor'))
+$('recordEditor').onclose=()=>{$('recordForm').onsubmit=null}
 function recordActions(r,incomplete){
  const mass=r.seq!=null&&archiveWeight(r)
  const canImport=!incomplete&&mass?.source==='final'&&r.final>0&&r.points.length>=10
@@ -440,6 +546,7 @@ function recordActions(r,incomplete){
  return (note?'<p class="sub">'+note+'</p>':'')+
   '<div class="detailActions"><button type="button" class="action" data-from-shot '+(incomplete?'disabled':'')+'>'+icon('plus')+'프로필로 만들기</button>'+
   measurementButton('json',incomplete)+
+  (r.seq==null?'<button type="button" class="soft" id="renameRecord">이름 변경</button><button type="button" class="soft remove" id="deleteRecord">기록 삭제</button>':'')+
   (ondo.linked()&&!incomplete?'<button class="soft" type="button" id="ondoSend">ondocoffee에 보내기</button>':'')+
   (canImport?'<button type="button" class="soft" data-load-weight>무게 곡선 불러오기</button><input id="weightFile" type="file" hidden accept=".json,application/json">':'')+
   '</div><p id="recordNotice" role="status"></p>'

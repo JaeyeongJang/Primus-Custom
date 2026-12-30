@@ -2,7 +2,7 @@
 // Never persist the live state, PIN, session, CSRF, or a machine action.
 let installError=''
 let db,owner='',connected=false,problem='',timer,storageError='',ready=false
-let generation=0,rescanAt=0,prefetchAt=0,retryAt=0,lastSaved=0
+let generation=0,rescanAt=0,prefetchAt=0,retryAt=0
 const details=new Map(),checked=new Set(),partial=new Map(),jobs=Object.create(null)
 let channel
 const jobKey=(b,i)=>(b?'b':'e')+i
@@ -75,7 +75,6 @@ async function restore(){
  if(!owner)return
  if(items.has('restored-pi'))showFixedPI(items.get('restored-pi'))
  if(validSettings(items.get('restored-settings')))showRestoredSettings(items.get('restored-settings'))
- lastSaved=items.get('time')||0
  profiles=items.get('profiles');selected=profiles?.cur
  br=items.get('brew');preset=br?.cur
  for(const [k,v] of items){
@@ -96,11 +95,10 @@ async function cacheItem(key,value){
   const archive=key.startsWith('record:')
   const snapshot=archive?null:JSON.stringify(value)
   if(!archive&&snapshots.get(key)===snapshot)return
-  const time=Date.now()
   await transaction((s,t)=>{
    s.get('owner').onsuccess=e=>{
     if(e.target.result!==owner)return t.abort()
-    const put=()=>{s.put(value,key);s.put(time,'time')}
+    const put=()=>s.put(value,key)
     // Another tab may have attached a JSON curve while this tab was
     // downloading pages. Preserve it only for the exact same legacy shot.
     if(!archive||value.machineWeight||value.localGrams)return put()
@@ -114,7 +112,6 @@ async function cacheItem(key,value){
     }
    }
   })
-  lastSaved=time
   if(archive)ondo.saved(value)
   if(!archive)snapshots.set(key,snapshot)
  }catch{storeError()}
@@ -194,6 +191,7 @@ function disconnect(){
  preheatETA(null);text('eta','')
  if(tab==='home'&&$('wideTraces').open)closeDialog($('wideTraces'))
  connected=false;csrf='';info=null
+ text('ack',probeHelp);text('tareMsg','')
  render()
 }
 async function upload(){
@@ -239,7 +237,7 @@ async function upload(){
 }
 $('pending').onclick=async e=>{
  const {discard,retry}=e.target.dataset,key=discard||retry,job=jobs[key]
- if(!job||sending||retry&&!['rejected','uncertain'].includes(jobState(job)))return
+ if(!job||sending||retry&&(!connected||!['rejected','uncertain'].includes(jobState(job))))return
  if(!confirmDialog(job.title+(discard?' 수정본을 이 기기에서 삭제할까요?':' 저장을 다시 시도할까요? 머신의 원본이 바뀌면 중단합니다.')))return
  try{
   await changeJob(key,job,discard?undefined:{...job,state:'waiting'})
@@ -317,20 +315,12 @@ function syncView(){
  ondo.refresh()
  updateScreen()
  const count=Object.keys(jobs).length,offline=!connected,connecting=offline&&!problem
- const machineTab=['home','device'].includes(tab)
- setHidden($('library'),connected||!machineTab)
- for(const name of ['home','device'])setHidden($(name),offline||name!==tab)
- setHidden($('monitor'),offline||tab!=='home')
  setHidden($('openShot'),offline||!run||tab==='home')
  for(const el of document.querySelectorAll('[data-refresh]'))setDisabled(el,offline)
  $('status').classList.toggle('bad',offline&&!connecting)
  text('status',connected?'연결됨 · '+rt+' ms':connecting?'연결 확인 중':'오프라인')
  setHidden($('offline'),connected||!problem)
  html('offline',(problem==='login'?'PIN 로그인이 필요합니다.':problem==='different'?'다른 머신이 감지되어 동기화를 중지했습니다.':'머신에 자동으로 다시 연결합니다.')+' <a href="/a/check.html">연결 확인</a>')
- if(offline){
-  setHidden($('warning'),true)
-  text('footer','Primus Local')
- }
  const records=cloud.filter(r=>r.points).length
  const total=profiles?.list.length||0,n=profiles?.list.filter(p=>details.has(p.i)).length||0
  const inProgress=connected&&(!profiles||!br||scan<20||missingProfile()!=null||records<cloud.length)
@@ -342,15 +332,16 @@ function syncView(){
  text('setupGuide',guide)
  text('syncState',storageError||(count?'수정본 '+count+'개 대기':inProgress?'머신에서 가져오는 중':connecting?'연결 확인 중':offline?'이 기기의 저장본':ready&&owner?'오프라인 사용 가능':installError?'오프라인 준비 미완료':!ready?'오프라인 화면 저장 중':'로컬 연결'))
  text('syncDetail','에스프레소 '+n+'/'+total+' · 브루잉 '+Math.min(3,br?.ps.length||0)+' · 머신 기록 '+records+'건'+(connected&&scan<20?' ('+scan+'/20 슬롯)':'')+' · 실시간 기록 '+history.length+'건')
- if(!connected)text('libraryMsg',connecting?'머신 연결을 확인하고 있습니다. 저장한 프로필과 추출 기록은 지금도 볼 수 있습니다.':!owner&&!history.length?'저장된 기록이 없습니다. 처음에는 머신을 켜고 연결 확인에서 PIN을 입력한 뒤 대시보드를 열어 주세요.':(lastSaved?'최근 저장 '+new Date(lastSaved).toLocaleString('ko-KR')+' · ':'')+'저장한 그래프를 살펴보거나 프로필을 수정하세요. 머신 조작은 연결할 때까지 잠깁니다.')
  const states={review:'이전 버전의 목표 무게가 포함된 수정본입니다. 프로필 편집에서 마지막 단계의 종료 조건과 무게를 확인한 뒤 저장하세요. 자동 전송은 멈췄습니다.',
   waiting:connected?locked()||'저장 순서를 기다리는 중입니다.':'연결되면 설정을 비교한 뒤 전송합니다.',checking:'전송 여부를 머신에서 다시 확인합니다.',uncertain:'저장 결과를 확인할 수 없습니다. 자동 재전송을 중단했습니다.',rejected:'머신에서 저장을 거절했습니다. 설정을 확인하세요.',conflict:'머신에서도 변경됐습니다. 자동 저장을 멈췄습니다. 수정본을 삭제하면 머신 값을 사용합니다.'}
  setHidden($('pending'),!count)
  html('pending',Object.entries(jobs).map(([k,j])=>'<article><b>'+esc(j.title)+'</b><p>'+esc(states[jobState(j)])+'</p>'+comparison(j)+
  (['rejected','uncertain'].includes(jobState(j))?'<button data-retry="'+esc(k)+'">다시 시도</button>':'')+
  '<button data-discard="'+esc(k)+'">수정본 삭제</button></article>').join(''))
- for(const btn of $('pending').querySelectorAll('button'))setDisabled(btn,sending)
- setDisabled($('syncNow'),sending)
+ for(const btn of $('pending').querySelectorAll('button'))setDisabled(btn,sending||offline&&btn.hasAttribute('data-retry'))
+ setDisabled($('syncNow'),sending||offline)
+ setDisabled($('retryInstall'),offline)
+ setDisabled($('sendSettings'),sending||offline)
  setDisabled($('eraseLocal'),sending)
 }
 function startInstall(){
@@ -392,6 +383,7 @@ function wake(){
  if(!busy){clearTimeout(timer);poll()}
 }
 $('syncNow').onclick=()=>{
+ if(!connected||sending)return
  checked.clear();resetArchive();due.prof=due.info=due.brew=due.detail=retryAt=prefetchAt=0
  wake()
 }
@@ -404,6 +396,7 @@ $('syncNow').onclick=()=>{
  if(db&&window.BroadcastChannel){
   channel=new BroadcastChannel('primus-profile-updates')
   channel.onmessage=async({data:key})=>{
+   if(Array.isArray(key?.recordEdits)){applyRecordEdits(key.recordEdits);return}
    if(key==='ondo-link'){ondo.reload();return}
    if(/^recipe:[0-9a-f]{24}$/.test(key)){
     try{
@@ -433,7 +426,7 @@ $('syncNow').onclick=()=>{
  window.addEventListener('online',()=>{missed=0;urgent=true;wake()})
  window.addEventListener('pagehide',()=>{leaving=true;clearTimeout(timer);activeRead?.abort();activeLive?.abort()})
  window.addEventListener('pageshow',e=>{
-  if(e.persisted){leaving=false;connected=false;csrf='';refreshControls()}
+  if(e.persisted){leaving=false;disconnect()}
   wake()
  })
  window.addEventListener('offline',()=>{problem='network';disconnect()})

@@ -189,7 +189,7 @@ def exercise(browser,s):
     s.server_close()
     p.goto(origin+'/a/primus.html')
     wait('ready&&db&&recipes.size===2&&history.length===1&&!connected')
-    assert 'LOCAL 1.0' in p.locator('#library .eyebrow').text_content()
+    assert 'LOCAL 1.0' in p.locator('#home .eyebrow').text_content()
     check('1.0')
     assert s.posts==0 and not errors,(s.posts,errors)
     print('PASS',browser.browser_type.name,'offline after power off, both public pages and manifest verified')

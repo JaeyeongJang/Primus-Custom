@@ -121,7 +121,7 @@ function controlStatus(a,access,known){
   ['보일러 예열',fresh?on(l.heat):'—'],['스팀 예열',fresh?on(l.steam):'—']]
  if(c)data.push(['최근 요청',c.name],['머신 응답',c.receipt],
   ['제어기 확인',check+(c.confirmed&&num(c.elapsed)?' · '+c.elapsed+' ms':'')])
- html('controlRows',rows(data))
+ html('controlRows',rows(connected?data:data.map(([name])=>[name,'-'])))
  text('controlReason',alert?manualStop:!fresh?'머신에서 현재 상태를 확인하세요.':
   !access?l.pair?'LCD에서 기기 승인을 기다리고 있어요.':l.client?'LCD에서 원격 조작 허용 여부를 확인하세요.':'LCD에서 이 기기를 승인하세요.':
   l.err?lErrors(l.err):l.slp?'LCD를 켜 주세요.':!a.active&&l.scr!==1?'추출을 시작하려면 LCD 홈으로 돌아가세요.':

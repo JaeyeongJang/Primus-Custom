@@ -166,13 +166,13 @@ def exercise(engine):
         expect(p.locator('#msg')).to_contain_text('다시 연결')
         expect(p.locator('#login')).to_be_hidden()
         p.click('#savedLink')
-        expect(p.locator('#library')).to_be_visible()
+        expect(p.locator('#home')).to_be_visible()
         p.click('nav [data-tab=history]')
         expect(p.locator('#record')).to_contain_text('185개')
         assert p.locator('#record svg').count()
         for path in ['/a/check.html?v=19','/a/primus.html?v=19','/a/']:
             p.goto(origin+path)
-            expect(p.locator('#savedLink' if 'check' in path else '#library')).to_be_visible()
+            expect(p.locator('#savedLink' if 'check' in path else '#home')).to_be_visible()
         assert p.evaluate("navigator.onLine")
         assert p.evaluate("""async()=>{const c=await caches.open((await caches.keys())[0]);
           return (await c.keys()).map(r=>r.url).sort()}""")==sorted(
@@ -183,7 +183,7 @@ def exercise(engine):
         assert p.evaluate('''async()=>{const c=await caches.open((await caches.keys())[0]);
           return c.delete('/a/check.html')}''')
         p.goto(check)
-        expect(p.locator('#library')).to_be_visible()
+        expect(p.locator('#home')).to_be_visible()
         expect(p.locator('#retryInstall')).to_be_visible()
         p.click('nav [data-tab=history]')
         expect(p.locator('#record')).to_contain_text('185개')

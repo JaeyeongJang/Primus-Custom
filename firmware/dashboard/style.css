@@ -75,13 +75,12 @@ aside{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .probes{gap:6px}
 .probes button{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--bg);font-size:13px;color:var(--coffee);min-height:44px;border-radius:7px;padding:6px 14px}
 [role=status]:not(:empty),#sendResult:not(:empty),#feedback:not(:empty){margin-top:10px;font-weight:700;color:var(--coffee);font-size:13px}
-#saved:not(:empty),.warn,#library,#pending article,#openShot{margin-top:20px}
+#saved:not(:empty),.warn,#pending article,#openShot{margin-top:20px}
 #saved:not(:empty),.warn{padding:13px 16px;border-radius:var(--control-radius);background:#e4e8db;color:#425338}
 .warn,#feedback:not(:empty),#sendResult:not(:empty){color:#9b4027;background:#faeade}
 a:hover,.warn a,footer a{text-decoration:underline;text-underline-offset:3px}
 footer a,.warn a{display:inline-flex;align-items:center;min-height:40px}
 .warn a{vertical-align:middle;margin-block:-9px}
-#library{font-family:var(--font);padding:32px}#library h1{margin:10px 0 6px}#library .tools{margin-top:24px}
 #pending article{border-color:#d8c6ad}
 #pending p{margin:6px 0}#pending button{color:var(--coffee);padding:8px 8px 8px 0}
 #syncbar{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
@@ -218,7 +217,9 @@ legend{padding:0 6px;color:var(--coffee);font-weight:700;font-size:13px}
 .dropStep:not(:disabled):hover{background:#f9ebe3}
 #add{width:100%}
 #feedback:not(:empty),#sendResult:not(:empty){border-radius:5px;padding:9px}
-#transfer{width:530px}
+#recordEditor,#transfer{width:530px}
+#recordEditor label{display:block;margin:18px 0}
+#recordName{display:block;width:100%;margin-top:8px}
 #transferInfo{margin:18px 0}
 #transferInfo h3{font-size:20px}
 #transferInfo .sub{margin-top:6px}
@@ -272,7 +273,6 @@ legend{padding:0 6px;color:var(--coffee);font-weight:700;font-size:13px}
  .detailActions .soft{flex:1}
  .legend{gap:6px 12px;font-size:11px}
  th,td{padding:10px 4px;font-size:12px}
- #library{padding:18px}#library .action{width:100%}#library .soft{flex:1}
  dialog form{padding:0 16px}
  .dialogHeading,.dialogFoot{padding:12px 0}
  .dialogFoot{flex-wrap:wrap;gap:8px}

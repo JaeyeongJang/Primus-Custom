@@ -156,7 +156,8 @@ def exercise(pw, machine, proxy, profile):
     assert machine.posts==2
     machine.dev='ffeeddcc99887766'
     machine.temp=96
-    p.click('#syncNow')
+    expect(p.locator('#syncNow')).to_be_disabled()
+    p.evaluate("window.dispatchEvent(new Event('online'))")
     wait("jobs.b2?.state==='conflict'")
     p.click("#pending summary")
     expect(p.locator("#pending table")).to_contain_text("96")

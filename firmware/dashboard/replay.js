@@ -111,7 +111,7 @@ function describeRecordSteps(r,k,peak){
  const d=draft.base
  const note=['실측 '+kindLabel(d)+' 기준']
  if(infusionEnd(r)||r.piSamples>0||r.flags?.[0]&128)note.push('프리인퓨전 구간은 단계에 포함했습니다.')
- if(r.smart||r.name==='스마트 추출')note.push('스마트 보정은 적용되지 않습니다.')
+ if(r.smart||(r.originalName??r.name)==='스마트 추출')note.push('스마트 보정은 적용되지 않습니다.')
  if(peak>d.mhi)note.push('프로필 상한은 '+d.mhi+' '+unit(k)+'입니다.')
  if(r.partial)note.push('수신된 구간만 반영했습니다.')
  text('recordBasis',note.join(' · '))
