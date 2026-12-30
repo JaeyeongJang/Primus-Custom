@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.25 · KD360X 자동 업데이트
+## 0.26 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.26/README.md) · [BIN](firmware/v0.26/Primus-Local-v0.26-KD360X-test.bin) · [SHA-256](firmware/v0.26/Primus-Local-v0.26-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.26)
+
+**실물 검증 전 시험판입니다.** 보일러와 스팀 예열을 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트**에서 0.26을 승인하세요. 빌드는 **20261230_19_3_T**입니다. 0.23 이하는 먼저 0.24를 설치하세요.
+
+- 실시간 상태를 WSS로 전송하고 추출·정지 명령과 그래프 갱신을 우선합니다. 기존 주소, 인증서와 오프라인 기능을 유지합니다.
+- WSS 연결이 끊기면 HTTPS로 상태를 다시 조회합니다. 웹의 **머신 정보 → 연결 상태**에서 수신 방식과 응답 시간을 확인하세요.
+
+## 0.25 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.25/README.md) · [BIN](firmware/v0.25/Primus-Local-v0.25-KD360X-test.bin) · [SHA-256](firmware/v0.25/Primus-Local-v0.25-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.25)
 
