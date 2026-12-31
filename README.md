@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.30 · KD360X 자동 업데이트
+## 0.31 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.31/README.md) · [BIN](firmware/v0.31/Primus-Local-v0.31-KD360X-test.bin) · [SHA-256](firmware/v0.31/Primus-Local-v0.31-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.31)
+
+**실물 검증 전 시험판입니다.** 예열을 모두 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트 → 목록 불러오기**에서 0.31을 선택하고 승인하세요. 빌드는 **20261231_24_1_T**입니다. 0.13–0.23에서는 0.24를 먼저 설치하세요.
+
+- iPad 추출 화면에서 그래프, 머신 제어와 저울을 함께 보고, 에스프레소와 브루잉별로 기준 추출을 지정해 비교할 수 있습니다.
+- 스팀과 추출 또는 출수를 함께 사용할 수 있습니다. 작동 중인 버튼을 다시 누르면 해당 동작만 정지합니다. 웹이 응답하지 않으면 머신에서 직접 정지하세요.
+
+## 0.30 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.30/README.md) · [BIN](firmware/v0.30/Primus-Local-v0.30-KD360X-test.bin) · [SHA-256](firmware/v0.30/Primus-Local-v0.30-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.30)
 
