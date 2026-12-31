@@ -152,11 +152,13 @@ footer{border-top:1px solid var(--line);padding:20px 0 30px;font-size:12px;color
 .detailBox :is(#detail,#preset)>.flex:first-child{flex-direction:column-reverse;align-items:flex-start;gap:14px}
 .detailBox .pill,.recordTop .pill{border-radius:6px;min-height:30px;padding:4px 9px;font-size:13px}
 .recordTop .pill{color:var(--coffee);font-size:14px;padding:0 10px}
-.recordTop{gap:8px;margin-bottom:14px;justify-content:flex-start;min-height:38px}
+.recordTop{--record-height:40px;gap:8px;margin-bottom:14px;justify-content:flex-start;min-height:var(--record-height)}
+.recordTop :is(.pill,.origin,#pinShot){height:var(--record-height);min-height:var(--record-height);justify-content:center}
+@media(max-width:540px){.recordTop{--record-height:38px}}
 .origin{display:inline-flex;align-items:center;flex:none;border-radius:3px;font-weight:600;line-height:1;padding:0 6px;font-size:12px;height:22px;vertical-align:middle;margin-right:8px}
 .origin.local{background:#e4ece0;color:#51623c}
 .origin.machine{background:#e1ecf1;color:#326682}
-.recordTop .origin{height:30px;margin:0;padding:0 9px;border-radius:6px;font-size:13px;font-weight:700}
+.recordTop .origin{margin:0;padding:0 9px;border-radius:6px;font-size:13px;font-weight:700}
 .recordEdits{display:flex;gap:4px;margin-left:auto;color:var(--secondary)}
 .recordEdits button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 7px;border-radius:var(--control-radius);font-size:13px;font-weight:400}
 @media(hover:hover){

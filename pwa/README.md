@@ -1,6 +1,12 @@
-# Primus Local 0.17–0.31 · KD360X
+# Primus Local 0.17–0.32 · KD360X
 
-[0.31](../firmware/v0.31/README.md), [0.30](../firmware/v0.30/README.md), [0.29](../firmware/v0.29/README.md), [0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+[0.32](../firmware/v0.32/README.md), [0.31](../firmware/v0.31/README.md), [0.30](../firmware/v0.30/README.md), [0.29](../firmware/v0.29/README.md), [0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+
+## 0.32 · LCD 모드에 따른 웹 제어
+
+- **머신 제어**의 추출 버튼은 LCD 홈에서는 선택한 에스프레소 프로필을, 스마트 추출과 브루잉 준비 화면에서는 해당 목표와 프리셋을 사용합니다. 에스프레소와 스마트 추출 결과 화면에서 같은 모드로 다시 시작할 수 있습니다.
+- 스마트 추출에는 저울이 필요합니다. 시간과 무게 목표가 모두 꺼져 있으면 LCD에서 직접 시작하세요. 명령을 보낸 뒤 모드, 스마트 목표 또는 브루잉 프리셋이 바뀌면 머신이 이전 시작 요청을 거절합니다. 패들은 직접 조작하세요.
+- 캐시된 웹에서 머신이 오프라인이어도 **추출 화면**을 열 수 있습니다. 재연결 전에는 실시간 수치가 비어 있고 조작 버튼이 비활성화됩니다. 추출 기록의 태그와 **기준 지정** 버튼 높이도 맞췄습니다.
 
 ## 0.31 · 추출 화면과 동시 조작
 

@@ -34,7 +34,7 @@
 @media(max-width:540px){
  #monitor>.flex>.tools{margin-left:auto}
  .shotReports table{font-size:12px}
- #pinShot{min-height:38px;padding-inline:7px}
+ #pinShot{padding-inline:7px}
  .shotReports .row b{margin-left:auto}
 }
 #pace{margin:0 0 12px;font-variant-numeric:tabular-nums}

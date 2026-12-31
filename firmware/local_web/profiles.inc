@@ -11,6 +11,33 @@ static const char *pl_screen_reason(void)
     return NULL;
 }
 
+/* A shot key is bound to the visible LCD mode. Never map a paddle
+ * result, editor, settings screen or a confirmation to a profile start. */
+static bool pl_control_page(void){
+    return cur==M_HOME||cur==M_BREW||cur==M_SMART||cur==M_BREWING;
+}
+unsigned pl_start_op(void){
+    if(cur==M_BREWING)return PL_OP_BREW;
+    if(cur==M_SMART)return PL_OP_SMART;
+    if(cur==M_BREW){
+        if(ctrl_status()->paddle_mode)return 0;
+        return ctrl_repeat_smart()?PL_OP_SMART:PL_OP_PROFILE;
+    }
+    return cur==M_HOME?PL_OP_PROFILE:0;
+}
+uint32_t pl_start_plan(void){
+    unsigned op=pl_start_op();
+    if(op==PL_OP_SMART){
+        const float goals[]={pl_targets,g_prefs.sm_s,g_prefs.sm_g};
+        return pl_revision(op,goals,sizeof goals);
+    }
+    if(op==PL_OP_BREW){
+        int i=g_prefs.br_preset;
+        return i>=0&&i<3?pl_revision(pl_brew_rev(i),&i,sizeof i):0;
+    }
+    return op;
+}
+
 const char *pl_start_reason(void)
 {
     const char *reason = pl_screen_reason();
@@ -20,13 +47,19 @@ const char *pl_start_reason(void)
     if (page == M_BREWING) {
         float w;
         if (bw_st == 1) return "이미 브루잉 중입니다";
+        if (bw_st >= 2) return "LCD에서 브루잉 준비 화면으로 돌아가세요";
         if (s->state == MS_STANDBY) return "기계가 대기 중입니다. 기계 화면을 눌러 깨워 주세요";
         if (!mk_scale_weight(&w) && !mk_scale_time_only()) return "저울을 연결해 주세요";
         if (s->act != ACT_NONE) return "다른 동작 중입니다";
         if (s->state != MS_READY || !ctrl_paddle_at_zero()) return "예열 · 패들 원위치 확인";
         return NULL;
     }
-    if (page != M_HOME) return "기계 화면이 홈이 아닙니다";
+    if (pl_start_op()==PL_OP_SMART) {
+        float g;
+        if (!pl_targets) return "시간과 무게 목표가 모두 꺼져 있어 LCD에서 직접 시작하세요";
+        if (g_prefs.scale_off || !mk_scale_weight(&g) || !isfinite(g)) return "스마트 추출은 저울 연결이 필요합니다";
+    } else if (page != M_HOME && pl_start_op()!=PL_OP_PROFILE)
+        return "LCD에서 추출할 모드를 선택하세요";
     if (s->state == MS_STANDBY) return "기계가 대기 중입니다. 기계 화면을 눌러 깨워 주세요";
     if (s->act == ACT_BREW) return "이미 추출 중입니다";
     if (s->act != ACT_NONE) return "다른 동작 중입니다";
@@ -53,7 +86,7 @@ static bool pl_action_writable(const char **why, bool tare)
     *why = pl_screen_reason();
     if (*why) return false;
     const ctrl_status_t *s = ctrl_status();
-    if (cur != M_HOME || ui_naoken_web_sleep() || hal_touch_count() ||
+    if ((tare ? !pl_control_page() : cur != M_HOME) || ui_naoken_web_sleep() || hal_touch_count() ||
         (s->act != ACT_NONE && !(tare && (s->act==ACT_FLUSH || s->act==ACT_HOTWATER))) ||
         (!tare && ctrl_steam_running()) || ctrl_auto_zero_wait() || !s->link_ok || s->err ||
         s->state == MS_STANDBY || bw_st == 1) {

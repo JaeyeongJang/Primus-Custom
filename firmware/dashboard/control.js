@@ -76,13 +76,14 @@ function checkController(serial,started){
  const heat={heat:['heat',1],hoff:['heat',0],sheat:['steam',1],shoff:['steam',0]}[op]
  const startedDose=!!doseFor(op)&&doseFor(op).id===c.id
  const seen=c.stop?stopped:heat?Number(live[heat[0]])===heat[1]:
-  op==='shot'?a.shot&&!live.zero_wait:op==='steam'?a.steam&&a.aux!=='purge':startedDose
+  isExtractionStart(op)?a.shot&&!live.zero_wait&&(op==='brew'?live.scr===3&&live.brief?.st===1:
+   live.scr!==3&&(op!=='smart'||live.start_op==='smart')):op==='steam'?a.steam&&a.aux!=='purge':startedDose
  if(c.stop&&!seen){
   c.uncertain=true
   return
  }
  if(!c.stop&&!seen&&!reboot){
-  if(op==='shot'&&live.zero_wait){c.state='영점 조정 중';return}
+  if(isExtractionStart(op)&&live.zero_wait){c.state='영점 조정 중';return}
   // A very short dose can finish between polls. Do not claim its start.
   if(op in doseFields&&c.ack&&!doseFor(op))c.state='접수 · 현재 종료'
   else if(performance.now()-c.start<2500)return
@@ -117,7 +118,7 @@ function controlStatus(a,access,known){
  if(!$('controlDetails').open)return
  const ready=(bit,active)=>!fresh?'확인 중':active?'작동 중':!access?'조작 제한':l.ops&bit?'준비됨':'대기'
  const data=[['이 기기',permission],['머신 상태',status],
-  ['추출',ready(1,a.shot)],['스팀 분사',ready(4,a.steam)],
+  [motionNames[lcdStart()],ready(operationBits[lcdStart()],a.shot)],['스팀 분사',ready(4,a.steam)],
   ['물흘리기',ready(32,a.water==='flush')],['온수',ready(64,a.water==='hot')],
   ['보일러 예열',fresh?on(l.heat):'—'],['스팀 예열',fresh?on(l.steam):'—']]
  if(c)data.push(['최근 요청',c.name],['머신 응답',c.receipt],
@@ -125,8 +126,8 @@ function controlStatus(a,access,known){
  html('controlRows',rows(connected?data:data.map(([name])=>[name,'-'])))
  text('controlReason',alert?manualStop:!fresh?'머신에서 현재 상태를 확인하세요.':
   !access?l.pair?'LCD에서 기기 승인을 기다리고 있어요.':l.client?'LCD에서 원격 조작 허용 여부를 확인하세요.':'LCD에서 이 기기를 승인하세요.':
-  l.err?lErrors(l.err):l.slp?'LCD를 켜 주세요.':!a.active&&l.scr!==1?'추출을 시작하려면 LCD 홈으로 돌아가세요.':
+  l.err?lErrors(l.err):l.slp?'LCD를 켜 주세요.':!a.active&&l.scr!==1&&l.scr!==2&&!l.start_op?'LCD에서 추출할 모드를 선택하세요.':
   !a.active&&!l.heat?'보일러 예열이 꺼져 있습니다.':l.state===2?'예열 중입니다.':
-  !a.active&&!(l.ops&1)?l.nw||'LCD의 추출 준비 상태를 확인하세요.':'')
+  !a.active&&!(l.ops&operationBits[lcdStart()])?l.nw||'LCD의 추출 준비 상태를 확인하세요.':'')
 }
 $('controlDetails').ontoggle=()=>machineControls()

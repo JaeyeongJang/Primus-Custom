@@ -92,7 +92,7 @@ static const char *pl_reading(const ctrl_status_t *s,int i){
 static bool pl_ready(void){
     const ctrl_status_t *s=ctrl_status();
     return s->link_ok&&!s->err&&s->act==ACT_NONE&&s->state==MS_READY&&
-           ctrl_paddle_at_zero()&&g_prefs.heat_on&&!ctrl_steam_running();
+           ctrl_paddle_at_zero()&&g_prefs.heat_on;
 }
 static void keycap(int x,int y,int r,int kind,bool active){
     unsigned c=kind==1&&nk_th()==6?0xffbb8d:GOLD;

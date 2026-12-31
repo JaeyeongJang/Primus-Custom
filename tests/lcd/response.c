@@ -68,8 +68,9 @@ void response_test(void)
             if(smart) {
                 int result=mk_smart_step(&SM,t_now,20000+(i+1)*100-80,mass,S.pressure,S.flow);
                 if(result!=1){fprintf(stderr,"model stop %d\n",result);assert(result==2);return;}
-                sm_drop=SM.w_step>=.3f; target=SM.flow;
-                cmd=pl_smart_drive(target,SM.cap);
+                sm_drop=SM.w_step>=.3f; S.setpoint=SM.flow;
+                cmd=pl_smart_drive(S.setpoint,SM.cap);
+                target=S.setpoint; /* effective target after Smart pressure compensation */
             }else if(profile)cmd=pump_pres_drive(target,true);
             else if(manual){S.paddle=target/9;cmd=pad_pres_183(target,.02f);}
             else if(brew) {

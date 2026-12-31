@@ -104,6 +104,12 @@ def exercise(browser, out, traces):
     page.click('[data-record="2"]')
     wait("archive?.smart&&archive?.outcome?.status==='stable'")
     expect(page.locator('#record .smartAnalysis')).to_contain_text('예측 정지')
+    for width,height in [(1180,820),(820,1180)]:
+        page.set_viewport_size({'width':width,'height':height})
+        sizes=page.locator('.recordTop :is(.origin.machine,#pinShot)').evaluate_all('xs=>xs.map(x=>x.offsetHeight)')
+        assert sizes==[40,40],sizes
+    snap('machine-tags','.recordTop')
+    page.set_viewport_size({'width':1370,'height':1150})
     with page.expect_download() as download:page.click('[data-save=json]')
     archived=json.loads(download.value.path().read_text())
     assert 'pump_cmd_pct' not in archived['columns']

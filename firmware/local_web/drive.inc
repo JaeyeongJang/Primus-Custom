@@ -75,6 +75,8 @@ static void pl_write_wand(wb_t *b)
     const pl_wand_batch_t *w=&Q.wand;
     put(b,",\"board_ms\":%lu,\"pump_cmd\":%u",(unsigned long)Q.board_ms,Q.pump_cmd);
     put(b,",\"ops\":%u,\"ticket\":\"%08lx\",\"purge_ds\":%u",Q.ops,(unsigned long)Q.ticket,Q.purge_ds);
+    if(Q.start_op==PL_OP_SMART||Q.start_op==PL_OP_BREW)
+        put(b,",\"start_op\":\"%s\",\"plan\":%lu",Q.start_op==PL_OP_SMART?"smart":"brew",(unsigned long)Q.plan);
     if(Q.pairing){
         put(b,",\"client\":%u",Q.device_code);
         if(Q.request_code)put(b,",\"pair\":%u",Q.request_code);

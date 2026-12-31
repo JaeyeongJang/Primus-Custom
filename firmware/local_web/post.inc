@@ -172,19 +172,21 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
             strcpy(Q.c_cmd,cmd);strcpy(Q.c_code,"accepted");
             return;
         }
-        static const char *const names[]={"shot","stop","steam","purge","soff","flush","hot","heat","sheat","hoff","shoff","brewoff"};
+        static const char *const names[]={"shot","stop","steam","purge","soff","flush","hot","heat","sheat","hoff","shoff","brewoff","smart","brew"};
         for(unsigned i=0;i<sizeof names/sizeof *names;i++){
             unsigned op=1u<<i;
             bool stop=op==2||op==16||op==2048;
+            bool start=op==PL_OP_PROFILE||op==PL_OP_SMART||op==PL_OP_BREW;
             /* Independent repeat protection for the pump and steam wand. */
             uint32_t *last=(op==4||op==8||op==16)?&se->wand_ms:
-                (op==1||op==32||op==64||op==2048)?&se->pump_ms:&se->cmd_ms;
+                (start||op==32||op==64||op==2048)?&se->pump_ms:&se->cmd_ms;
             char expected[80];
             for(int k=0;k<2;k++){
                 uint32_t id=stop?0:se->tickets[k].id;
                 snprintf(expected,sizeof expected,"{\"pl\":23,\"cmd\":\"%s\",\"v\":0,\"rev\":\"%08lx\"}",names[i],(unsigned long)id);
                 if(strcmp(body,expected))continue;
                 if(!stop&&(!id||now-se->tickets[k].issued>2500u||
+                   (start&&se->tickets[k].plan!=pl_start_plan())||
                    se->tickets[k].profile!=g_prefs.profile||!(se->tickets[k].ops&op)||
                    (*last&&now-*last<RM_GAP_MS)||(se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS))){
                     Q.kind=R_CTL_DENY;strcpy(Q.c_code,"busy");return;

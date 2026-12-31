@@ -173,25 +173,29 @@
   steam_power:5,brightness:80,auto_off_min:30,auto_off_heat:1,flush_s:4,hot_water_ml:150,pump_react:1,sm_goals:3,sm_s:30,sm_g:36,
   duty_hw:24,duty_st:14,duty_gp:22,amps:4,pump_out:0,paddle:0,heap:95536,heapMin:86232,psram:4952273,allow_heat:1,allow_hydraulics:1})
  const zeroing=()=>active==='running'&&Date.now()<started
- function start(){
+ let lcdMode='shot',shotMode='shot'
+ const startBit=()=>({shot:1,smart:4096,brew:8192})[lcdMode]
+ function start(mode=tab==='brew'?'brew':lcdMode){
   if(!online||active==='ended')return
   if(zeroing()){
    clearTimeout(zeroTimer)
-   active='';el('demoShot').textContent='추출 시연';el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=false
+   active='';el('demoShot').textContent='추출 시연';el('demoLcd').disabled=el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=false
    wake();return
   }
   if(active==='running'){finishDemo();wake();return}
-  brewMode=tab==='brew'
+  shotMode=mode
+  brewMode=mode==='brew'
   if(brewMode){
    const p=activeB()
    endAt=Math.max(...p.g.map((g,i)=>p.s[i]+g/p.f[i]))
   }else{
-   trace=simulate(activeE())
+   // Smart preview uses an example trace, never real controller feedback.
+   trace=simulate(mode==='smart'?profile('스마트 추출',0):activeE())
    endAt=trace.at(-1)[0]
   }
   // Simulate a steady cup, one tare, then the machine's clock reset. The
   // scale reports gross mass if automatic zero is disabled. Shot mass is net.
-  el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=true
+  el('demoLcd').disabled=el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=true
   const wait=state.autoTare&&(brewMode||activeE().sc)
   demoDrive++
   started=Date.now()+(wait?1600:0)
@@ -211,7 +215,7 @@
   setTimeout(()=>{
    weight+=brewMode?brewData().got:trace[Math.floor(frozen*10)]?.[3]||0
    active=''
-   el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online
+   el('demoLcd').disabled=el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online
    el('demoShot').disabled=!online
    el('demoShot').textContent=tab==='brew'?'브루잉 시연':'추출 시연'
    wake()
@@ -225,6 +229,7 @@
   const rows=trace.slice(from,from+count),raw={from,n:rows.length}
   ;['p','f','w','sp'].forEach((key,k)=>raw[key]=rows.map(p=>Math.round(p[k+1]*100)))
   raw.spk=rows.map(p=>p[5])
+  if(shotMode==='smart')raw.smart=rows.map(p=>[Math.round(p[1]*6),90,p[3]>0?2:1])
   return raw
  }
  let warmStart=0,boilerOn=true,steamOn=true,boilerStart=0,steamStart=0
@@ -293,8 +298,8 @@
    bits|=512|(steamOn?1024:256)
   }
   if(!warmStart&&!boilerStart&&boilerOn){
-   if(!steaming&&steamOn&&!steamStart&&!zeroing()&&(!active||!brewMode))bits|=12
-   if(!active&&!water)bits|=1|32|64
+   if(!steaming&&steamOn&&!steamStart&&!zeroing())bits|=12
+   if(!active&&!water)bits|=startBit()|32|64
   }
   return bits
  }
@@ -333,7 +338,14 @@
   l.board_ms=l.uptime_ms;l.pump_cmd=l.act===1?35:0
   if(pendingCode&&Date.now()>=expires)deviceList()
   l.client=state.client;l.pair=pendingCode||undefined
-  l.ctl=+!!state.client;l.ops=l.ctl?machineOps():0;l.rdy=!!(machineOps()&1);l.ticket='00000001';l.purge_ds=purgeDs
+  l.ctl=+!!state.client;l.ops=l.ctl?machineOps():0;l.rdy=!!(machineOps()&startBit());l.ticket='00000001';l.purge_ds=purgeDs
+  const mode=active?shotMode:lcdMode
+  if(mode!=='shot'){
+   l.start_op=mode
+   l.plan=mode==='smart'?1:state.preset+2
+   if(!active)l.scr=mode==='smart'?0:3
+   if(mode==='brew'&&!l.brief)l.brief={...brewData(),ps:undefined,rev:activeB().rev}
+  }
   l.wand={boot,from,total:steamRows.length,ok:1,rows:steamRows.slice(from,from+20)}
   if(active)l.drive={id:demoDrive,origin_ms:1450000+started-uptime,previewRate:brewMode?4:1,from:0,total:0,ok:1,rows:[],brew:+brewMode,running:+(active==='running')}
   if(active&&!brewMode)l.drive.profile={cur:state.selected,rev:activeE().rev}
@@ -395,7 +407,7 @@
     if(wandTimer&&!closedAt)sampleWand(true)
     if(cmd==='stop'&&water)waterEnd()
     if(cmd==='stop'&&active==='running')start()
-   }else if(cmd==='shot'&&(bits&1))start()
+   }else if(cmd===lcdMode&&(bits&startBit()))start(cmd)
    else if(cmd==='flush'&&(bits&32))waterStart(false)
    else if(cmd==='hot'&&(bits&64))waterStart(true)
    else if(cmd==='heat'&&(bits&128)){boilerOn=true;boilerStart=Date.now()}
@@ -485,6 +497,12 @@
   el('demoHeat').textContent=warmStart?'예열 종료':'예열 시연'
   wake()
  }
+ el('demoLcd').onclick=()=>{
+  if(active)return
+  lcdMode={shot:'smart',smart:'brew',brew:'shot'}[lcdMode]
+  el('demoLcd').textContent='LCD · '+(lcdMode==='smart'?'스마트 추출':lcdMode==='brew'?'브루잉':'홈')
+  wake()
+ }
  el('demoShot').onclick=()=>{
   if(water||!boilerOn||boilerStart)return
   warmStart=0;el('demoHeat').textContent='예열 시연';start()
@@ -497,7 +515,7 @@
  }
  el('demoOnline').onclick=()=>{
   online=!online
-  el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online||!!active
+  el('demoLcd').disabled=el('demoReview').disabled=el('demoHeat').disabled=el('demoCup').disabled=!online||!!active
   el('demoShot').disabled=!online||active==='ended'
   el('demoOnline').textContent=online?'연결 끊기':'다시 연결'
   window.dispatchEvent(new Event(online?'online':'offline'))

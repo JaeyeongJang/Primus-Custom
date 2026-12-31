@@ -42,17 +42,19 @@ const char *pl_local_action(const char *cmd, int slot, const char **why)
 /* /live advertises available actions. Recheck everything on the LCD task.
  * 1 = selected espresso profile, 2 = stop all, 4 = steam, 8 = timed steam,
  * 16 = steam stop only, 32 = flush, 64 = hot water,
- * 128/256 = boiler/steam on, 512/1024 = boiler/steam off, 2048 = extraction stop only. */
+ * 128/256 = boiler/steam on, 512/1024 = boiler/steam off, 2048 = extraction stop only,
+ * 4096 = current smart goals, 8192 = current brewing preset. */
 unsigned pl_operations(void){
     const ctrl_status_t *s=ctrl_status();
-    bool shot=s->act==ACT_BREW&&bw_st!=1;
+    bool shot=s->act==ACT_BREW;
     bool water=s->act==ACT_FLUSH||s->act==ACT_HOTWATER;
     unsigned mask=((shot||bw_st==1)?(2|2048):water?2:0)|(ctrl_steam_running()?18:0);
     if(pl_screen_reason()||hal_touch_count()||ui_naoken_web_sleep()||
        !s->have_resp||!s->link_ok||s->err||(s->state!=MS_READY&&s->state!=MS_PREHEAT)||
-       !s->allow_heat||!s->allow_hydraulics||bw_st==1||ctrl_auto_zero_wait())return mask;
-    bool home=cur==M_HOME&&s->act==ACT_NONE&&ctrl_paddle_at_zero();
-    if(home&&!ctrl_steam_running()){
+       !s->allow_heat||!s->allow_hydraulics||!pl_control_page()||ctrl_auto_zero_wait())return mask;
+    /* Between pours the pump can be idle, but the session still owns it. */
+    bool idle=s->act==ACT_NONE&&bw_st!=1&&ctrl_paddle_at_zero();
+    if(idle&&!ctrl_steam_running()){
         if(!g_prefs.heat_on)mask|=128;
         else{
             mask|=512;
@@ -61,13 +63,16 @@ unsigned pl_operations(void){
         }
     }
     if(s->state!=MS_READY||!g_prefs.heat_on)return mask;
-    bool result=cur==M_BREW&&s->act==ACT_NONE&&ctrl_paddle_at_zero();
-    if(home&&ctrl_web_water_ready())mask|=32|64;
-    /* A profile may finish before the wand. Never replace a smart repeat
-       with an unexpected profile or bypass the LCD confirmation. */
-    bool repeat=result&&ctrl_steam_running()&&!ctrl_repeat_smart();
-    if((home||repeat)&&ctrl_web_shot_ready())mask|=1;
-    if((home||(cur==M_HOME&&water)||result||(cur==M_BREW&&shot))&&ctrl_web_steam_ready())mask|=12;
+    if(idle&&ctrl_web_water_ready()){
+        mask|=32|64;
+        unsigned op=pl_start_op();
+        if(op==PL_OP_BREW){
+            if(bw_st==0&&bw_can_start()&&(!bw_t1||hal_millis()-bw_t1>=1500u))mask|=op;
+        }else if(op&&ctrl_web_shot_ready()){
+            if(op!=PL_OP_SMART||(!pl_start_reason()&&!mk_scale_taring()))mask|=op;
+        }
+    }
+    if((idle||shot||water||bw_st==1)&&ctrl_web_steam_ready())mask|=12;
     return mask;
 }
 bool pl_operate(unsigned op,uint32_t *session){
@@ -89,9 +94,16 @@ bool pl_operate(unsigned op,uint32_t *session){
         if(boiler)heat_toggle();else steam_toggle();
         return (boiler?g_prefs.heat_on:g_prefs.steam_on)==on;
     }
-    if(op==1){
-        if(ctrl_key_masked())return false;
-        if(cur==M_BREW)ev_b_again(NULL);else ev_h_play(NULL);
+    if(op==PL_OP_PROFILE||op==PL_OP_SMART||op==PL_OP_BREW){
+        if(op!=pl_start_op()||ctrl_key_masked())return false;
+        pl_local_activity();
+        if(op==PL_OP_BREW){
+            ev_bw_go(NULL);
+            return bw_st==1;
+        }
+        if(cur==M_BREW)ev_b_again(NULL);
+        else if(op==PL_OP_SMART)pl_smart_go(NULL);
+        else ev_h_play(NULL);
         return ctrl_status()->act==ACT_BREW;
     }
     if(op==32||op==64){

@@ -36,6 +36,7 @@ def preview(*, review=False):
 <div id="demo"><b>미리보기 · 가상 머신</b>
 <button id="demoReview" disabled type="button">스마트 결과</button>
 <button id="demoHeat" type="button">예열 시연</button>
+<button id="demoLcd" type="button" title="가상 LCD 모드 전환 · 홈, 스마트 추출, 브루잉">LCD · 홈</button>
 <button id="demoShot" type="button" title="선택한 프로필의 예시 그래프를 표시합니다. 에스프레소는 최대 120초, 브루잉은 4배속으로 시연합니다.">추출 시연</button>
 <button id="demoSteam" type="button">스팀 시연</button>
 <button id="demoFlush" type="button">물흘리기 시연</button>

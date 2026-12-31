@@ -64,6 +64,8 @@ def parts(source, replace):
                 if(Q.scr==3)pl_brew_snapshot(&Q.brief);
                 ctrl_web_aux(&Q.aux);
                 if(Q.aux.op==8)ctrl_web_water_aux(&Q.water_aux);
+                Q.start_op=pl_start_op();
+                Q.plan=pl_start_plan();
                 Q.ops=Q.ctl_ok?pl_operations():0;
                 Q.pairing=bound;
                 Q.paused=nk_mirror_paused();
@@ -71,12 +73,13 @@ def parts(source, replace):
                 Q.request_code=requested(se)?nk_mirror_code(se->client):0;
                 Q.purge_ds=ctrl_purge_ds();
                 if(!se->tickets[0].id||Q.uptime-se->tickets[0].issued>=1200u||
-                   se->tickets[0].profile!=g_prefs.profile||se->tickets[0].ops!=Q.ops){
+                   se->tickets[0].profile!=g_prefs.profile||se->tickets[0].ops!=Q.ops||se->tickets[0].plan!=Q.plan){
                     se->tickets[1]=se->tickets[0];
                     se->tickets[0].id=hal_random_u32()|1u;
                     se->tickets[0].issued=Q.uptime;
                     se->tickets[0].profile=g_prefs.profile;
                     se->tickets[0].ops=Q.ops;
+                    se->tickets[0].plan=Q.plan;
                 }
                 Q.ticket=se->tickets[0].id;
                 qget(rq->query,"wb",did,sizeof did);

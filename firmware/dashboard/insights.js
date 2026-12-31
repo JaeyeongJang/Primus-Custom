@@ -318,9 +318,7 @@ function setShotFocus(on){
  if(on)window.scrollTo(0,0)
 }
 $('focusShot').onclick=()=>setShotFocus(!document.body.classList.contains('shotFocus'))
-function liveReview(current,p,offline){
- if(offline&&document.body.classList.contains('shotFocus'))setShotFocus(false)
- setDisabled($('focusShot'),offline)
+function liveReview(current,p){
  const ref=$('liveTraces')._comparison,items=[]
  if(run&&p&&ref?.points?.length){
   const a=ref.points

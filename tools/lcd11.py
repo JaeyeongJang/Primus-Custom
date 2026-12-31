@@ -287,10 +287,12 @@ static void pl_gp_sync(int id){
         ('hi = flow ? NK_PAD_FMAX : 12.0f,   /* 748: 9.5 = 최대 */ st = flow ? 0.5f : 1.0f',
          'hi = flow ? 9.0f : 12.0f, st = flow ? 0.1f : 1.0f'),
         ('return g_prefs.steam_on ? "스팀 전용" : "머신 대기";','return "머신 대기";'),
+        ('prefs_save(); page_values(M_HOME);\n}\nstatic void steam_toggle(void)',
+         'prefs_save(); page_values(cur);\n}\nstatic void steam_toggle(void)'),
         (('static void steam_toggle(void)', 'static void tw_toggle(void)'),r'''static void steam_toggle(void)
 {
     const ctrl_status_t *s = ctrl_status();
-    if ((cur != M_HOME && !(cur == M_NUM && N.set == set_steam)) ||
+    if ((cur != M_HOME && cur != M_SMART && cur != M_BREWING && cur != M_BREW && !(cur == M_NUM && N.set == set_steam)) ||
         ask_o || so_on || g_nk_safe || ctrl_machine_off_now() || s->act != ACT_NONE ||
         update_status()->st != UPD_IDLE) return;
     if (!g_prefs.steam_on) {

@@ -38,6 +38,9 @@ static inline uint32_t pl_revision(uint32_t rev, const void *data, size_t len)
 uint32_t pl_brew_rev(int slot);
 const char *pl_save_espresso(int slot, pl_espresso_t *profile, const char **why);
 const char *pl_save_brewing(int slot, const pl_brewing_t *profile, const char **why);
+enum { PL_OP_PROFILE=1u, PL_OP_SMART=4096u, PL_OP_BREW=8192u };
+unsigned pl_start_op(void);
+uint32_t pl_start_plan(void);
 unsigned pl_operations(void);
 bool pl_operate(unsigned op, uint32_t *session);
 const char *pl_local_action(const char *cmd, int slot, const char **why);

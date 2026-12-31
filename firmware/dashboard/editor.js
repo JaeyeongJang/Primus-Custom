@@ -7,7 +7,8 @@ function locked(tare=false){
  if(!csrf||!connected||!live||Date.now()-stamp>2600)return '연결과 로그인을 확인해 주세요.'
  if(!hasControl())return live.client?'LCD의 웹 연결에서 원격 조작을 켜세요.':'홈에서 조작을 요청한 뒤 LCD의 허용된 기기에서 승인하세요.'
  if(!info)return '머신 정보를 확인하고 있어요.'
- if(!live.link_ok||live.scr!==1||(live.act&&!(tare&&[2,3,4].includes(live.act)))||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
+ const page=live.scr===1||tare&&(live.scr===2||live.start_op==='smart'||live.start_op==='brew'&&live.brief&&live.brief.st!==1)
+ if(!live.link_ok||!page||(live.act&&!(tare&&[2,3,4].includes(live.act)))||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
  return ''
 }
 function selectionLock(){
@@ -16,8 +17,10 @@ function selectionLock(){
 // Only heater changes require a timed hold. Never queue a start or retry a command.
 const machineKeys=[...document.querySelectorAll('[data-motion],[data-stop]')]
 const cancelMotion=new WeakMap()
-const operationBits={shot:1,brewoff:2048,stop:2,steam:4,purge:8,soff:16,flush:32,hot:64,heat:128,sheat:256,hoff:512,shoff:1024}
-const motionNames={shot:'추출',brewoff:'추출 정지',stop:'전체 정지',steam:'스팀',soff:'스팀 정지',purge:'짧은 스팀',flush:'물흘리기',hot:'온수',heat:'보일러 예열 켜기',sheat:'스팀 예열 켜기',hoff:'보일러 예열 끄기',shoff:'스팀 예열 끄기'}
+const isExtractionStart=op=>op==='shot'||op==='smart'||op==='brew'
+const lcdStart=()=>connected&&isExtractionStart(live?.start_op)?live.start_op:'shot'
+const operationBits={shot:1,smart:4096,brew:8192,brewoff:2048,stop:2,steam:4,purge:8,soff:16,flush:32,hot:64,heat:128,sheat:256,hoff:512,shoff:1024}
+const motionNames={shot:'추출',smart:'스마트 추출',brew:'브루잉',brewoff:'추출 정지',stop:'전체 정지',steam:'스팀',soff:'스팀 정지',purge:'짧은 스팀',flush:'물흘리기',hot:'온수',heat:'보일러 예열 켜기',sheat:'스팀 예열 켜기',hoff:'보일러 예열 끄기',shoff:'스팀 예열 끄기'}
 let motionPending='',motionSequence=0,motionExpiry
 const doseFields={purge:'purgeTime',flush:'flushTime',hot:'hotDose'}
 // The steam valve and the water circuit each have their own stop ID.
@@ -112,7 +115,7 @@ $('pairButton').onclick=async()=>{
 }
 const channelWait={pump:0,wand:0}
 const motionChannel=op=>['steam','purge','soff','endpurge'].includes(op)?'wand':
- ['shot','brewoff','hot','flush','endhot','endflush'].includes(op)?'pump':''
+ ['shot','smart','brew','brewoff','hot','flush','endhot','endflush'].includes(op)?'pump':''
 function motionAvailable(op){
  if(!motionAccess())return false
  if(stopUnverified()&&controlCheck.op==='stop'&&op!=='stop')return false
@@ -122,7 +125,7 @@ function motionAvailable(op){
  if(!boardCurrent(live)||live.err||controlCheck&&!controlCheck.done)return false
  return !document.hidden&&tab==='home'&&Date.now()-stamp<2500&&!sending&&
   !motionPending&&Date.now()>=cooldown&&Date.now()>=(channelWait[motionChannel(op)]||0)&&
-  !(op==='shot'&&tarePending)&&!!(live.ops&operationBits[op])
+  !(isExtractionStart(op)&&(tarePending||op!==lcdStart()))&&!!(live.ops&operationBits[op])
 }
 function machineActivity(){
  const brew=live?.scr===3?(live.brief??br):null
@@ -203,20 +206,20 @@ function machineControls(){
  text('motionState',motionPending?(motionNames[motionPending]||'정지')+' 요청 중':!connected?'연결 대기':fresh<=0?'상태 확인 중':
   !boardCurrent(live)?'메인보드 확인 중':live.pair?'승인 대기':!enabled?(live.paused&&live.client?'조작 일시 중지':'읽기 전용'):
   activity.state?activity.state:
-  !live.heat?'가열 꺼짐':live.state===2?'예열 중':live.ops&1?'추출 준비':live.ops&4?'스팀 준비':'대기')
+  !live.heat?'가열 꺼짐':live.state===2?'예열 중':live.ops&operationBits[lcdStart()]?motionNames[lcdStart()]+' 준비':live.ops&4?'스팀 준비':'대기')
  for(const b of machineKeys){
   const key=b.dataset.motion||b.dataset.stop
   const ending=!!doseFor(key)
   const stopShot=key==='shot'&&shot
   const op=stopShot?(live.ops&operationBits.brewoff?'brewoff':'stop'):
    ending?'end'+key:key==='soff'&&purgeDose?'endpurge':key==='steam'&&fullSteam?'soff':key==='heat'&&live?.heat?'hoff':
-   key==='sheat'&&live?.steam?'shoff':key
+   key==='sheat'&&live?.steam?'shoff':key==='shot'?lcdStart():key
   const stopping=enabled&&(stopShot||ending||key==='steam'&&op==='soff'&&!!(live.ops&16))
   const running=stopping||known&&(key==='shot'?shot:key==='steam'?fullSteam:ending||aux===key)
   if(b.dataset.motion&&(key==='shot'||key==='steam'||key in doseFields)){
    const title=key==='shot'&&running?
     (stopping?(op==='stop'?'전체 정지':live.scr===3?'브루잉 정지':'추출 정지'):activity.label):
-    motionNames[key]+(stopping?' 정지':running?' 중':'')
+    motionNames[key==='shot'?lcdStart():key]+(stopping?' 정지':running?' 중':'')
    const label=b.querySelector('span')
    if(label.textContent!==title)label.textContent=title
    if(stopping!==b.classList.contains('stopping'))
@@ -367,11 +370,11 @@ for(const b of machineKeys){
  // space key cannot convert a dose stop into a new start.
  let tap=null,space=null
  const cancel=()=>{tap=space=null}
- const intent=()=>({op:b.dataset.op,doseId:doseFor(b.dataset.op.slice(3))?.id,profile:live.prof,duration:live.purge_ds})
+ const intent=()=>({op:b.dataset.op,doseId:doseFor(b.dataset.op.slice(3))?.id,profile:live?.prof,plan:live?.plan,duration:live?.purge_ds})
  function commit(start){
   if(!start||start.op!==b.dataset.op)return
   if(start.op.startsWith('end')&&start.doseId!==doseFor(start.op.slice(3))?.id)return
-  if(start.op==='shot'&&start.profile!==live?.prof)return
+  if(isExtractionStart(start.op)&&(start.profile!==live?.prof||start.plan!==live?.plan))return
   if(start.op==='purge'&&start.duration!==live?.purge_ds)return
   operate(start.op)
  }

@@ -37,6 +37,7 @@ int steaming,zeroing,bw_st;
 #define pl_screen_reason() NULL
 #define cur screen
 #define M_HOME 1
+#define pl_control_page() (screen>=1 && screen<=4)
 #define hal_touch_count() 0
 #define ctrl_machine_off_now() 0
 struct {int st;} update;
@@ -116,6 +117,15 @@ int main(void){
     }
     zeroing=1;test(tare);assert(!dispatch);
     zeroing=steaming=0;
+    machine.act=ACT_NONE;
+    for(screen=2;screen<=4;screen++){
+        test(tare);assert(dispatch==1&&Q.c_ok);
+        test(automatic);assert(!dispatch);
+        test(probe);assert(!receipt&&!dispatch);
+    }
+    test(tare);assert(!dispatch);
+    screen=3;bw_st=1;test(tare);assert(!dispatch);
+    screen=1;bw_st=0;
     machine.act=1;test(automatic);assert(!dispatch);
     machine.act=1;test(tare);assert(!dispatch);
     machine.act=1;test(probe);assert(!receipt&&!dispatch);

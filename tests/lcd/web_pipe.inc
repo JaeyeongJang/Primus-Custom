@@ -59,6 +59,8 @@ static void lcd_input(const char *event)
     else if(!strcmp(event,"expire")){ts+=120001;nk_mirror_tick();}
 #ifdef PL_STEAM_TEST
     else if(!strcmp(event,"ready")){show(M_HOME);web_pipe_ready(ts);}
+    else if(!strcmp(event,"smart")){show(M_SMART);web_pipe_ready(ts);}
+    else if(!strcmp(event,"brewing")){show(M_BREWING);web_pipe_ready(ts);}
     else if(!strcmp(event,"flush"))ctrl_flush_toggle();
     else if(!strcmp(event,"hot"))ctrl_hotwater_toggle();
     else if(!strcmp(event,"steam"))ctrl_steam_toggle();

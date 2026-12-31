@@ -1,6 +1,15 @@
 # Primus Local
 
-## 0.31 · KD360X 자동 업데이트
+## 0.32 · KD360X 자동 업데이트
+
+[설치 및 변경 사항](firmware/v0.32/README.md) · [BIN](firmware/v0.32/Primus-Local-v0.32-KD360X-test.bin) · [SHA-256](firmware/v0.32/Primus-Local-v0.32-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.32)
+
+**실물 검증 전 시험판입니다.** 예열을 모두 끄고 패들을 0으로 돌린 뒤 **설정 → 시스템 → 펌웨어 업데이트 → 목록 불러오기**에서 0.32를 선택하고 승인하세요. 빌드는 **20261231_25_2_T**입니다. 0.13–0.23에서는 0.24를 먼저 설치하세요.
+
+- 시간과 무게를 함께 설정한 스마트 추출에서 압력 상한에 접근할 때 유량을 미리 줄이고, 일시 정지 후 센서 상태를 확인해 펌프 출력을 회복합니다.
+- 웹 추출 버튼이 LCD에서 선택한 에스프레소, 스마트 추출, 브루잉 모드를 따릅니다. 오프라인에서도 추출 화면을 열 수 있으며 머신 조작은 재연결 후에 가능합니다.
+
+## 0.31 · 이전 배포
 
 [설치 및 변경 사항](firmware/v0.31/README.md) · [BIN](firmware/v0.31/Primus-Local-v0.31-KD360X-test.bin) · [SHA-256](firmware/v0.31/Primus-Local-v0.31-KD360X-test.bin.sha256) · [개발 소스](https://github.com/JaeyeongJang/Primus-Custom/tree/release/v0.31)
 

@@ -60,7 +60,7 @@ for kind in (0,2,3,4,5,6):
     assert full['finish'] == late['finish'] and late['finish'][3:] == [345,150,2,360]
     assert len(late['tail']) == 39 and late['tail'][-1] == [3900,360]
 print('PASS scale off, stable, unstable, disconnect, cup moved and interrupted on all four espresso modes')
-for case in ('trace','flow_age','cap','stale','loss','over','invalid','inlet','paddle'):
+for case in ('trace','flow_age','cap','fill','recovery','stale','loss','over','invalid','inlet','paddle'):
     run(GUARD=case)
     print('PASS', case)
 

@@ -52,6 +52,61 @@ static void guards(uint32_t *now, bool *offline, const char *mode)
                batch.rows[1].mode==3 && batch.rows[2].mode==4);
         return;
     }
+    if (!strcmp(mode, "recovery")) {
+        for (int trial=0; trial<7; trial++) {
+            pl_smart_reset();
+            sm_drop=true; SM.w_last=20; SM.goal_mask=3; SM.near_t=0;
+            SM.scale_t=t_now; fd.init=true; fd.t_pulse=fd.last_ms=t_now;
+            S.flow=fd.out=R.flow=1.6f;
+            S.pressure=8.96f; S.pump_out=41;
+            pressure_sample(1505); /* raw exceeds the cap between history frames */
+            S.pump_out=pl_smart_drive(4,9);
+            assert(!S.pump_out && !OF.on && pl_recover.duty==24);
+            pressure_sample(1440);
+            t_now+=20;
+            assert(!pl_smart_drive(4,9)); /* filtered reading still above 8.9 */
+            if(trial==1)t_now+=501;
+            if(trial==2)fd.t_pulse=t_now-501;
+            if(trial==3)SM.scale_t=t_now-251;
+            if(trial==4)SM.w_last=34;
+            if(trial==5)pl_smart_reset();
+            float cap=trial==6?8.8f:9;
+            pressure_sample(1200);
+            S.pressure=7.1f;
+            S.pump_out=pl_smart_drive(4,cap);
+            assert(OF.on && S.pump_out<10);
+            uint8_t prev=S.pump_out;
+            t_now+=20;
+            S.pump_out=pl_smart_drive(4,cap);
+            if(!trial) {
+                assert(pl_recover.duty==24 && S.pump_out==prev+2);
+                fd.t_pulse=t_now-501;
+                pl_smart_drive(4,cap);
+                assert(!pl_recover.duty);
+            }else assert(!pl_recover.duty && OF.If<10);
+            S.pressure=cap; /* renewed pressure always wins */
+            assert(!pl_smart_drive(4,cap) && !OF.on);
+        }
+        pl_smart_reset();
+        assert(!pl_recover.duty && !OF.on);
+        return;
+    }
+    if (!strcmp(mode, "fill")) {
+        pressure_reset();
+        SM.t0=t_now-7000; SM.scale_t=t_now;
+        S.pressure=0; S.flow=fd.out=R.flow=2.6f;
+        fd.init=true; fd.t_pulse=fd.last_ms=t_now;
+        for (int trial=0;trial<6;trial++) {
+            SM.goal_mask=trial<4?trial:3;
+            SM.scale_t=t_now-(trial==4?251:0);
+            fd.t_pulse=t_now-(trial==5?501:0);
+            S.setpoint=3.5f;
+            pl_smart_drive(S.setpoint,7);
+            if(trial==3)assert(S.setpoint>3.5f && S.setpoint<=3.8f);
+            else assert(S.setpoint==3.5f);
+        }
+        return;
+    }
     if (!strcmp(mode, "cap")) {
         S.pressure = 1.4f;
         assert(pl_smart_drive(3, 3) > 0);

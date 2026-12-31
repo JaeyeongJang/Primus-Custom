@@ -67,7 +67,7 @@ typedef struct {
     grant_t request;
     uint32_t client,requested_ms;
     uint32_t ip, last_ms, cmd_ms, pump_ms, wand_ms, tare_ms, steam_id, water_id;
-    struct {uint32_t issued,id; unsigned profile,ops;} tickets[2];
+    struct {uint32_t issued,id,plan; unsigned profile,ops;} tickets[2];
     bool used;
 } ses_t;
 static ses_t ses[NK_MIRROR_MAX];
@@ -260,7 +260,8 @@ static struct reply_snapshot {
     pl_smart_sample_t smart[SHOT_MAX];
     pl_drive_batch_t drive;
     pl_wand_batch_t wand;
-    unsigned ops,purge_ds,device_code,request_code;
+    unsigned ops,start_op,purge_ds,device_code,request_code;
+    uint32_t plan;
     bool pairing,paused;
     uint32_t ticket;
     pl_aux_t aux, water_aux;

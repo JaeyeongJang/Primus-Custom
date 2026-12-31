@@ -98,6 +98,7 @@ const states=['보드 연결 대기','대기 중','예열 중','준비 완료','
 const acts=['대기','추출','물 흘리기','온수','스팀','세척','물통 채우기']
 const phases=['대기','프리인퓨전','불림','본 추출','추출 종료']
 const screens=['기타','홈','추출 · 결과','브루잉']
+const lcdName=l=>l.start_op==='smart'&&l.scr!==2?'스마트 추출':screens[l.scr]
 const models=['미등록','BOOKOO','TIMEMORE DOT','Acaia','Felicita','HIROIA JIMMY','MAVO Lumicurve']
 const scaleStages=['꺼짐','검색 중','연결 중','서비스 확인','인증 중','무게 대기','무게 수신 중']
 const scaleErrors={0:'없음',3:'연결 실패',4:'통신 오류',5:'모델 확인',6:'단위 확인',7:'시간 초과',8:'저장 오류',10:'인증 실패',11:'g 모드 확인'}
@@ -384,7 +385,7 @@ function home(){
  const steamTime=dose?.kind!=='purge'&&Number.isInteger(l.steam_elapsed_s)&&l.steam_elapsed_s>=0?clock(l.steam_elapsed_s):''
  const power=l.mo?'머신 꺼짐':l.zero_wait?'자동 영점 조정 중':run?(run.mode==='brew'?'브루잉 중':'에스프레소 추출 중'):l.act?acts[l.act]:states[l.state]
  text('state',offline?(problem?'오프라인':'연결 확인 중'):power||l.state_name)
- text('lcd','LCD · '+(offline?'-':screens[l.scr]))
+ text('lcd','LCD · '+(offline?'-':lcdName(l)))
  text('reason',offline?'가열 - · 스팀 -':l.nw||'가열 '+on(l.heat)+' · 스팀 '+on(l.steam))
  updateMetrics('temps',[['보일러','hw','heat'],['그룹헤드','gp','group'],['스팀','st','steam']].map(([k,v,i])=>
   [k,l['t_'+v],'°C',1,i,offline?'목표 --°C':i==='steam'&&steamTime?'사용 중 '+steamTime:i==='steam'&&l.eta?.[1]?'예열 '+lcdCountdown(l.eta[1]):l['tgt_'+v]?'목표 '+fmt(l['tgt_'+v],'°C',0):'목표 꺼짐']))
@@ -400,7 +401,7 @@ function home(){
  text('title',l.zero_wait?'추출 준비':!current?'실시간 모니터':run?'실시간 추출':'최근 추출 결과')
  text('phase',offline?'연결 대기':l.zero_wait?'영점 조정 중':run?(run.mode==='brew'?(br.pour?'주입 중':'주입 대기'):phases[l.phase]||'추출 중'):result?'종료':'대기')
  text('caption',offline?'목표 온도 -- °C':l.zero_wait?'컵을 그대로 두세요. 영점 확인 후 추출이 시작됩니다.':current?[analysis?'온도 설정 '+fmt(current.temp,' °C',0):current.name,analysis?'':fmt(current.temp,' °C',0),analysis?'':current.end,current.outcome?.status==='pending'?'최종 무게 측정 중 · 컵을 그대로 두세요':null,current.partial?'일부 구간만 수신':null].filter(Boolean).join(' · '):
-  [l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
+  l.start_op==='brew'?brewName(l.brief?.cur??br?.cur??0):[l.start_op==='smart'?'스마트 추출':l.prof,fmt(l.bt,' °C',0)].filter(Boolean).join(' · '))
  const b=connected&&run?.mode==='brew'
  const duration=current?.outcome?.stop_ms/1000||p?.[0]||0
  setHidden($('metrics'),!!(analysis&&current.outcome))
@@ -410,7 +411,7 @@ function home(){
    current?.outcome?shotWeight(current):p?p[3]:l.weight,'g',1]])
  html('liveAnalysis',analysis)
  showTraces($('liveTraces'),current)
- liveReview(current,p,offline)
+ liveReview(current,p)
  const wandView=$('liveSteam'),latest=connected&&steamLog.find(showSteamCurve)
  const sameShot=latest&&current?.steamBoot===latest.boot&&latest.driveIds.includes(current.driveId)
  const recent=latest?.points&&latest.boot===l.wand?.boot&&((l.uptime_ms-latest.start_ms)>>>0)-latest.points.at(-1)[0]<30000
@@ -623,7 +624,7 @@ function device(){
  })
  showAge()
  card('블루투스 저울',()=>[['등록 이름',x.registered||'미등록'],['등록 모델',models[x.model]||'—'],['연결 종류',x.scale_kind||'—'],['상태',scaleStatus()],batteryRow,['실시간 무게',fmt(l.sw,' g')],['마지막 수신',fmt(x.age_ms,' ms 전',0)],['수신 횟수',x.frames],['영점 처리',l.zero_wait||x.tare_pending||x.taring?'진행 중':'대기'],['자동 영점',on(l.tare_start??x.tare_start)],['저울 오류',scaleErrors[x.scale_error]??x.scale_error]])
- card('추출 상태',()=>[['LCD',screens[l.scr]],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']])
+ card('추출 상태',()=>[['LCD',lcdName(l)],['동작',acts[l.act]],['추출 단계',phases[l.phase]],['프리인퓨전',fmt(l.preinf_s,' s')],['추출 시간',fmt(l.brew_s,' s')],['목표값',fmt(l.setpoint,' '+unit(l.sp_kind))],['통과 물량',fmt(l.shot_ml,' mL')],['추출량',fmt(l.weight,' g')],['종료 이유',l.stop_reason||'—'],['추출 가능',l.rdy?'가능':l.nw||'대기']])
  card('가열과 급수',()=>[['가열 / 스팀',on(l.heat)+' / '+on(l.steam)],['히터 기준',fmt(l.hb,' °C')],['예열',fmt(l.preheat_pct,'%',0)],['급수',fmt(l.fill_pct,'%',0)],['수위 값',l.level],['보일러 출력',fmt(x.duty_hw,' %')],['그룹 출력',fmt(x.duty_gp,' %')],['스팀 출력',fmt(x.duty_st,' %')],['추정 전류',fmt(x.amps,' A')],['펌프 출력값',x.pump_out]])
  card('설정',()=>[['패들 모드',l.pm?'유량':'압력'],['패들 위치',fmt(x.paddle*100,' %')],['최대 압력',fmt(l.mp,' bar')],['최대 유량',l.mf===10?'최대':fmt(l.mf,' mL/s')],['펌프 반응',['낮음','보통','높음'][x.pump_react]??x.pump_react],['스팀 세기',x.steam_power],['물 흘리기',fmt(x.flush_s,' s')],['온수',x.hot_water_ml===0?'수동':fmt(x.hot_water_ml,' mL',0)],['무게 정지',x.ws_predict?'예측 정지':'목표 도달'],['스마트 목표',smartTargets(x)]])
  card('사용량 · 세척',()=>[['추출 및 주입 횟수',l.shot],['스팀 횟수',x.stat_steams],['물 사용량',fmt(x.stat_water_ml,' mL')],['커피 세척',x.stat_cleans],['스팀 세척',x.stat_steam_cleans],['세척 이후 사용량',fmt(x.water_l,' L',2)],['세척 알림 기준',fmt(x.clean_alarm_l,' L',0)],['남은 세척 시간',fmt(x.clean_left_s,' s')],['압력 ADC 읽기 실패',l.adc_bad_total]])
@@ -870,7 +871,7 @@ async function poll(){
   if(live&&live.scr!==l.scr)due.brew=0
   if(l.zero_wait&&!live?.zero_wait){text('tareMsg','');text('autoTareMsg','')}
   if(live&&l.ctl!==live.ctl)due.info=0
-  const changed=!live||l.act!==live.act||l.ops!==live.ops||l.ctl!==live.ctl||
+  const changed=!live||l.act!==live.act||l.start_op!==live.start_op||l.plan!==live.plan||l.ops!==live.ops||l.ctl!==live.ctl||
    l.client!==live.client||l.pair!==live.pair||l.zero_wait!==live.zero_wait||
    l.heat!==live.heat||l.steam!==live.steam||l.brief?.st!==live.brief?.st
   live=l
