@@ -191,7 +191,7 @@ function disconnect(){
  preheatETA(null);text('eta','')
  if(tab==='home'&&$('wideTraces').open)closeDialog($('wideTraces'))
  connected=false;csrf='';info=null
- text('ack',probeHelp);text('tareMsg','')
+ text('ack',probeHelp);text('tareMsg','');text('autoTareMsg','')
  render()
 }
 async function upload(){

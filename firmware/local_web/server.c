@@ -66,7 +66,7 @@ typedef struct {
     char tok[33], csrf[33], browser[33], proof[33];
     grant_t request;
     uint32_t client,requested_ms;
-    uint32_t ip, last_ms, cmd_ms, steam_id, water_id;
+    uint32_t ip, last_ms, cmd_ms, pump_ms, wand_ms, tare_ms, steam_id, water_id;
     struct {uint32_t issued,id; unsigned profile,ops;} tickets[2];
     bool used;
 } ses_t;
@@ -263,7 +263,7 @@ static struct reply_snapshot {
     unsigned ops,purge_ds,device_code,request_code;
     bool pairing,paused;
     uint32_t ticket;
-    pl_aux_t aux;
+    pl_aux_t aux, water_aux;
     pl_brew_live_t brief;
 } Q;
 
@@ -271,7 +271,7 @@ static void pl_capture_profile(void);
 static bool begin_request(const fw_mreq_t *rq)
 {
     memset(&Q, 0, offsetof(struct reply_snapshot, p));
-    Q.aux.op=0;
+    Q.aux.op=Q.water_aux.op=0;
     Q.brief.n=0;
     Q.lang = g_prefs.lang;
     if (!on || !srv_up) { Q.kind = R_OFF; return false; }

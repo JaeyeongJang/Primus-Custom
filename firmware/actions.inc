@@ -2,7 +2,7 @@
  * Profile selection and tare never change screen mode. */
 const char *pl_local_action(const char *cmd, int slot, const char **why)
 {
-    if (!pl_writable(why) || !pl_ready_to_select(why)) return "locked";
+    if (!pl_action_writable(why,!strcmp(cmd,"tare") && slot==0) || !pl_ready_to_select(why)) return "locked";
     /* This sets the same start preference as the LCD. The controller alone
      * can tare at pump start. No BLE command or shot is triggered here. */
     if (!strcmp(cmd,"atare") && (slot==0 || slot==1)) {
@@ -42,12 +42,12 @@ const char *pl_local_action(const char *cmd, int slot, const char **why)
 /* /live advertises available actions. Recheck everything on the LCD task.
  * 1 = selected espresso profile, 2 = stop all, 4 = steam, 8 = timed steam,
  * 16 = steam stop only, 32 = flush, 64 = hot water,
- * 128/256 = boiler/steam on, 512/1024 = boiler/steam off. */
+ * 128/256 = boiler/steam on, 512/1024 = boiler/steam off, 2048 = extraction stop only. */
 unsigned pl_operations(void){
     const ctrl_status_t *s=ctrl_status();
     bool shot=s->act==ACT_BREW&&bw_st!=1;
     bool water=s->act==ACT_FLUSH||s->act==ACT_HOTWATER;
-    unsigned mask=((shot||water||bw_st==1)?2:0)|(ctrl_steam_running()?18:0);
+    unsigned mask=((shot||bw_st==1)?(2|2048):water?2:0)|(ctrl_steam_running()?18:0);
     if(pl_screen_reason()||hal_touch_count()||ui_naoken_web_sleep()||
        !s->have_resp||!s->link_ok||s->err||(s->state!=MS_READY&&s->state!=MS_PREHEAT)||
        !s->allow_heat||!s->allow_hydraulics||bw_st==1||ctrl_auto_zero_wait())return mask;
@@ -61,19 +61,20 @@ unsigned pl_operations(void){
         }
     }
     if(s->state!=MS_READY||!g_prefs.heat_on)return mask;
-    if(home&&ctrl_web_water_ready()){
-        mask|=32|64;
-        if(ctrl_web_shot_ready())mask|=1;
-    }
     bool result=cur==M_BREW&&s->act==ACT_NONE&&ctrl_paddle_at_zero();
-    if((home||result||(cur==M_BREW&&shot))&&ctrl_web_steam_ready())mask|=12;
+    if(home&&ctrl_web_water_ready())mask|=32|64;
+    /* A profile may finish before the wand. Never replace a smart repeat
+       with an unexpected profile or bypass the LCD confirmation. */
+    bool repeat=result&&ctrl_steam_running()&&!ctrl_repeat_smart();
+    if((home||repeat)&&ctrl_web_shot_ready())mask|=1;
+    if((home||(cur==M_HOME&&water)||result||(cur==M_BREW&&shot))&&ctrl_web_steam_ready())mask|=12;
     return mask;
 }
 bool pl_operate(unsigned op,uint32_t *session){
-    if(op==2||op==16){
-        ctrl_web_steam_end();
-        if(op==2){
-            ctrl_web_water_end();
+    if(op==2||op==16||op==2048){
+        if(op!=2048)ctrl_web_steam_end();
+        if(op==2)ctrl_web_water_end();
+        if(op!=16){
             if(bw_st==1)bw_stop_now();
             else if(ctrl_status()->act==ACT_BREW)ctrl_brew_stop("웹 정지");
         }
@@ -90,7 +91,7 @@ bool pl_operate(unsigned op,uint32_t *session){
     }
     if(op==1){
         if(ctrl_key_masked())return false;
-        ev_h_play(NULL);
+        if(cur==M_BREW)ev_b_again(NULL);else ev_h_play(NULL);
         return ctrl_status()->act==ACT_BREW;
     }
     if(op==32||op==64){

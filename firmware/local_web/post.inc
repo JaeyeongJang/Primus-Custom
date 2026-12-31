@@ -156,7 +156,9 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
          * It may stop only the named, still-active dose, even during cooldown. */
         if(!strncmp(body+9,"\"cmd\":\"end",10)){
             pl_aux_t active;
-            ctrl_web_aux(&active);
+            static const char purge_stop[]="\"cmd\":\"endpurge\"";
+            if(!strncmp(body+9,purge_stop,sizeof purge_stop-1))ctrl_web_aux(&active);
+            else ctrl_web_water_aux(&active);
             const char *cmd=active.op==8?"endpurge":active.op==32?"endflush":"endhot";
             char expected[80];
             snprintf(expected,sizeof expected,"{\"pl\":23,\"cmd\":\"%s\",\"v\":0,\"rev\":\"%08lx\"}",cmd,(unsigned long)active.id);
@@ -164,16 +166,19 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
                 Q.kind=R_CTL_DENY;strcpy(Q.c_code,"changed");return;
             }
             for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
-            se->cmd_ms=now?now:1u;
+            if(active.op==8)se->wand_ms=now?now:1u;else se->pump_ms=now?now:1u;
             Q.kind=R_CTL;Q.c_ok=true;
             Q.applied_ms=hal_millis();
             strcpy(Q.c_cmd,cmd);strcpy(Q.c_code,"accepted");
             return;
         }
-        static const char *const names[]={"shot","stop","steam","purge","soff","flush","hot","heat","sheat","hoff","shoff"};
+        static const char *const names[]={"shot","stop","steam","purge","soff","flush","hot","heat","sheat","hoff","shoff","brewoff"};
         for(unsigned i=0;i<sizeof names/sizeof *names;i++){
             unsigned op=1u<<i;
-            bool stop=op==2||op==16;
+            bool stop=op==2||op==16||op==2048;
+            /* Independent repeat protection for the pump and steam wand. */
+            uint32_t *last=(op==4||op==8||op==16)?&se->wand_ms:
+                (op==1||op==32||op==64||op==2048)?&se->pump_ms:&se->cmd_ms;
             char expected[80];
             for(int k=0;k<2;k++){
                 uint32_t id=stop?0:se->tickets[k].id;
@@ -181,16 +186,17 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
                 if(strcmp(body,expected))continue;
                 if(!stop&&(!id||now-se->tickets[k].issued>2500u||
                    se->tickets[k].profile!=g_prefs.profile||!(se->tickets[k].ops&op)||
-                   (se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS))){
+                   (*last&&now-*last<RM_GAP_MS)||(se->cmd_ms&&now-se->cmd_ms<RM_GAP_MS))){
                     Q.kind=R_CTL_DENY;strcpy(Q.c_code,"busy");return;
                 }
                 for(int j=0;j<NK_MIRROR_MAX;j++)memset(ses[j].tickets,0,sizeof ses[j].tickets);
-                se->cmd_ms=now?now:1u;
+                *last=now?now:1u;
                 Q.kind=R_CTL;Q.c_v=0;Q.c_ok=pl_operate(op,(op==32||op==64)?&se->water_id:&se->steam_id);
                 Q.applied_ms=hal_millis();
                 if(Q.c_ok&&(op==4||op==8||op==32||op==64))
                     Q.guard_id=op>=32?se->water_id:se->steam_id;
-                if(Q.c_ok&&(op==8||op==32||op==64))ctrl_web_aux(&Q.aux);
+                if(Q.c_ok&&op==8)ctrl_web_aux(&Q.aux);
+                if(Q.c_ok&&(op==32||op==64))ctrl_web_water_aux(&Q.aux);
                 strcpy(Q.c_cmd,names[i]);strcpy(Q.c_code,Q.c_ok?"accepted":"busy");
                 Q.c_msg[0]=0;
                 return;
@@ -198,8 +204,10 @@ void fw_mirror_take_post(const fw_mreq_t *rq, const fw_mpost_t *pb)
         }
         Q.kind=R_CTL_BAD;return;
     }
-    if (se->cmd_ms && now - se->cmd_ms < RM_GAP_MS) { Q.kind = R_CTL_RATE; return; }
-    se->cmd_ms = now ? now : 1u;
+    const bool tare_request=printable&&!strcmp(body,"{\"pl\":12,\"cmd\":\"tare\",\"v\":0}");
+    uint32_t *last=tare_request?&se->tare_ms:&se->cmd_ms;
+    if (*last && now - *last < RM_GAP_MS) { Q.kind = R_CTL_RATE; return; }
+    *last = now ? now : 1u;
 #include "commands.inc"
     const char *why = NULL, *code;
     if (!pjs) pjs = hal_psram_alloc(PJS_N);

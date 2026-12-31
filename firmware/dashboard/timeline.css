@@ -1,6 +1,6 @@
 /* Espresso editor. The chart and one shared set of fields stay in place
    while the selected endpoint changes. Keep touch scrolling off the bars. */
-.profileMeta{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr);gap:12px}
+.profileMeta{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr);gap:var(--field-gap)}
 .profileMeta>label:only-child{grid-column:1/-1}
 #fields .timeline .stepsBar{margin-top:15px}
 #fields .timeline h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
@@ -10,8 +10,6 @@
 #stepPlot{height:226px;position:relative;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #stepGrid,#stepCurve,#stepBars{position:absolute;inset:0;width:100%;height:100%}
 #stepGrid,#stepCurve{pointer-events:none;overflow:visible;font-size:11px}
-#stepGrid text{font-variant-numeric:tabular-nums}
-#stepGrid text:first-child{font-weight:700}
 #stepBars{touch-action:pan-y;--dot-hit:26px}
 @media(any-pointer:coarse){#stepBars{--dot-hit:40px}}
 .stageBar{position:absolute;top:0;bottom:24px;background:none;touch-action:none;cursor:ew-resize;--bar:#968d82}
@@ -67,14 +65,13 @@
 #stageOptions summary .sub,#fields details summary .sub{margin:0}
 @media(max-width:700px){
  #stepPlot{height:192px}
- #stepGrid{font-size:10px}
  #fields .timeline .stepsBar{margin-top:12px}
  #steps #stagePanel{padding:8px 10px 12px}
  .stageToolbar{gap:5px;margin:0 0 10px}
  .stageToolbar output{font-size:12px;padding-left:2px}
  #stagePanel .inputs{gap:10px 7px}
  #stagePanel label{font-size:12px}
- #stagePanel select{padding:0 3px;font-size:14px}
+ #stagePanel select{padding:0 3px;font-size:16px}
  .profileMeta{grid-template-columns:minmax(0,1fr) 96px;gap:8px}
  #stepHelp{font-size:11px}
 }
@@ -86,5 +83,9 @@
  #stagePanel .inputs>label:last-child{grid-column:1/-1}
  .stageToolbar .dropStep{font-size:0;gap:0;width:40px;justify-content:center}
  .stageToolbar strong{min-width:36px;font-size:13px}
+}
+@media(max-width:360px){
+ .stageToolbar{flex-wrap:wrap}
+ .stageToolbar output{order:1;flex-basis:100%;white-space:nowrap}
 }
 @media(max-height:560px){#stepPlot{height:162px}}

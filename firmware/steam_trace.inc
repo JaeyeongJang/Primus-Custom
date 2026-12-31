@@ -78,7 +78,8 @@ bool ctrl_purge_save(int ds){
     wand.deciseconds=value;return true;
 }
 bool ctrl_web_steam_ready(void){
-    return !st_run && S.state==MS_READY && (S.act==ACT_NONE||S.act==ACT_BREW) &&
+    return !st_run && S.state==MS_READY &&
+        (S.act==ACT_NONE||S.act==ACT_BREW||S.act==ACT_FLUSH||S.act==ACT_HOTWATER) &&
         !S.err && S.have_resp && S.link_ok && S.allow_heat && S.allow_hydraulics &&
         g_prefs.heat_on && g_prefs.steam_on && g_prefs.steam_power && hw_reached &&
         st_reached && mkf.phase==2 && mk_steam_rdy>0 && pl_st_valid();

@@ -58,7 +58,7 @@ static void keycap(int x,int y,int r,int kind,bool active){
     bool stop=(kind==1&&ctrl_status()->act==ACT_HOTWATER)||(kind==2&&ctrl_status()->act==ACT_FLUSH);
     bool play=kind==0;
     unsigned bg=stop?CORAL:play?(active?GOLD:0x57463a):dl_c(D_WIN);
-    const dl_mask_t *ic=stop?&ci_stop:play?&ci_play:kind==1?&ci_cup:kind==2?&ci_flush:kind==4?&ci_settings:&ci_edit;
+    const dl_mask_t *ic=stop?&ci_stop:play?&ci_play:kind==1?&ci_hotWater:kind==2?&ci_flush:kind==4?&ci_settings:&ci_edit;
     if(r==33)r=31;
     if(play)r=38;
     pl_disc(x,y,r,bg,stop||play?bg:dl_c(D_LINE),1);

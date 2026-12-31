@@ -141,11 +141,21 @@ def exercise(pw, name, out):
         wait("!run && live.scr===1")
         page.reload()
         wait("connected && recipes.size===3 && br?.cur===1 && !!profiles && !!detail")
-        for width in [320,375,530,700,768,781,820,940,1024]:
+        for width in [320,375,390,530,700,701,768,780,781,820,900,901,940,1024,1280,1440]:
             page.set_viewport_size(dict(width=width,height=820))
             for key in ["home","espresso","brew","history","device"]:
                 tab(key)
                 check(None)
+                if key in ("espresso","brew","history"):
+                    assert page.evaluate("""key=>{
+                      const split=document.querySelector('#'+key+' .split')
+                      const [panel,detail]=[...split.children].map(el=>el.getBoundingClientRect())
+                      const list=split.querySelector('.list')
+                      if(key!=='history'&& !split.querySelector('.search + .seg + .list + .listNote'))return false
+                      return matchMedia('(max-width:900px)').matches
+                        ? detail.top>=panel.bottom&&Math.abs(panel.width-detail.width)<1&&list.offsetHeight<=288
+                        : panel.width<=480&&Math.abs(detail.left-panel.right-24)<1
+                    }""",key),(name,key,width)
                 if key in ("espresso","brew"):
                     page.click("#new"+("E" if key=="espresso" else "B"))
                     check(None)
@@ -167,7 +177,7 @@ def exercise(pw, name, out):
         expect(page.locator("#saved")).to_contain_text("선택을 확인")
         assert not errors,errors
         assert all(url == URL or url.startswith("data:") for url in requests),requests
-        print("PASS",name,"stand-alone, local recipes, shot + pour, reload, 320–1380px, no external requests")
+        print("PASS",name,"stand-alone, local recipes, shot + pour, reload, 320–1440px, no external requests")
     finally:
         browser.close()
 

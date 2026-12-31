@@ -22,6 +22,7 @@ const face=(()=>{
   flow:'M2 7q5-4 10 0t10 0M2 13q5-4 10 0t10 0M2 19q5-4 10 0t10 0',
   weight:'M9 8a3 3 0 1 1 6 0M6 8H18L21 20H3Z',
   scale:'M2 6H22M6 10H18L21 19H3ZM10 14H14',
+  hotWater:'M8 3c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5M5 11h14l-2 10H7zM6 15q3-2 6 0t6 0',
   cup:'M3 9H17V15Q17 21 10 21Q3 21 3 15ZM17 10H19A3 3 0 0 1 19 16H17M6 5V3M10 5V3M14 5V3',
   flush:'M3 6H21M6 3H18M6 10L5 13M18 10L19 13M4 17L3 20M20 17L21 20M12 11Q6 18 10 20Q12 22 14 20Q18 18 12 11Z',
   settings:'M3 7H12M18 7H21M3 17H6M12 17H21M12 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
@@ -41,7 +42,7 @@ const face=(()=>{
  let mode,bg,ink,sub,dim,card,edge,accent,hot,pressureColor,gold,light
  function icon(key,x,y,size=24,color=ink){
   ctx.save();ctx.translate(x-size/2,y-size/2);ctx.scale(size/24,size/24)
-  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=1.9
+  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=key==='hotWater'?1.7:1.9
   if(key==='play'||key==='stop')ctx.fill(icons[key]);else ctx.stroke(icons[key])
   ctx.restore()
  }
@@ -140,7 +141,7 @@ const face=(()=>{
  }
  function back(){if(navigation())navKeys();else cap('back',240,400,35)}
  function keys(key='play',brew=false,flush=true,enabled=true,homeRow=false){
-  if(homeRow)cap(s[2]===3?'stop':'cup',159,383,31,s[2]===3?hot:null)
+  if(homeRow)cap(s[2]===3?'stop':'hotWater',159,383,31,s[2]===3?hot:null)
   else cap('back',159,brew?405:383)
   cap(key,240,brew?417:395,38,enabled?key==='stop'?hot:accent:dim)
   if(flush)cap(s[2]===2?'stop':'flush',321,brew?405:383,31,s[2]===2?hot:null)

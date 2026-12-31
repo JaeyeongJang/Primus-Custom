@@ -82,6 +82,7 @@ typedef struct {
     unsigned op, ml, target_ml;
 } pl_aux_t;
 void ctrl_web_aux(pl_aux_t *a);
+void ctrl_web_water_aux(pl_aux_t *a);
 bool ctrl_web_end_aux(const pl_aux_t *request);
 bool ctrl_web_steam_ready(void);
 uint32_t ctrl_web_steam(bool purge);
@@ -148,6 +149,12 @@ bool ctrl_smart_result(pl_shot_result_t *out);''')
         text = replace(text,a,b)
     inc += (Path(__file__).resolve().parents[1]/'firmware/steam_trace.inc').read_text()
     inc += (Path(__file__).resolve().parents[1]/'firmware/web_water.inc').read_text()
+    # Manual tare uses the scale only. Keep the native BLE freshness and
+    # pending-request checks, and reject any weight-controlled operation.
+    start = text.index('    /* + the machine idle', text.index('bool mk_scale_tare(void)'))
+    end = text.index('    return hal_scale_command(HAL_SCC_TARE);', start)
+    assert 'if (S.act != ACT_NONE || st_run) return false;' in text[start:end]
+    edit(text[start:end], '    if (S.act != ACT_NONE && S.act != ACT_FLUSH && S.act != ACT_HOTWATER) return false;\n')
     edit('static void act_stop(const char *why)\n{','static void act_stop(const char *why)\n{\n    web_water_id=0;')
     edit('    st_run = false; S.steam_left_s', '    pl_wand_stop();\n    st_run = false; S.steam_left_s')
     edit('    S.steam_left_s = STEAM_CAP_S;', '    S.steam_left_s = STEAM_CAP_S;\n    pl_wand_start();')

@@ -1,12 +1,13 @@
 /* Read-only eligibility. can_start() also clears alarms, so never poll it. */
 bool ctrl_web_water_ready(void){
     return S.act==ACT_NONE && S.state==MS_READY && !S.err && S.have_resp &&
-        S.allow_heat && S.allow_hydraulics && g_prefs.heat_on && !st_run &&
+        S.allow_heat && S.allow_hydraulics && g_prefs.heat_on &&
         ctrl_paddle_at_zero() && mk_cold_ok();
 }
 bool ctrl_web_shot_ready(void){
     float weight;
-    return ctrl_web_water_ready() && (!key_mask_t || t_now-key_mask_t>=KEY_MASK_MS) &&
+    return ctrl_web_water_ready() &&
+        (!key_mask_t || t_now-key_mask_t>=KEY_MASK_MS) &&
         (!mk_need_scale(&g_profiles[g_prefs.profile]) || mk_scale_weight(&weight));
 }
 static uint32_t water_refresh;
@@ -50,7 +51,11 @@ void ctrl_web_aux(pl_aux_t *a){
         a->op=8; a->id=wand.session;
         a->elapsed_ms=hal_millis()-wand.remote_at;
         a->limit_ms=wand.limit;
-    }else if(S.act==ACT_FLUSH||S.act==ACT_HOTWATER){
+    }else ctrl_web_water_aux(a);
+}
+void ctrl_web_water_aux(pl_aux_t *a){
+    *a=(pl_aux_t){0};
+    if(S.act==ACT_FLUSH||S.act==ACT_HOTWATER){
         a->op=S.act==ACT_FLUSH?32:64;
         a->id=web_water_id?web_water_id:(t_act?t_act:1u);
         a->elapsed_ms=t_now-t_act;
@@ -63,7 +68,7 @@ void ctrl_web_aux(pl_aux_t *a){
 }
 bool ctrl_web_end_aux(const pl_aux_t *request){
     pl_aux_t current;
-    ctrl_web_aux(&current);
+    if(request->op==8)ctrl_web_aux(&current);else ctrl_web_water_aux(&current);
     if(!current.id||current.op!=request->op||current.id!=request->id)return false;
     if(current.op==8)ctrl_web_steam_end();
     else ctrl_web_water_end();

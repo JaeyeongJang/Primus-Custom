@@ -18,11 +18,28 @@ const ondo=(()=>{
   catch{$('ondoAddress').select();say('선택한 주소를 복사하세요.')}
  }
  const linked=()=>!!(supported&&link&&link.owner===owner&&dbAvailable()&&!erasing)
- const idle=()=>!document.hidden&&!leaving&&!erasing&&!sending&&!motionPending&&!guard&&!run&&
+ const idle=()=>!document.hidden&&!leaving&&!erasing&&!sending&&!motionPending&&!guards.size&&!run&&
   !machineActivity().active&&result?.outcome?.status!=='pending'
  const canPair=()=>supported&&dbAvailable()&&connected&&info&&live&&Date.now()-stamp<5500&&idle()&&
   (Array.isArray(info.slot_rev)||scan===20&&!invalid)
  const say=msg=>{notice=msg;refresh()}
+ // Key-only view of the outbox. Receipts belong to one grant and source.
+ let pending=new Set(),receipts=new Set(),redraw=false
+ const attempts=new Map()
+ function status(r){
+  if(!linked())return 'unknown'
+  const id=recordKey(r),upload=(r.seq==null?'browser:':'machine:')+id,edit='update:'+id
+  const jobs=[upload,edit].filter(k=>pending.has(k))
+  if(jobs.some(k=>paused||k===edit&&link.editsPaused||attempts.get(k)==='blocked'))return 'blocked'
+  if(jobs.some(k=>attempts.get(k)==='retry'))return 'retry'
+  if(jobs.length)return 'pending'
+  return receipts.has(upload)?'sent':'unknown'
+ }
+ function redrawHistory(){
+  if(tab!=='history'||redraw)return
+  redraw=true
+  queueMicrotask(()=>{redraw=false;if(tab==='history')historyTab()})
+ }
  function refresh(){
   const on=linked(),held=on&&link.editsPaused
   const message=held&&!paused?permissionHint(link):notice
@@ -45,6 +62,7 @@ const ondo=(()=>{
  function stop(){
   clearTimeout(pullRetry);wantPull=forcePull=false;pullFailures=0
   clearTimeout(tick);request?.abort();link=null;count=failures=0;paused=false
+  pending.clear();receipts.clear();attempts.clear();redrawHistory()
   $('record')._record=null
  }
  function schedule(ms=1200){
@@ -53,19 +71,27 @@ const ondo=(()=>{
    tick=setTimeout(drain,ms)
  }
  async function data(){
-  let grant,n
+  let grant,keys
   await transaction(s=>{
    s.get(key).onsuccess=e=>grant=e.target.result
-   s.count(range()).onsuccess=e=>n=e.target.result
+   s.getAllKeys(range()).onsuccess=e=>keys=e.target.result
   },'readonly')
-  return {grant,n}
+  if(grant?.owner===owner&&(!link||grant.id===link.id)){
+   pending=new Set(keys.map(k=>k.slice(prefix.length)))
+   receipts=new Set(grant.receipts||[])
+   for(const k of attempts.keys())if(!pending.has(k))attempts.delete(k)
+   redrawHistory()
+  }
+  return {grant,n:keys.length}
  }
  async function reload(){
   if(!db||!supported)return
   try{
    const {grant,n}=await data()
-   if(!grant||grant.owner!==owner||grant.id!==link?.id)stop()
+   if(!grant||grant.owner!==owner||link&&grant.id!==link.id)stop()
    link=grant?.owner===owner?grant:null;count=n
+   if(link)receipts=new Set(grant.receipts||[])
+   redrawHistory()
    paused=!!link?.paused
    refresh();requestSync()
   }catch{say('연동 저장소를 읽지 못했습니다.')}
@@ -324,7 +350,8 @@ const ondo=(()=>{
        applied.push(change)
       }
      }
-     s.put({...current,sync},key)
+     const receipts=(current.receipts||[]).filter(k=>changes.get(k.split(':')[1])?.op!=='delete')
+     s.put({...current,sync,receipts},key)
     }
    }
   })
@@ -361,6 +388,7 @@ const ondo=(()=>{
       if(!c)return
       if(c.value.id!==grant.id||grant.editsPaused&&c.value.edit)return c.continue()
       if(c.value.blocked){
+       attempts.set(c.key.slice(prefix.length),'blocked')
        // Both upload prefixes sort before update:. A blocked upload
        // holds only its own rename, even after a page reload.
        if(!c.value.edit)blockedUploads.add(c.value.body.shotKey)
@@ -414,7 +442,13 @@ const ondo=(()=>{
        if(pending?.id===grant.id&&pending.body.op==='rename')s.delete(update)
       }
      }
-     s.put({...current,last},key)
+     let receipts=current.receipts||[]
+     if(deleted||b.op==='delete')receipts=receipts.filter(v=>!v.endsWith(':'+b.shotKey))
+     else if(!job.edit){
+      const id=k.slice(prefix.length)
+      receipts=[id,...receipts.filter(v=>v!==id)].slice(0,128)
+     }
+     s.put({...current,last,receipts},key)
      s.get(k).onsuccess=e=>{if(e.target.result?.revision===job.revision)s.delete(k)}
     }
    })
@@ -424,6 +458,10 @@ const ondo=(()=>{
   }catch(e){
    if(link!==grant)return
    delay=Math.min(300000,5000*2**Math.min(6,failures++))
+   if(job&&k){
+    attempts.set(k.slice(prefix.length),[400,401,403,409,412,413,422].includes(e.status)?'blocked':'retry')
+    redrawHistory()
+   }
    if(e.status===401||e.status===403){
     paused=true;say('권한이 만료됐습니다. 연결을 해제하고 새 코드로 연결하세요.')
     await transaction(s=>{s.get(key).onsuccess=e=>{
@@ -490,11 +528,12 @@ const ondo=(()=>{
     }
    })
    if(link?.id!==id)return
+   attempts.clear();redrawHistory()
    link.editsPaused=paused=false;failures=pullFailures=0;say('');requestSync(true)
   }catch{say('전송 대기열을 확인하세요.')}
  }
  window.addEventListener('online',requestSync)
  window.addEventListener('pageshow',()=>setTimeout(requestSync,0))
  document.addEventListener('visibilitychange',requestSync)
- return {restore,reload,refresh,linked,stop,saved,send,editTarget,queueEdit,editsChanged,recordKey}
+ return {restore,reload,refresh,linked,stop,saved,send,editTarget,queueEdit,editsChanged,recordKey,status}
 })()

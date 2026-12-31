@@ -131,6 +131,8 @@ async function resumeShot(l){
 function graphHeader(r,type,key){
  const {name,time,mode,driveId,steamBoot,session,boot,driveIds,start_ms,lastIndex,status,duration_ms,partial}=r
  return {key,time,name,mode,driveId,steamBoot,origin_ms:r.origin_ms,session,boot,driveIds,start_ms,lastIndex,status,duration_ms,partial,
+  methods:type==='shot'&&!r.checkpoint?methodsFor(r):undefined,originalName:r.originalName,steamUsed:r.steamUsed,
+  tail:type==='shot'?tailExample(r):undefined,
   usage:type==='steam'?steamUsage(r):undefined,purge:r.purge,last:r.points.at(-1)?.[0],final:r.points.at(-1)?.[3],
   n:r.points.length,temps:r.temps?.length,drive:r.drive?.length,diag:r.diagnostics?.length,
   stamp:graphStamp(r)}
@@ -342,6 +344,7 @@ function graphReady(r,container){
  return false
 }
 async function restoreGraphs(items){
+ restorePins(items)
  removedShots=items.get('recent:removed')||[]
  async function list(type,key){
   const headers=items.get('recent:'+type)
@@ -444,6 +447,7 @@ const validRecordName=name=>typeof name==='string'&&name.length>0&&name.length<=
 // Update existing rows only. Browser eviction never goes through this path.
 function writeRecordEdit(s,t,list,entry,change,removed){
  const {key,name}=change,id=ondo.recordKey(entry)
+ editPin(s,entry,change,id)
  if(name){
   entry.name=name
   s.get(key).onsuccess=e=>{
@@ -466,7 +470,11 @@ function writeRecordEdit(s,t,list,entry,change,removed){
 }
 function applyRecordEdits(changes){
  const selected=history[recIndex]
- for(const {key,name,removed} of changes){
+ for(const {key,name,removed,shotKey} of changes){
+  for(const [mode,pin] of pins)if(ondo.recordKey(pin)===shotKey){
+   if(!name)pins.delete(mode)
+   else{pin.originalName??=pin.name;pin.name=name}
+  }
   const r=history.find(v=>graphHeads.get(v)?.key===key)
   if(removed)removedShots=removed
   if(!r)continue
@@ -534,6 +542,13 @@ function manageRecord(r,remove){
 }
 $('cancelRecord').onclick=()=>closeDialog($('recordEditor'))
 $('recordEditor').onclose=()=>{$('recordForm').onsubmit=null}
+function recordHeader(r){
+ if(r.seq!=null||recIndex<0)return '<div class="flex recordTop">'+originTag(r.seq!=null)+pinButton(r)+'</div><h2>'+esc(r.name)+'</h2>'
+ return '<div class="flex recordTop">'+badge(r.mode==='brew'?'브루잉':'에스프레소')+originTag(false)+pinButton(r)+
+  '<div class="recordEdits"><button type="button" id="renameRecord" aria-label="이름 변경" title="이름 변경">'+icon('edit')+'이름 변경</button>'+
+  '<button type="button" id="deleteRecord" class="remove" aria-label="기록 삭제" title="기록 삭제">'+icon('trash')+'기록 삭제</button></div></div>'+
+  '<h2>'+esc(r.name)+'</h2>'
+}
 function recordActions(r,incomplete){
  const mass=r.seq!=null&&archiveWeight(r)
  const canImport=!incomplete&&mass?.source==='final'&&r.final>0&&r.points.length>=10
@@ -546,8 +561,7 @@ function recordActions(r,incomplete){
  return (note?'<p class="sub">'+note+'</p>':'')+
   '<div class="detailActions"><button type="button" class="action" data-from-shot '+(incomplete?'disabled':'')+'>'+icon('plus')+'프로필로 만들기</button>'+
   measurementButton('json',incomplete)+
-  (r.seq==null?'<button type="button" class="soft" id="renameRecord">이름 변경</button><button type="button" class="soft remove" id="deleteRecord">기록 삭제</button>':'')+
-  (ondo.linked()&&!incomplete?'<button class="soft" type="button" id="ondoSend">ondocoffee에 보내기</button>':'')+
+  (ondo.linked()&&recIndex>=0&&!incomplete?'<button class="soft" type="button" id="ondoSend">ondocoffee에 보내기</button>':'')+
   (canImport?'<button type="button" class="soft" data-load-weight>무게 곡선 불러오기</button><input id="weightFile" type="file" hidden accept=".json,application/json">':'')+
   '</div><p id="recordNotice" role="status"></p>'
 }

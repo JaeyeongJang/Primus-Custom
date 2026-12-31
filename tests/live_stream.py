@@ -166,10 +166,25 @@ async def exercise(browser, engine, tls, lcd):
         # require a fresh post-dispatch live sample for confirmation.
         await page.click('[data-motion=shot]')
         await wait('live.act===1 && controlCheck?.confirmed && !sideTask')
-        await page.click('[data-motion=stop]')
+        await page.click('[data-motion=shot]')
         await wait('!live.act && controlCheck?.confirmed && !motionPending')
-        assert actions == ['pair','shot','stop']
+        assert actions == ['pair','shot','brewoff']
         resume.set()
+        # Real compact WSS frames carry two IDs while a purge overlaps water.
+        # Validate independent leases and stop targets all the way to the HAL.
+        button('ready')
+        await wait('live.scr===1 && (live.ops&32)')
+        await page.click('[data-motion=flush]')
+        await wait("waterDose?.kind==='flush' && controlCheck.confirmed")
+        await page.click('[data-motion=purge]')
+        await wait("live.water_aux?.kind==='flush' && live.aux?.kind==='purge' && guards.size===2 && controlCheck.confirmed")
+        await page.click('[data-motion=flush]')
+        await wait('!waterDose && purgeDose && guards.size===1 && guards.has(0) && controlCheck.confirmed')
+        await page.click('[data-motion=purge]')
+        await wait('!dose && !live.act && !guards.size && controlCheck.confirmed')
+        commands=['pair','shot','brewoff','flush','purge','endflush','endpurge']
+        assert [a for a in actions if a not in ('keep','release')]==commands,actions
+        print('PASS',engine,'two live doses, independent guards and stops over WSS')
         for mode in ['busy','bad','close','late']:
             await wait("liveTiming.ready() && liveTiming.mode()==='WSS'")
             start=len(live_queries)
@@ -196,7 +211,7 @@ async def exercise(browser, engine, tls, lcd):
         assert any(code==403 for code,_ in frames)
         await page.evaluate('nextRead=window.savedRead;void 0')
         await wait("connected && liveTiming.mode()==='WSS' && !live.ctl")
-        assert actions==['pair','shot','stop'] and not errors, (actions, errors)
+        assert [a for a in actions if a not in ('keep','release')]==commands and not errors, (actions, errors)
         print('PASS',engine,'priority shot/stop, slow side read, LCD busy, malformed/closed/late frame, new cookie, revocation, restart and no POST replay')
     finally:
         resume.set()

@@ -17,6 +17,8 @@ with sync_playwright() as pw:
         except Exception:
             print(expr,errors,p.locator('.machineBox').inner_text(),p.evaluate('[live?.ops,live?.ticket,info?.edit,connected]'));raise
     def key(op):return p.locator('[data-motion='+op+']')
+    def background(op):
+        return key(op).evaluate("b=>getComputedStyle(b).backgroundColor")
     def check_alignment():
         offsets=p.locator('.machineKeys button').evaluate_all("""buttons=>buttons.map(b=>{
             const box=b.getBoundingClientRect(), icon=b.querySelector('svg').getBoundingClientRect()
@@ -28,6 +30,13 @@ with sync_playwright() as pw:
                     b.scrollWidth-b.clientWidth]
         })""")
         assert len(offsets)==8
+        assert p.locator('.machineKeys').evaluate("""grid=>{
+          const box=sel=>grid.querySelector(sel).getBoundingClientRect()
+          const rule=box('hr'),tare=box('#tare'),steam=box('[data-motion=steam]')
+          return rule.top>box('.preheat').bottom && rule.bottom<box('[data-motion=shot]').top &&
+            Math.abs(rule.width-grid.clientWidth)<1 && steam.top===box('[data-motion=shot]').top &&
+            steam.left>tare.right && steam.left===box('[data-motion=purge]').left && tare.top>steam.bottom
+        }""")
         for icon,label,value,lines,overflow in offsets:
             assert abs(icon-offsets[0][0])<0.1 and abs(label-offsets[0][1])<0.1, offsets
             assert value is None or abs(value-icon)<0.1, offsets
@@ -49,17 +58,37 @@ with sync_playwright() as pw:
     expect(key('shot')).to_be_enabled()
     snap('Machine-Controls','aside')
     snap('Controls-Ready')
+    expect(key('stop')).to_have_count(0)
+    olive=background('purge')
+    expect(key('steam')).to_be_enabled()
+    assert background('steam')!=olive
+    for op in ('purge','flush','hot'):
+        expect(key(op)).to_be_enabled()
+        assert background(op)==olive
     check_alignment()
+    def icon(op):
+        return key(op).locator('path').first.get_attribute('d')
+    stop_icon=p.evaluate("paths.stop")
+    steam_icon=icon('steam')
+    assert icon('shot')==p.evaluate("paths.play")
+    assert steam_icon and icon('purge')==steam_icon
+    expect(p.locator('.scaleBox #autoTare')).to_be_visible()
+    p.tap('.machineKeys #tare')
+    expect(p.locator('.machineBox #tareMsg')).to_contain_text('0.0 g 수신 확인')
+    expect(key('purge')).to_be_enabled()
     assert p.evaluate("steamUsage({purge:true,duration_ms:3000})==='short'")
     press('purge',90,True)
     assert p.evaluate('!(live.ops&16)&&!steamLog.length')
     key('purge').tap()
     wait('(live.ops&16)&&steamLog[0]?.purge')
     expect(key('purge')).to_contain_text('짧은 스팀 정지')
+    assert icon('purge')==stop_icon
     expect(key('purge')).to_contain_text('/1.5초')
     expect(key('steam')).to_be_disabled()
+    assert len({olive,background('steam'),background('purge')})==3
     wait('!(live.ops&16)&&steamLog[0]?.duration_ms>=1400')
     expect(key('purge')).not_to_contain_text('정지')
+    assert icon('purge')==steam_icon
     assert p.evaluate("steamUsage(steamLog[0])==='short' && steamLog[0].duration_ms<2000")
     key('shot').tap()
     wait('live.ops&2')
@@ -70,12 +99,39 @@ with sync_playwright() as pw:
     assert p.evaluate('steamLog[0].purge&&steamLog[0].duration_ms<1500')
     key('steam').tap()
     wait('live.ops&16')
+    assert icon('steam')==stop_icon
     check_alignment()
     key('steam').tap()
     wait('!(live.ops&16)&&(live.ops&2)')
+    assert icon('steam')==steam_icon
     key('steam').tap()
     wait('live.ops&16')
-    key('stop').tap()
+    expect(key('shot')).to_contain_text('추출 정지')
+    assert icon('shot')==stop_icon
+    icons=p.locator('.machineKeys .stopping svg').evaluate_all('''icons=>icons.map(svg=>{
+      const shape=svg.querySelector('path'),style=getComputedStyle(shape)
+      return [shape.getAttribute('d'),style.fill,style.stroke,svg.clientWidth,svg.clientHeight]
+    })''')
+    assert len(icons)==2 and icons[0]==icons[1] and icons[0][1]!='none',icons
+    snap('Simultaneous')
+    key('shot').tap()
+    wait("controlCheck?.op==='brewoff'&&controlCheck.confirmed&&live.act===4&&!run&&live.ops&16")
+    assert icon('shot')==p.evaluate("paths.play")
+    expect(key('shot')).to_be_enabled()
+    expect(key('purge')).to_be_disabled()
+    expect(key('flush')).to_be_enabled()
+    expect(key('hot')).to_be_enabled()
+    snap('Steam-First')
+    key('shot').tap()
+    wait("run?.points.length>3&&live.ops&16&&controlCheck?.op==='shot'&&controlCheck.confirmed")
+    expect(p.locator('#pace')).to_be_hidden()
+    expect(p.locator('#steamTime')).not_to_be_empty()
+    expect(p.locator('#tare')).to_be_disabled()
+    key('steam').tap()
+    wait("run&&!(live.ops&16)&&controlCheck?.confirmed")
+    expect(key('steam')).to_be_enabled()
+    snap('Shot-First')
+    key('shot').tap()
     wait('!(live.ops&18)')
     key('flush').tap()
     wait('live.act===2')
@@ -83,7 +139,9 @@ with sync_playwright() as pw:
     expect(key('flush')).to_contain_text('2초/4초')
     assert key('flush').evaluate("b=>parseFloat(b.style.getPropertyValue('--progress'))>=.49")
     expect(key('hot')).to_be_disabled()
-    expect(key('steam')).to_be_disabled()
+    expect(key('steam')).to_be_enabled()
+    expect(key('purge')).to_be_enabled()
+    expect(p.locator('#tare')).to_be_enabled()
     wait('live.act===0')
     for action in ['flush','hot']:
         k=key(action)
@@ -98,11 +156,37 @@ with sync_playwright() as pw:
         k.tap()
         wait('!dose&&!live.act && !motionPending')
         expect(k).not_to_contain_text('정지')
+    # Two independent dose IDs. Stopping one must preserve the other.
+    key('flush').tap()
+    wait("waterDose?.kind==='flush'&&controlCheck.confirmed")
+    key('purge').tap()
+    wait("waterDose&&purgeDose&&controlCheck.confirmed")
+    expect(key('shot')).to_be_disabled()
+    expect(key('hot')).to_be_disabled()
+    expect(key('steam')).to_be_disabled()
+    expect(key('purge')).to_contain_text('정지')
+    expect(key('flush')).to_contain_text('정지')
+    p.tap('#tare')
+    wait("waterDose&&purgeDose&&tarePending")
+    snap('Tare-Flush-Purge')
+    key('purge').tap()
+    wait("!purgeDose&&waterDose&&controlCheck.confirmed")
+    expect(p.locator('#tareMsg')).to_contain_text('0.0 g 수신 확인')
+    key('flush').tap()
+    wait('!dose&&!live.act&&controlCheck.confirmed')
+    key('purge').tap()
+    wait('purgeDose&&controlCheck.confirmed')
+    key('hot').tap()
+    wait("waterDose?.kind==='hot'&&purgeDose&&controlCheck.confirmed")
+    key('hot').tap()
+    wait("!waterDose&&purgeDose&&controlCheck.confirmed")
+    wait('!dose&&!live.act')
+    print('PASS simultaneous tare, purge, water, independent stop in both orders',flush=True)
     print('PASS dose progress, same-key cancellation and timed-steam stop during a shot',flush=True)
     key('hot').tap()
     wait('live.act===3')
     expect(key('shot')).to_be_disabled()
-    key('stop').tap()
+    key('hot').tap()
     wait('!live.act')
     print('PASS tap, slide cancellation, timed steam, shot, concurrent steam, stop, flush & hot water',flush=True)
     press('heat',120)

@@ -10,7 +10,7 @@ function lockPageScroll(){
  if(modalScroll)return
  const root=document.documentElement
  modalScroll={left:window.scrollX,top:Math.max(0,window.scrollY)}
- root.style.setProperty('--page-gutter',(window.innerWidth-root.clientWidth)+'px')
+ root.style.setProperty('--page-gutter',(window.innerWidth-document.body.offsetWidth)+'px')
  root.style.setProperty('--page-top',-modalScroll.top+'px')
  root.classList.add('modalOpen')
 }
@@ -34,8 +34,8 @@ function restorePageScroll(){
 }
 // Scroll indicators do not take extra room when they appear.
 document.addEventListener('scroll',e=>{
- const el=e.target
- if(!el.matches?.('.list,.scroll,.pourWindow,dialog,pre'))return
+ const el=e.target===document?document.documentElement:e.target
+ if(!el.matches?.('html,.list,.scroll,.pourWindow,dialog,pre'))return
  el.classList.add('scrolling')
  clearTimeout(el._scrollEnd)
  el._scrollEnd=setTimeout(()=>el.classList.remove('scrolling'),700)
@@ -74,6 +74,7 @@ const badge=s=>'<span class="pill">'+esc(s)+'</span>'
 const head=(s,v)=>'<div class="flex"><h2>'+esc(s)+'</h2>'+badge(v)+'</div>'
 const table=(labels,body,active=-1)=>'<table><thead><tr>'+labels.map(l=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+body.map((r,j)=>'<tr class="'+(j===active?'now':'')+'">'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
 const paths={
+ play:'M6 4L20 12 6 20Z',
  flush:'M5 4h14M3 8h18M7 11l-2 4m12-4 2 4m-7-4c-1 2-3 4-3 6a3 3 0 0 0 6 0c0-2-2-4-3-6Z',
  hot:'M8 3c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5m4-5c-2 2 2 3 0 5M5 11h14l-2 10H7zM6 15q3-2 6 0t6 0',
  cup:'M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2',
@@ -144,7 +145,9 @@ function begin(mode,l,b){
  if($('wideTraces').open)closeDialog($('wideTraces'))
  run={mode,firmware:fw||null,steamBoot:l.wand?.boot,time:Date.now(),name:mode==='brew'?brewName(b.cur,b):l.paddle_mode?'패들 추출':l.prof||'에스프레소',
   temp:mode==='brew'?b.ps[b.cur].t:l.bt,points:[],temps:[],shot:l.shot,partial:mode==='brew'&&b.el>1,plan:mode==='brew'?b.ps[b.cur]:null}
- result=null;showTab('home');$('monitor').scrollIntoView({block:'start'})
+ result=null;showTab('home')
+ if($('autoFocusShot').checked&&(mode==='brew'?b.st===1:l.act===1))setShotFocus(true)
+ else $('monitor').scrollIntoView({block:'start'})
 }
 // If a suspended tab wakes on the final poll, fetch the rest of the
 // controller ring before committing. Never combine different sessions.
@@ -183,6 +186,8 @@ function finish(reason,partial=false){
  run.end=reason||'추출 종료';run.partial=run.partial||partial
  if(run.points.length){
   result=run
+  if(run.steamBoot&&run.driveId&&!run.partial)run.steamUsed=steamForShot(run).some(showSteamCurve)?'yes':'no'
+  predictTail(run)
   rememberShot(run)
   saveHistory()
   if(source==='local')recIndex=0
@@ -405,6 +410,7 @@ function home(){
    current?.outcome?shotWeight(current):p?p[3]:l.weight,'g',1]])
  html('liveAnalysis',analysis)
  showTraces($('liveTraces'),current)
+ liveReview(current,p,offline)
  const wandView=$('liveSteam'),latest=connected&&steamLog.find(showSteamCurve)
  const sameShot=latest&&current?.steamBoot===latest.boot&&latest.driveIds.includes(current.driveId)
  const recent=latest?.points&&latest.boot===l.wand?.boot&&((l.uptime_ms-latest.start_ms)>>>0)-latest.points.at(-1)[0]<30000
@@ -422,8 +428,12 @@ function home(){
  text('sampleCount',offline?'측정점 -':b?(br.i+1)+'차 · 남은 양 '+fmt(br.left?.[br.i],' g'):current?current.points.length+'개 측정점':'추출 대기 중')
  text('grossWeight','현재 저울 '+(offline?'- g':fmt(l.sw,' g')))
 }
-function button(action,i,title,desc,active){
- return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span>'+icon('next')+'</button>'
+function originTag(machine){
+ return machine?'<span class="origin machine">머신</span>':'<span class="origin local">브라우저</span>'
+}
+function button(action,i,title,desc,active,indicator=''){
+ const tag=action==='record'?originTag(source==='machine'):''
+ return '<button data-'+action+'="'+esc(i)+'" class="'+(active?'active':'')+'" aria-pressed="'+active+'"><span><b>'+tag+esc(title)+'</b><small>'+esc(desc)+'</small>'+indicator+'</span>'+icon('next')+'</button>'
 }
 function listView(id,markup,scope,selected,query=''){
  const el=$(id)
@@ -468,10 +478,12 @@ function selectRecord(){
 // A poll can change the live telemetry without changing any row of a
 // paged archive. Compare just the displayed fields, including a late
 // settled weight. Never keep the records' sample arrays alive here.
-function recordList(list,machine){
+function recordList(view,machine){
+ const list=view.map(v=>v.r)
+ const state=view.map(({i,r})=>i+':'+ondo.status(r)+(isPinned(r)?'*':'')).join(',')
  const el=$('records'),prev=el._rows
  const year=machine?0:new Date().getFullYear()
- if(el._scope===source&&el._selected===recIndex&&el._year===year&&
+ if(el._status===state&&el._scope===source&&el._selected===recIndex&&el._year===year&&
     prev?.length===list.length&&list.every((r,i)=>{
      const p=prev[i]
      return p.name===r.name&&(machine?
@@ -486,10 +498,11 @@ function recordList(list,machine){
   const weight=r.hasOutcome?(num(r.stable)?fmt(r.stable,' g'):'안정값 없음'):r.final?fmt(r.final,' g'):'무게 없음'
   const label=machine?'#'+r.seq+' · '+fmt(r.duration,' s')+' · '+weight:
    shortDate(r.time)+' · '+(r.mode==='brew'?'브루잉':'에스프레소')
-  return button('record',j,r.name,label,recIndex===j)
+  const i=view[j].i
+  return button('record',i,(isPinned(list[j])?'★ ':'')+r.name,label,recIndex===i,syncBadge(list[j]))
  }).join('')
  listView('records',markup,source,recIndex)
- el._rows=rows;el._year=year
+ el._status=state;el._rows=rows;el._year=year
 }
 function historyTab(){
  steamHistory()
@@ -502,14 +515,20 @@ function historyTab(){
  text('recordCount',list.length+(machine?olderSlots.length:0))
  setHidden($('moreRecords'),!machine||!olderSlots.length)
  text('histMsg',machine?(waiting?'머신이 유휴 상태이고 LCD가 홈일 때 조회할 수 있습니다.':loading?'머신 저장 슬롯 확인 중 · '+scan+'/20':'머신 저장 '+cloud.length+'건 · '+(connected?'최근 순':'오프라인 저장본')+(invalid?' · 읽기 오류 '+invalid+'건':'')):'이 브라우저에서 수신한 최근 20건 · 시간은 접속 기기 기준입니다.')
- recordList(list,machine)
- const r=machine?archive:history[recIndex]
+ const view=visibleShots(list,machine)
+ if(!view.some(v=>v.i===recIndex)){recIndex=view[0]?.i??0;selectRecord()}
+ recordList(view,machine)
+ const r=!view.length?null:recIndex<0?pins.get(pinModes[-recIndex-1]):machine?archive:history[recIndex]
+ if(!$('clearFilters').hidden)text('recordCount',view.length)
  if($('wideTraces').open&&$('record')._record!==r)closeDialog($('wideTraces'))
+ if(!r)$('record')._record=null
+ if(!view.length&&!$('clearFilters').hidden)return html('record',empty('일치하는 기록이 없어요.','다른 조건을 선택하거나 필터를 초기화하세요.','history'))
  if(!r)return html('record',loading||cloud.length&&machine?connected?'기록을 읽는 중입니다.':'이 기록은 아직 다운로드가 끝나지 않았습니다.':empty('아직 추출 기록이 없어요.','연결한 상태에서 추출하면 그래프가 여기에 저장됩니다.','history'))
  const box=$('record')
  if(!graphReady(r,box))return
  const massSource=machine&&archiveWeight(r).source
  if(box._record===r&&box._view===box._recordView&&box._massSource===massSource){
+  updateSendButton(r)
   showShotSteam(r)
   return showTraces($('savedTraces'),r)
  }
@@ -525,11 +544,13 @@ function historyTab(){
   extra.push(['온도 설정',fmt(r.temp,' °C',0)])
   if(!isSmart(r))extra.push(['종료',r.end])
  }
- html('record',head(r.name,machine?'머신 기록':r.mode==='brew'?'브루잉':'에스프레소')+
+ html('record',recordHeader(r)+
   '<p class="sub">'+(machine?'':new Date(r.time).toLocaleString('ko-KR')+' · ')+(incomplete?'불러오는 중 · ':'')+r.points.length+'개 측정점'+(r.partial?' · 일부 구간만 수신':'')+(r.drivePartial?' · 진단 기록 일부 누락':r.drive?.length?' · 제어 기록 '+r.drive.length+'개':'')+'</p>'+
   (incomplete?'':analysisPanel(r))+'<div id="savedTraces" class="traces"></div><div id="shotSteam" hidden></div>'+
   rows([['시간',fmt(r.outcome?.stop_ms/1000||(machine?r.duration:p?.[0]),' s',r.outcome?2:1)],['최종 무게',fmt(measured,' g')],...finishRows(r),...extra])+
-  recordActions(r,incomplete))
+  (incomplete?'':reportHTML(r))+recordActions(r,incomplete))
+ if($('pinShot'))$('pinShot').onclick=()=>togglePin(r)
+ updateSendButton(r)
  for(const id of ['renameRecord','deleteRecord']){
   const btn=$(id)
   if(btn)btn.onclick=()=>manageRecord(r,id==='deleteRecord')
@@ -619,7 +640,7 @@ function updateSiteButton(activity){
  const {active,shot,steam,aux}=activity||machineActivity()
  const brewing=run?.mode==='brew'||live?.scr===3
  const reason=shot||run?(brewing?'브루잉':'추출')+(steam?'·스팀':'')+' 종료 후':
-  steam?'스팀 종료 후':aux?motionNames[aux]+' 종료 후':active||guard?'머신 동작 종료 후':
+  steam?'스팀 종료 후':aux?motionNames[aux]+' 종료 후':active||guards.size?'머신 동작 종료 후':
   motionPending?'머신 응답 확인 후':sending?'저장·전송 완료 후':
   result?.outcome?.status==='pending'?'최종 무게 확인 후':
   document.querySelector('dialog[open]')?'창을 닫은 후':''
@@ -636,6 +657,7 @@ function render(){
 }
 function lErrors(err){return err?'오류 '+err+' · '+faultNames.filter((v,j)=>err&(1<<j)).join(', '):''}
 function showTab(k){
+ if(k!=='home')setShotFocus(false)
  if(k!==tab)text('saved','')
  tab=k
  for(const name of keys)$(name).hidden=name!==tab
@@ -674,12 +696,12 @@ document.addEventListener('click',e=>{
   return
  }
  if(d.save==='json'){
-  const r=source==='machine'?archive:history[recIndex]
+  const r=$('record')._record
   if(r)saveJSON(exportShot(r),r.time||r.seq)
   return
  }
  render()
- if((d.recipe||d.profile!=null||d.preset!=null||d.record!=null)&&matchMedia('(max-width:780px)').matches){
+ if((d.recipe||d.profile!=null||d.preset!=null||d.record!=null)&&matchMedia('(max-width:900px)').matches){
   $(d.record!=null?'record':'sheet'+family(tab==='brew')).scrollIntoView({block:'start'})
  }
 })
@@ -846,13 +868,13 @@ async function poll(){
   lastUptime=l.uptime_ms
   if(!live||live.prof!==l.prof)due.prof=0
   if(live&&live.scr!==l.scr)due.brew=0
-  if(l.zero_wait&&!live?.zero_wait)text('tareMsg','')
+  if(l.zero_wait&&!live?.zero_wait){text('tareMsg','');text('autoTareMsg','')}
   if(live&&l.ctl!==live.ctl)due.info=0
   const changed=!live||l.act!==live.act||l.ops!==live.ops||l.ctl!==live.ctl||
    l.client!==live.client||l.pair!==live.pair||l.zero_wait!==live.zero_wait||
    l.heat!==live.heat||l.steam!==live.steam||l.brief?.st!==live.brief?.st
   live=l
-  if(seenDose===doseRevision){setDose(l.aux);checkController(serial,start)}
+  if(seenDose===doseRevision){setDose(l.aux,l.water_aux);checkController(serial,start)}
   text('eta',preheatETA(l))
   // A locally started shot can already have several pages of samples.
   // Show its controls before downloading that history or the preset.

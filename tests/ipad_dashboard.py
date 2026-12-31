@@ -49,11 +49,12 @@ def check(engine):
         return {ok:true,json:async()=>({ok:true})}
        }
        startGuard('steam','01234567',guardEpoch)
-       if(!guard)return false
+       startGuard('flush','89abcdef',guardEpoch)
+       if(guards.size!==2)return false
        Object.defineProperty(document,'hidden',{configurable:true,value:true})
        document.dispatchEvent(new Event('visibilitychange'))
-       return guard===null&&calls.length===1&&calls[0][0]==='/ctl'&&calls[0][1]&&
-        calls[0][2].cmd==='release'&&calls[0][2].rev==='01234567'
+       return guards.size===0&&calls.length===2&&calls.every(([url,keep,body],i)=>
+        url==='/ctl'&&keep&&body.cmd==='release'&&body.v===i&&body.rev===['01234567','89abcdef'][i])
       }finally{
        delete document.hidden;live=saved;csrf=token;window.fetch=oldFetch
        document.dispatchEvent(new Event('visibilitychange'))

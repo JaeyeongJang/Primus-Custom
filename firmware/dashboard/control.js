@@ -1,14 +1,14 @@
 // A POST receipt confirms dispatch only. A separate, newer controller
 // snapshot is required for confirmation. The observer never sends a command.
 let controlPoll=0,controlCheck=null,controlTimer
-const isStopping=op=>op==='stop'||op==='soff'||op.startsWith('end')
+const isStopping=op=>op==='stop'||op==='soff'||op==='brewoff'||op.startsWith('end')
 const checkName=op=>op.startsWith('end')?motionNames[op.slice(3)]+' 정지':motionNames[op]
 const stopUnverified=()=>controlCheck?.stop&&!controlCheck.done
 const manualStop='정지 미확인 · 즉시 머신에서 직접 정지하세요.'
 // Carry only the kind of outstanding warning within this tab. No request
 // body, ticket or machine identifier is stored. Restoring never calls /ctl.
 const stopNoticeKey=storage+'.stop-notice'
-const stopNotices=['stop','soff','endpurge','endflush','endhot']
+const stopNotices=['stop','soff','endpurge','endflush','endhot','brewoff']
 try{
  const op=stopNotices[Number(sessionStorage.getItem(stopNoticeKey))-1]
  if(op)controlCheck={op,stop:true,name:checkName(op),restored:true,after:0,uncertain:true,
@@ -23,7 +23,7 @@ window.addEventListener('pagehide',()=>{
 function beginControlCheck(op){
  clearTimeout(controlTimer)
  const c=controlCheck={op,stop:isStopping(op),name:checkName(op),start:performance.now(),
-  boot:live.wand?.boot,uptime:live.uptime_ms,id:dose?.id,after:Infinity,receipt:'요청 중',state:'요청 중'}
+  boot:live.wand?.boot,uptime:live.uptime_ms,id:doseFor(op.slice(3))?.id,after:Infinity,receipt:'요청 중',state:'요청 중'}
  controlTimer=setTimeout(()=>{
   if(c!==controlCheck||c.done)return
   c.uncertain=true
@@ -71,9 +71,10 @@ function checkController(serial,started){
  const steamEnd=op==='soff'||op==='endpurge'
  const pumpIdle=live.pump_cmd===0||live.pump_cmd===undefined&&!num(c.applied)
  const stopped=op==='stop'?!a.active&&!live.act&&!live.drive?.running&&pumpIdle:
-  steamEnd?!a.steam:!a.aux&&live.act!==2&&live.act!==3&&pumpIdle
+  op==='brewoff'?!a.shot&&!live.drive?.running&&pumpIdle:
+  steamEnd?!a.steam:!waterDose&&live.act!==2&&live.act!==3&&pumpIdle
  const heat={heat:['heat',1],hoff:['heat',0],sheat:['steam',1],shoff:['steam',0]}[op]
- const startedDose=a.aux===op&&dose?.id===c.id
+ const startedDose=!!doseFor(op)&&doseFor(op).id===c.id
  const seen=c.stop?stopped:heat?Number(live[heat[0]])===heat[1]:
   op==='shot'?a.shot&&!live.zero_wait:op==='steam'?a.steam&&a.aux!=='purge':startedDose
  if(c.stop&&!seen){
@@ -83,7 +84,7 @@ function checkController(serial,started){
  if(!c.stop&&!seen&&!reboot){
   if(op==='shot'&&live.zero_wait){c.state='영점 조정 중';return}
   // A very short dose can finish between polls. Do not claim its start.
-  if(op in doseFields&&c.ack&&!a.aux)c.state='접수 · 현재 종료'
+  if(op in doseFields&&c.ack&&!doseFor(op))c.state='접수 · 현재 종료'
   else if(performance.now()-c.start<2500)return
   else c.state='작동 미확인'
  }else if(reboot)c.state='재시작 · '+(c.stop?'정지 상태':'동작 확인 필요')
@@ -117,7 +118,7 @@ function controlStatus(a,access,known){
  const ready=(bit,active)=>!fresh?'확인 중':active?'작동 중':!access?'조작 제한':l.ops&bit?'준비됨':'대기'
  const data=[['이 기기',permission],['머신 상태',status],
   ['추출',ready(1,a.shot)],['스팀 분사',ready(4,a.steam)],
-  ['물흘리기',ready(32,a.aux==='flush')],['온수',ready(64,a.aux==='hot')],
+  ['물흘리기',ready(32,a.water==='flush')],['온수',ready(64,a.water==='hot')],
   ['보일러 예열',fresh?on(l.heat):'—'],['스팀 예열',fresh?on(l.steam):'—']]
  if(c)data.push(['최근 요청',c.name],['머신 응답',c.receipt],
   ['제어기 확인',check+(c.confirmed&&num(c.elapsed)?' · '+c.elapsed+' ms':'')])

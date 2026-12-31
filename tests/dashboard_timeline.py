@@ -158,6 +158,8 @@ def exercise(engine, out):
     expect(page.locator('.dropStep')).to_be_disabled()
     expect(page.locator('#profileTime')).to_have_value('30')
     assert page.evaluate("Math.abs(draft.timeline.current.x-($('stepPlot').clientWidth-22))<1")
+    expect(page.locator('#stepGrid .axisTicks')).to_have_count(1)
+    expect(page.locator('#stepCurve .timeTick path').first).to_be_attached()
     snap('new')
     page.select_option('#kind','1')
     assert data()==[[6,30,30,0,0,0]]

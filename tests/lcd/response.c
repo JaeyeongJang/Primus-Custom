@@ -20,6 +20,7 @@ void ctrl_web_water_live(uint32_t id){abort();}
 void ctrl_web_water_end(void){abort();}
 bool ctrl_web_guard(bool water,uint32_t id,bool release){abort();}
 void ctrl_web_aux(pl_aux_t *a){abort();}
+void ctrl_web_water_aux(pl_aux_t *a){abort();}
 bool ctrl_web_end_aux(const pl_aux_t *request){abort();}
 bool ctrl_web_steam_ready(void){return false;}
 uint32_t ctrl_web_steam(bool purge){abort();}

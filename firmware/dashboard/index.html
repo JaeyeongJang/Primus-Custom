@@ -19,7 +19,8 @@
 <style>/*base.css*/
 /*style.css*/
 /*traces.css*/
-/*timeline.css*/</style>
+/*timeline.css*/
+/*insights.css*/</style>
 </head>
 <body>
 <header>
@@ -49,12 +50,14 @@
   </div>
   <div class="overview">
    <article id="monitor">
-    <div class="flex"><h2 id="title">실시간 모니터</h2><span class="pill dot" id="phase"></span></div>
+    <div class="flex"><h2 id="title">실시간 모니터</h2><div class="tools"><span class="pill dot" id="phase"></span><button id="focusShot" class="soft" aria-pressed="false">추출 화면</button></div></div>
     <p class="sub" id="caption"></p>
     <div id="metrics" class="metrics"></div>
+    <p id="pace" class="sub" hidden></p>
     <div id="liveAnalysis" aria-live="polite"></div>
     <div id="liveTraces" class="traces"></div>
     <div class="wandPanel" id="liveSteam" hidden></div>
+    <div id="liveReport"></div>
     <div id="monitorFoot" class="flex sub"></div>
    </article>
    <aside>
@@ -70,18 +73,20 @@
      <div class="machineKeys">
       <button type="button" disabled data-motion="heat" class="preheat" title="0.5초 길게 누르기" data-icon="heat"><span>보일러 예열</span><small id="heatHint">—</small><i aria-hidden="true"></i></button>
       <button type="button" disabled data-motion="sheat" class="preheat" title="0.5초 길게 누르기" data-icon="steam"><span>스팀 예열</span><small id="steamHint">—</small><i aria-hidden="true"></i></button>
-      <button type="button" disabled data-motion="shot" data-icon="cup"><span id="shotLabel">추출</span><small id="shotTime"></small></button>
-      <button type="button" disabled data-motion="stop" data-icon="stop" aria-label="추출, 스팀, 출수 모두 정지"><span>정지</span></button>
+      <hr>
+      <button type="button" disabled data-motion="shot" data-icon="play"><span id="shotLabel">추출</span><small id="shotTime"></small></button>
       <button type="button" disabled data-motion="steam" data-icon="steam"><span id="steamLabel">스팀</span><small id="steamTime"></small></button>
-      <button type="button" disabled data-motion="purge" data-icon="history"><span>짧은 스팀</span><small id="purgeTime"></small></button>
+      <button type="button" disabled id="tare" data-icon="tare"><span>저울 영점 조절</span></button>
+      <button type="button" disabled data-motion="purge" data-icon="steam"><span>짧은 스팀</span><small id="purgeTime"></small></button>
       <button type="button" disabled data-motion="flush" data-icon="flush"><span>물흘리기</span><small id="flushTime"></small></button>
       <button type="button" disabled data-motion="hot" data-icon="hot"><span>온수</span><small id="hotDose"></small></button>
      </div>
+     <p role="status" id="tareMsg"></p>
      <details id="controlDetails">
       <summary>제어 상태<span id="controlSummary" role="status">확인 중</span></summary>
       <div id="controlRows"></div>
       <p id="controlReason"></p>
-      <p>전체 정지는 추출과 스팀 분사, 출수를 멈춥니다. 예열 설정은 유지됩니다.</p>
+      <p>작동 중인 버튼을 다시 누르면 해당 동작만 멈춥니다.</p>
      </details>
     </article>
     <article class="scaleBox"><div id="scale"></div>
@@ -89,8 +94,7 @@
       <span>추출 시작 시 자동 영점</span><i aria-hidden="true"></i>
      </button>
      <small id="autoHint"></small>
-     <button class="soft" disabled id="tare" data-icon="tare">저울 영점 조절</button>
-     <p role="status" id="tareMsg"></p><small id="tareHint"></small>
+     <p role="status" id="autoTareMsg"></p>
     </article>
     <article class="selectionBox"><div id="selection"></div>
      <div class="tools"><button class="soft" data-open="espresso" data-icon="cup">에스프레소</button><button class="soft" data-open="brew" data-icon="filter">브루잉</button></div>
@@ -103,8 +107,18 @@
  <section id="history" hidden>
   <div class="heading flex"><h1>추출 기록 <span id="recordCount" class="count"></span></h1><button class="soft" data-icon="refresh" data-refresh="history">다시 읽기</button></div>
   <div class="split"><div>
+   <label class="search"><input id="findShot" type="search" placeholder="기록·프로필 이름 검색" aria-label="추출 기록 검색"></label>
    <div class="seg"><button data-source="local">이 브라우저</button><button data-source="machine">머신 저장 기록</button></div>
-   <p class="sub" id="histMsg"></p><div class="list" id="records"></div>
+   <details id="shotFilter"><summary>기록 필터</summary>
+    <div class="filterFields">
+     <label>추출 방식<select id="methodFilter"><option value="">전체 방식</option><option value="smart">스마트</option><option value="profile">프로필</option><option value="paddle_pressure">패들 압력</option><option value="paddle_flow">패들 유량</option><option value="brew">브루잉</option><option value="unknown">방식 미상</option></select></label>
+     <label>추출 날짜<input id="dateFilter" type="date"></label>
+     <label>스팀 사용<select id="steamFilter"><option value="">전체</option><option value="yes">사용</option><option value="no">미사용</option><option value="unknown">정보 없음</option></select></label>
+     <label>ondocoffee<select id="syncFilter"><option value="">전체 상태</option><option value="sent">전송 완료</option><option value="pending">전송 대기</option><option value="retry">재시도 예정</option><option value="blocked">확인 필요</option><option value="unknown">전송 미확인</option></select></label>
+    </div>
+   </details>
+   <div class="filterTools"><button id="onlyStar" aria-pressed="false">☆ 기준 추출만</button><button id="clearFilters" hidden>필터 초기화</button></div>
+   <div class="list" id="records"></div><p class="sub" id="histMsg"></p>
    <button type="button" class="soft" id="moreRecords" hidden>이전 기록 더 보기</button>
   </div><article id="record"></article></div>
   <p id="recordSync" class="sub" role="status" hidden></p>
@@ -118,6 +132,7 @@
   <div id="deviceCards" class="cols"></div>
   <details class="tests" id="displayPrefs"><summary>화면 유지</summary>
    <label class="row">자동 잠금 방지<select id="screenMode"><option value="active">추출·스팀 중</option><option value="always">항상</option><option value="off">사용 안 함</option></select></label>
+   <label class="row">추출 화면 자동 전환<input id="autoFocusShot" type="checkbox"></label>
    <p id="screenStatus" class="sub" role="status"></p>
   </details>
   <details class="tests" id="ondo">
@@ -220,6 +235,7 @@
 /*reliability.js*/
 /*backup.js*/
 /*ondo.js*/
+/*insights.js*/
 /*sync.js*/</script>
 </body>
 </html>

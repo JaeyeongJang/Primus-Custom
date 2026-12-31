@@ -53,7 +53,7 @@ static void web_heat_and_water_test(const char *stop){
     st->state=MS_READY;
     st->err=1;assert(!pl_operations());st->err=0;
     send_motion("flush",32);
-    assert(st->act==ACT_FLUSH&&pl_operations()==2);
+    assert(st->act==ACT_FLUSH&&pl_operations()==(2|4|8));
     stop_current_dose("flush");
     assert(st->act==ACT_NONE);
     send_motion("hot",64);
@@ -63,7 +63,7 @@ static void web_heat_and_water_test(const char *stop){
     web_post(stop,200,"accepted");
     assert(st->act==ACT_NONE);
     send_motion("hot",64);
-    assert(st->act==ACT_HOTWATER&&pl_operations()==2);
+    assert(st->act==ACT_HOTWATER&&pl_operations()==(2|4|8));
     web_post(stop,200,"accepted");
     assert(st->act==ACT_NONE&&g_prefs.heat_on&&g_prefs.steam_on);
     puts("PASS heater ON/OFF, readiness, separate steam and boiler dependency, flush/stop, hot/stop");
@@ -127,10 +127,65 @@ static void web_motion_test(void){
             if(i==2){assert(ctrl_steam_running());stop_current_dose("purge");}
             else assert(ctrl_status()->act==ACT_BREW);
             web_post(cmd,400,"bad");
+            if(i==3){
+                assert(pl_operations()&2048);
+                assert(ctrl_web_steam(false));
+                web_post("{\"pl\":23,\"cmd\":\"brewoff\",\"v\":0,\"rev\":\"00000000\"}",200,"accepted");
+                assert(ctrl_status()->act==ACT_NONE&&ctrl_steam_running());
+                assert(!(pl_operations()&2048));
+            }
             web_post(stop,200,"accepted");
         }
         assert(!ctrl_steam_running()&&ctrl_status()->act==ACT_NONE);
     }
+    extern void web_pipe_ready(uint32_t now);
+    const char *zero="{\"pl\":12,\"cmd\":\"tare\",\"v\":0}";
+    const char *off="{\"pl\":23,\"cmd\":\"soff\",\"v\":0,\"rev\":\"00000000\"}";
+    web_pipe_ready(ts+=3500);show(M_HOME);
+    send_motion("steam",4);
+    guard=strstr(web_out,"\"guard\":\"");assert(guard);
+    memcpy(id,guard+9,8);
+    assert((pl_operations()&(1|32|64))==(1|32|64));
+    send_motion("shot",1);
+    assert(ctrl_steam_running()&&ctrl_status()->act==ACT_BREW);
+    snprintf(cmd,sizeof cmd,"{\"pl\":27,\"cmd\":\"keep\",\"v\":0,\"rev\":\"%s\"}",id);
+    web_post(cmd,200,"\"ok\":true");
+    web_post(zero,403,"busy");
+    web_post("{\"pl\":23,\"cmd\":\"brewoff\",\"v\":0,\"rev\":\"00000000\"}",200,"accepted");
+    assert(ctrl_steam_running()&&ctrl_status()->act==ACT_NONE);
+    web_pipe_ready(ts+=2000);
+    assert(cur==M_BREW && (pl_operations()&1));
+    send_motion("shot",1);
+    web_post(off,200,"accepted");
+    assert(!ctrl_steam_running()&&ctrl_status()->act==ACT_BREW);
+    send_motion("steam",4);
+    assert(ctrl_steam_running()&&ctrl_status()->act==ACT_BREW);
+    web_post(stop,200,"accepted");
+    puts("PASS espresso and steam in both orders, independent stops, repeat and steam guard");
+    web_pipe_ready(ts+=3500);show(M_HOME);
+    for(int first=0;first<2;first++){
+        int prev=tares;
+        if(first)send_motion("purge",8);
+        send_motion(first?"hot":"flush",first?64:32);
+        if(!first)send_motion("purge",8);
+        assert((pl_operations()&127)==18);
+        web_request("/live","wi=0&wb=0",200);
+        const char *w=strstr(web_out,"\"water_aux\":{\"kind\":");
+        const char *p=strstr(web_out,"\"aux\":{\"kind\":\"purge\"");
+        assert(p&&w&&strstr(w,first?"\"hot\"":"\"flush\""));
+        char end[96],end_water[96];
+        snprintf(end,sizeof end,"{\"pl\":23,\"cmd\":\"endpurge\",\"v\":0,\"rev\":\"%.8s\"}",strstr(p,"\"id\":\"")+6);
+        snprintf(end_water,sizeof end_water,"{\"pl\":23,\"cmd\":\"end%s\",\"v\":0,\"rev\":\"%.8s\"}",first?"hot":"flush",strstr(w,"\"id\":\"")+6);
+        web_post(zero,200,"sent");
+        assert(tares==prev+1);
+        web_post("{\"pl\":12,\"cmd\":\"atare\",\"v\":1}",403,"busy");
+        web_post(first?end_water:end,200,"accepted");
+        assert(ctrl_steam_running()==first && ctrl_status()->act==(first?ACT_NONE:ACT_FLUSH));
+        web_post(first?end_water:end,403,"changed");
+        web_post(first?end:end_water,200,"accepted");
+        assert(ctrl_status()->act==ACT_NONE&&!ctrl_steam_running());
+    }
+    puts("PASS tare + purge + water both orders, separate live dose IDs and stale stops");
     extern void check_smart_mode(uint32_t now,int mask);
     g_prefs.sm_g=35.5f;g_prefs.sm_s=27;
     for(int mask=0;mask<4;mask++){

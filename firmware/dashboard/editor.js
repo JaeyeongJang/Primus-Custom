@@ -1,12 +1,13 @@
 let csrf='',sending=false,cooldown=0,draft
+let tarePending=false,tareUntil=0
 const probeHelp=$('ack').textContent
 const probes=document.querySelectorAll('[data-probe]')
 const hasControl=()=>live?.ticket&&live.ctl!=null?!!live.ctl:!!info?.edit
-function locked(){
+function locked(tare=false){
  if(!csrf||!connected||!live||Date.now()-stamp>2600)return '연결과 로그인을 확인해 주세요.'
  if(!hasControl())return live.client?'LCD의 웹 연결에서 원격 조작을 켜세요.':'홈에서 조작을 요청한 뒤 LCD의 허용된 기기에서 승인하세요.'
  if(!info)return '머신 정보를 확인하고 있어요.'
- if(!live.link_ok||live.scr!==1||live.act||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
+ if(!live.link_ok||live.scr!==1||(live.act&&!(tare&&[2,3,4].includes(live.act)))||live.err||live.slp||live.mo||run)return '머신이 정상 대기 상태이고 LCD가 홈이어야 합니다.'
  return ''
 }
 function selectionLock(){
@@ -15,39 +16,58 @@ function selectionLock(){
 // Only heater changes require a timed hold. Never queue a start or retry a command.
 const machineKeys=[...document.querySelectorAll('[data-motion],[data-stop]')]
 const cancelMotion=new WeakMap()
-const operationBits={shot:1,stop:2,steam:4,purge:8,soff:16,flush:32,hot:64,heat:128,sheat:256,hoff:512,shoff:1024}
-const motionNames={shot:'추출',stop:'전체 정지',steam:'스팀',soff:'스팀 정지',purge:'짧은 스팀',flush:'물흘리기',hot:'온수',heat:'보일러 예열 켜기',sheat:'스팀 예열 켜기',hoff:'보일러 예열 끄기',shoff:'스팀 예열 끄기'}
+const operationBits={shot:1,brewoff:2048,stop:2,steam:4,purge:8,soff:16,flush:32,hot:64,heat:128,sheat:256,hoff:512,shoff:1024}
+const motionNames={shot:'추출',brewoff:'추출 정지',stop:'전체 정지',steam:'스팀',soff:'스팀 정지',purge:'짧은 스팀',flush:'물흘리기',hot:'온수',heat:'보일러 예열 켜기',sheat:'스팀 예열 켜기',hoff:'보일러 예열 끄기',shoff:'스팀 예열 끄기'}
 let motionPending='',motionSequence=0,motionExpiry
 const doseFields={purge:'purgeTime',flush:'flushTime',hot:'hotDose'}
-let dose=null,doseAt=0,doseRevision=0,doseTimer
-function setDose(value){
+// The steam valve and the water circuit each have their own stop ID.
+// Keep the single-dose field for older firmware. During overlap aux is
+// the purge and water_aux is the independently timed water operation.
+let dose=null,purgeDose=null,waterDose=null,doseRevision=0,doseTimer
+function doseFor(key){
+ return key==='purge'?purgeDose:waterDose?.kind===key?waterDose:null
+}
+function setDose(value,other){
  clearTimeout(doseTimer)
- const prev=dose
- dose=value&&Object.hasOwn(doseFields,value.kind)&&/^[0-9a-f]{8}$/.test(value.id)&&
-  [value.ms,value.limit,value.ml,value.target].every(v=>Number.isFinite(v)&&v>=0)?value:null
- if(prev&&(!dose||prev.kind!==dose.kind||prev.id!==dose.id)){
+ const previous=[purgeDose,waterDose]
+ purgeDose=waterDose=null
+ for(const v of [value,other]){
+  if(!v||!Object.hasOwn(doseFields,v.kind)||!/^[0-9a-f]{8}$/.test(v.id)||
+     ![v.ms,v.limit,v.ml,v.target].every(n=>Number.isFinite(n)&&n>=0))continue
+  const sample=v===previous[0]||v===previous[1]?v:{...v,at:performance.now()}
+  if(v.kind==='purge')purgeDose=sample
+  else waterDose=sample
+ }
+ dose=purgeDose||waterDose
+ for(const prev of previous){
+  if(!prev||doseFor(prev.kind)?.id===prev.id)continue
   const button=$(doseFields[prev.kind]).parentElement
   cancelMotion.get(button)?.()
   button.style.removeProperty('--progress')
  }
- doseAt=performance.now()
  if(dose)paintDose()
 }
 // Interpolate only elapsed time, briefly, between machine samples. The meter,
 // the end of dispensing and all cutoffs remain controller-owned.
 function paintDose(){
- if(!dose)return
- const {kind,ms,limit,ml,target}=dose,age=performance.now()-doseAt
- const elapsed=ms+Math.min(age,500)
- const seconds=n=>(kind==='purge'||limit%1000?Math.floor(n/100)/10:Math.floor(n/1000))+'초'
- const value=kind==='hot'?(target?ml+'/'+target+' mL':ml+' mL · '+seconds(elapsed)):
-  limit?seconds(Math.min(elapsed,limit))+'/'+seconds(limit):seconds(elapsed)
- const f=target?ml/target:limit?elapsed/limit:0
- const id=doseFields[kind]
- text(id,value)
- $(id).parentElement.style.setProperty('--progress',Math.min(1,f).toFixed(3))
- if(!run&&connected&&Date.now()-stamp<2500)text('stopValues',value+(kind==='hot'&&target?' · '+seconds(elapsed):''))
- if(!document.hidden&&age<500)doseTimer=setTimeout(paintDose,100)
+ const values=[],now=performance.now()
+ let ticking=false
+ for(const item of [purgeDose,waterDose]){
+  if(!item)continue
+  const {kind,ms,limit,ml,target}=item,age=now-item.at
+  const elapsed=ms+Math.min(age,500)
+  const seconds=n=>(kind==='purge'||limit%1000?Math.floor(n/100)/10:Math.floor(n/1000))+'초'
+  const value=kind==='hot'?(target?ml+'/'+target+' mL':ml+' mL · '+seconds(elapsed)):
+   limit?seconds(Math.min(elapsed,limit))+'/'+seconds(limit):seconds(elapsed)
+  const f=target?ml/target:limit?elapsed/limit:0
+  const id=doseFields[kind]
+  text(id,value)
+  $(id).parentElement.style.setProperty('--progress',Math.min(1,f).toFixed(3))
+  values.push(value+(kind==='hot'&&target?' · '+seconds(elapsed):''))
+  if(age<500)ticking=true
+ }
+ if(!run&&connected&&Date.now()-stamp<2500)text('stopValues',values.join(' · '))
+ if(!document.hidden&&ticking)doseTimer=setTimeout(paintDose,100)
 }
 // Status and permission are separate: a local button or paddle can run the
 // machine while all remote operations are disabled. Never infer a command
@@ -90,14 +110,19 @@ $('pairButton').onclick=async()=>{
  }catch(e){pairing=false;text('motionResult',e.message)}
  machineControls()
 }
+const channelWait={pump:0,wand:0}
+const motionChannel=op=>['steam','purge','soff','endpurge'].includes(op)?'wand':
+ ['shot','brewoff','hot','flush','endhot','endflush'].includes(op)?'pump':''
 function motionAvailable(op){
  if(!motionAccess())return false
  if(stopUnverified()&&controlCheck.op==='stop'&&op!=='stop')return false
- if(dose&&op==='end'+dose.kind)return motionPending!=='stop'&&motionPending!==op
+ if(op.startsWith('end')&&doseFor(op.slice(3)))return motionPending!=='stop'&&motionPending!==op
+ if(op==='brewoff')return motionPending!=='stop'&&motionPending!==op&&!!(live.ops&operationBits.brewoff)
  if(op==='stop'||op==='soff')return motionPending!=='stop'&&(op==='stop'||motionPending!=='soff'&&!!(live.ops&16))
- if(dose||!boardCurrent(live)||live.err||controlCheck&&!controlCheck.done)return false
+ if(!boardCurrent(live)||live.err||controlCheck&&!controlCheck.done)return false
  return !document.hidden&&tab==='home'&&Date.now()-stamp<2500&&!sending&&
-  !motionPending&&Date.now()>=cooldown&&!!(live.ops&operationBits[op])
+  !motionPending&&Date.now()>=cooldown&&Date.now()>=(channelWait[motionChannel(op)]||0)&&
+  !(op==='shot'&&tarePending)&&!!(live.ops&operationBits[op])
 }
 function machineActivity(){
  const brew=live?.scr===3?(live.brief??br):null
@@ -105,16 +130,20 @@ function machineActivity(){
  // clock still runs. The steam valve has a separate clock even during a shot.
  const brewing=brew?.st===1
  const shot=!!(live?.zero_wait||live?.act===1||brewing)
- const water=live?.act===2?'flush':live?.act===3?'hot':''
+ const water=waterDose?.kind||(live?.act===2?'flush':live?.act===3?'hot':'')
  const aux=dose?.kind||water
  const steam=!!(aux==='purge'||live?.act===4||live?.ops&16||
   num(live?.steam_elapsed_s)&&live.steam_elapsed_s>=0)
  const active=!!(shot||steam||aux||live?.ops&2)
  const elapsed=brewing?brew.el:live?.hist_n>0?(live.hist_n-1)/10:live?.brew_s
  const label=live?.zero_wait?'영점 조정 중':brewing?'브루잉 중':'추출 중'
- const state=shot&&steam?'추출 · 스팀 중':shot?label:aux?motionNames[aux]+' 중':steam?'스팀 중':''
- return {active,shot,steam,aux,elapsed,label,state}
+ const state=shot&&steam?'추출 · 스팀 중':shot?label:water&&steam?
+  motionNames[water]+' · '+(purgeDose?'짧은 스팀':'스팀')+' 중':aux?motionNames[aux]+' 중':steam?'스팀 중':''
+ return {active,shot,steam,water,aux,elapsed,label,state}
 }
+// The home controls stop each operation directly. Keep the dock available
+// when those controls are hidden or a stop still needs verification.
+const sideStopScreen=matchMedia('(min-width:700px)')
 // Only stop commands can appear here. Keep the same controls and permission
 // checks in the modal top layer, even when a saved graph is being viewed.
 function stopDock(activity,access,fresh){
@@ -123,7 +152,10 @@ function stopDock(activity,access,fresh){
  if(dock.parentNode!==parent)parent.append(dock)
  const {steam,shot,state}=activity
  const active=activity.active||!!run
- const show=stopUnverified()||active&&(access||!connected||!!$('stopAlert').textContent)
+ const alert=!!$('stopAlert').textContent
+ const controls=tab==='home'&&!wide.open&&(!document.body.classList.contains('shotFocus')||sideStopScreen.matches)
+ const fallback=!controls||!access||fresh<=0||(!shot&&!steam&&!dose)||activity.water&&!waterDose
+ const show=alert||fallback&&(stopUnverified()||active&&(access||!connected))
  setHidden(dock,!show)
  document.documentElement.classList.toggle('withStop',show)
  if(!show){
@@ -157,12 +189,11 @@ function machineControls(){
  setHidden($('motionState'),!!request)
  setHidden($('pairNotice'),!known||!live?.pair)
  text('pairCode',known&&live?.pair?String(live.pair):'')
- text('shotLabel',known&&shot?activity.label:'추출')
  text('shotTime',known&&shot&&!live.zero_wait?clock(activity.elapsed):'')
  text('steamTime',known&&fullSteam&&live.steam_elapsed_s>=0?clock(live.steam_elapsed_s):'')
  if(dose?.kind!=='purge')text('purgeTime',!connected?'-':num(live?.purge_ds)?(live.purge_ds/10).toFixed(1)+'초':'')
- if(dose?.kind!=='flush')text('flushTime',!connected?'-':aux==='flush'?'':num(info?.flush_s)?info.flush_s+'초':'')
- if(dose?.kind!=='hot')text('hotDose',!connected?'-':aux==='hot'?'':num(info?.hot_water_ml)?info.hot_water_ml?info.hot_water_ml+' mL':'수동':'')
+ if(!doseFor('flush'))text('flushTime',!connected?'-':aux==='flush'?'':num(info?.flush_s)?info.flush_s+'초':'')
+ if(!doseFor('hot'))text('hotDose',!connected?'-':aux==='hot'?'':num(info?.hot_water_ml)?info.hot_water_ml?info.hot_water_ml+' mL':'수동':'')
  for(const [id,on] of [['heatHint',live?.heat],['steamHint',live?.steam]]){
   const b=$(id).closest('button'),known=connected&&fresh>0&&on!=null
   text(id,known?(on?'ON':'OFF'):'—')
@@ -175,13 +206,17 @@ function machineControls(){
   !live.heat?'가열 꺼짐':live.state===2?'예열 중':live.ops&1?'추출 준비':live.ops&4?'스팀 준비':'대기')
  for(const b of machineKeys){
   const key=b.dataset.motion||b.dataset.stop
-  const ending=dose?.kind===key
-  const op=ending||key==='soff'&&dose?.kind==='purge'?'end'+dose.kind:key==='steam'&&fullSteam?'soff':key==='heat'&&live?.heat?'hoff':
+  const ending=!!doseFor(key)
+  const stopShot=key==='shot'&&shot
+  const op=stopShot?(live.ops&operationBits.brewoff?'brewoff':'stop'):
+   ending?'end'+key:key==='soff'&&purgeDose?'endpurge':key==='steam'&&fullSteam?'soff':key==='heat'&&live?.heat?'hoff':
    key==='sheat'&&live?.steam?'shoff':key
-  const stopping=enabled&&(ending||key==='steam'&&op==='soff'&&!!(live.ops&16))
-  const running=stopping||known&&(key==='shot'?shot:key==='steam'?fullSteam:aux===key)
-  if(b.dataset.motion&&(key==='steam'||key in doseFields)){
-   const title=motionNames[key]+(stopping?' 정지':running?' 중':'')
+  const stopping=enabled&&(stopShot||ending||key==='steam'&&op==='soff'&&!!(live.ops&16))
+  const running=stopping||known&&(key==='shot'?shot:key==='steam'?fullSteam:ending||aux===key)
+  if(b.dataset.motion&&(key==='shot'||key==='steam'||key in doseFields)){
+   const title=key==='shot'&&running?
+    (stopping?(op==='stop'?'전체 정지':live.scr===3?'브루잉 정지':'추출 정지'):activity.label):
+    motionNames[key]+(stopping?' 정지':running?' 중':'')
    const label=b.querySelector('span')
    if(label.textContent!==title)label.textContent=title
    if(stopping!==b.classList.contains('stopping'))
@@ -190,7 +225,6 @@ function machineControls(){
    b.classList.toggle('doseActive',running&&ending)
   }
   b.classList.toggle('running',running)
-  b.classList.toggle('stopReady',key==='stop'&&activity.active&&enabled)
   const disabled=running&&!stopping||!motionAvailable(op)||!!b.dataset.stop&&(b.hidden||$('stopDock').hidden)
   if(disabled||op!==b.dataset.op)cancelMotion.get(b)?.()
   if(b.dataset.op!==op)b.dataset.op=op
@@ -199,7 +233,8 @@ function machineControls(){
 }
 // Never persist a guard. Background telemetry, reconnects and local
 // controls cannot acquire one. The controller owns the 5 s deadline.
-let guard=null,guardEpoch=0
+const guards=new Map()
+let guardEpoch=0
 async function guardMessage(g,end){
  const ctl=new AbortController(),limit=setTimeout(()=>ctl.abort(),1700)
  try{
@@ -209,23 +244,29 @@ async function guardMessage(g,end){
   return response.ok&&(await response.json()).ok
  }catch{return false}finally{clearTimeout(limit)}
 }
+function clearGuard(water,release=false){
+ const g=guards.get(water)
+ if(!g)return
+ guards.delete(water)
+ clearTimeout(g.timer)
+ if(release)guardMessage(g,true)
+}
 function releaseGuard(){
  guardEpoch++
- const g=guard
- guard=null
- if(g){clearTimeout(g.timer);guardMessage(g,true)}
+ clearGuard(0,true);clearGuard(1,true)
 }
 function startGuard(op,id,epoch){
  if(!/^[0-9a-f]{8}$/.test(id))return
  const g={id,csrf,water:Number(op==='flush'||op==='hot')}
  if(epoch!==guardEpoch||document.hidden||leaving||!motionAccess())return void guardMessage(g,true)
- guard=g
+ clearGuard(g.water)
+ guards.set(g.water,g)
  async function maintain(){
-  if(guard!==g)return
+  if(guards.get(g.water)!==g)return
   if(document.hidden||leaving||!motionAccess()||Date.now()-stamp>2500)return releaseGuard()
   const ok=await guardMessage(g,false)
-  if(guard!==g)return
-  if(!ok)return releaseGuard()
+  if(guards.get(g.water)!==g)return
+  if(!ok)return clearGuard(g.water,true)
   g.timer=setTimeout(maintain,1400)
  }
  g.timer=setTimeout(maintain,1400)
@@ -238,7 +279,7 @@ async function operate(op){
  const ending=op.startsWith('end')
  const stop=isStopping(op),seq=++motionSequence
  const epoch=guardEpoch
- const rev=ending?dose.id:stop?'00000000':live.ticket
+ const rev=ending?doseFor(op.slice(3)).id:stop?'00000000':live.ticket
  motionPending=op
  prioritizeMotion()
  beginControlCheck(op)
@@ -247,19 +288,21 @@ async function operate(op){
  try{
   const a=await writeOnce({pl:23,cmd:op,v:0,rev})
   if(a.code==='accepted'&&a.guard)startGuard(op,a.guard,epoch)
-  if(a.code==='accepted'&&stop){
-   clearTimeout(guard?.timer);guard=null;guardEpoch++
+  if(a.code==='accepted'&&stop&&op!=='brewoff'){
+   if(op==='stop'){guardEpoch++;clearGuard(0);clearGuard(1)}
+   else clearGuard(Number(motionChannel(op)==='pump'))
   }
   if(seq===motionSequence){
    controlReceipt(a.code==='accepted',a.code,a.aux?.id,a.applied_ms)
    if(a.code==='accepted'&&(a.aux||ending||op==='stop'||op==='soff'&&dose?.kind==='purge')){
     doseRevision++
-    setDose(a.aux)
+    if(op==='stop')setDose(null)
+    else setDose(a.aux,motionChannel(op)==='pump'?purgeDose:waterDose)
     // Keep the same tap target reachable if the dock just covered it.
     if(a.aux&&dose)requestAnimationFrame(()=>{
-     if(dose?.id!==a.aux.id||dose.kind!==op||tab!=='home'||modalScroll)return
+     if(doseFor(op)?.id!==a.aux.id||tab!=='home'||modalScroll)return
      const rect=$(doseFields[op]).parentElement.getBoundingClientRect()
-     const edge=$('stopDock').getBoundingClientRect().top
+     const edge=$('stopDock').hidden?innerHeight:$('stopDock').getBoundingClientRect().top
      if(rect.top>0&&rect.top<innerHeight&&rect.bottom>edge)window.scrollBy(0,rect.bottom-edge+10)
     })
    }
@@ -274,7 +317,9 @@ async function operate(op){
   if(seq===motionSequence)text('motionResult',stop?manualStop:e.code==='busy'?'머신 상태가 바뀌었어요. LCD와 연결을 확인하세요.':e.message)
  }finally{
   if(seq===motionSequence){
-   motionPending='';cooldown=Date.now()+750
+   motionPending=''
+   if(motionChannel(op))channelWait[motionChannel(op)]=Date.now()+750
+   else cooldown=Date.now()+750
    machineControls();setTimeout(machineControls,770)
    urgent=true;clearTimeout(timer);timer=setTimeout(poll,10)
   }
@@ -322,10 +367,10 @@ for(const b of machineKeys){
  // space key cannot convert a dose stop into a new start.
  let tap=null,space=null
  const cancel=()=>{tap=space=null}
- const intent=()=>({op:b.dataset.op,doseId:dose?.id,profile:live.prof,duration:live.purge_ds})
+ const intent=()=>({op:b.dataset.op,doseId:doseFor(b.dataset.op.slice(3))?.id,profile:live.prof,duration:live.purge_ds})
  function commit(start){
   if(!start||start.op!==b.dataset.op)return
-  if(start.op.startsWith('end')&&start.doseId!==dose?.id)return
+  if(start.op.startsWith('end')&&start.doseId!==doseFor(start.op.slice(3))?.id)return
   if(start.op==='shot'&&start.profile!==live?.prof)return
   if(start.op==='purge'&&start.duration!==live?.purge_ds)return
   operate(start.op)
@@ -364,7 +409,7 @@ function refreshControls(){
  machineControls()
  const reason=locked(),blocked=!!reason||sending||Date.now()<cooldown,wait=selectionLock(),transferWait=transferLock()
  text('permission',reason||'머신 화면을 터치한 뒤에는 3초간 기다려 주세요.')
- const scaleWait=wait||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
+ const scaleWait=locked(true)||![2,3].includes(live.state)||!boardCurrent(live)||(!num(live.sw)||info.scale_link!==2||info.scale_off?'저울 연결과 무게 수신을 확인하세요.':
    info.tare_pending||info.taring?'영점 처리 중입니다.':'')
  const auto=connected&&(live?.tare_start??info?.tare_start)
  const available=live?.tare_start!=null
@@ -378,8 +423,7 @@ function refreshControls(){
   !num(live?.sw)?'저울을 연결하고 컵을 올려 주세요.':
   auto&&details.get(profiles?.cur)?.sc===0?'선택한 에스프레소 프로필은 저울 사용이 꺼져 있습니다.':
   auto?'컵을 올리고 시작하세요. 버튼 추출과 브루잉 첫 주입 전에 영점을 맞춥니다.':'자동 영점이 꺼져 있습니다. 추출 전에 수동으로 맞춰 주세요.')
- setDisabled($('tare'),blocked||!!scaleWait||!!live?.zero_wait)
- text('tareHint',!connected?'-':live?.zero_wait?'영점 확인 후 펌프가 시작됩니다.':run?'추출 중에는 영점 조절을 할 수 없습니다.':scaleWait||'빈 잔을 올리고 무게가 안정되면 눌러 주세요.')
+ setDisabled($('tare'),sending||tarePending||Date.now()<Math.max(cooldown,tareUntil)||!!scaleWait||!!live?.zero_wait)
  for(const k of ['E','B']){
   const b=k==='B',slot=b?preset:selected,cur=b?br?.cur:profiles?.cur,view=shelves[k]
   const valid=b?slot>=0&&slot<3&&br?.ps[slot]:profiles?.list.some(p=>p.i===slot)&&detail?.i===slot
@@ -417,7 +461,11 @@ function post(data){return exchange(()=>writeOnce(data))}
 async function writeOnce(data){
  if(!connected||!csrf||leaving)throw Error('머신 연결을 확인해 주세요.')
  const body=JSON.stringify({pl:9,...data})
- if(data.pl!==23&&data.pl!==24&&locked())throw Error(locked())
+ if(data.pl!==23&&data.pl!==24){
+  const reason=locked(data.pl===12&&data.cmd==='tare')
+  if(reason)throw Error(reason)
+  if(data.cmd==='tare'&&(live.zero_wait||!boardCurrent(live)))throw Error('저울과 머신 상태를 확인하세요.')
+ }
  if(body.length>4096)throw Error('단계 데이터가 너무 큽니다.')
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),4500)
  let a
@@ -740,7 +788,7 @@ $('editForm').onsubmit=e=>{
 }
 
 // Acknowledgement, then a separate read. Never repeat a POST after an uncertain result.
-$('autoTare').onclick=()=>command('tareMsg',async()=>{
+$('autoTare').onclick=()=>command('autoTareMsg',async()=>{
  if(live?.tare_start==null||selectionLock()||live.zero_wait)return
  const value=live.tare_start?0:1
  const reply=await post({pl:12,cmd:'atare',v:value})
@@ -750,15 +798,23 @@ $('autoTare').onclick=()=>command('tareMsg',async()=>{
  info=fresh
  // A live response received before the readback may still be on screen.
  live.tare_start=value
- text('tareMsg','머신에서 자동 영점 '+on(value)+' 확인')
+ text('autoTareMsg','머신에서 자동 영점 '+on(value)+' 확인')
  render()
 })
-$('tare').onclick=()=>command('tareMsg',async()=>{
+$('tare').onclick=async()=>{
+ if(tarePending||$('tare').disabled||locked(true)||live.zero_wait||!boardCurrent(live))return
+ tarePending=true;refreshControls();text('tareMsg','머신 응답 대기 중…')
+ try{await manualTare()}catch(e){text('tareMsg',e.message||'연결을 확인하세요.')}
+ finally{tarePending=false;refreshControls()}
+}
+async function manualTare(){
  const before=await get('/info')
  if(before.scale_link!==2||!num(before.frames)||before.age_ms>500||before.tare_pending||before.taring)
   throw Error('저울에서 새 무게를 받을 때까지 기다려 주세요.')
  const reply=await post({pl:12,cmd:'tare',v:0})
  if(reply.code!=='sent'||reply.v!==0)throw Error('영점 요청 응답을 확인할 수 없습니다.')
+ tareUntil=Date.now()+3000
+ setTimeout(refreshControls,3010)
  text('tareMsg','요청 접수 · 저울의 새 측정값을 기다리고 있습니다.')
  due.info=0
  for(let i=0;i<6;i++){
@@ -773,7 +829,7 @@ $('tare').onclick=()=>command('tareMsg',async()=>{
   }
  }
  throw Error('요청 접수 · 0 g 수신 미확인. 저울 표시를 확인해 주세요.')
-})
+}
 function applySelection(b){
  const out=b?'msgB':'msgE',i=b?preset:selected
  const item=b?br?.ps[i]:detail

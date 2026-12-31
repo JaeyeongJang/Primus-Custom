@@ -1,5 +1,5 @@
 """Prepared dashboard only. Two real pages share the same mock machine and IndexedDB."""
-import sys,shutil,threading,json
+import sys,shutil,threading,json,re
 from urllib.parse import urlsplit,parse_qs
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
@@ -62,7 +62,9 @@ with sync_playwright() as pw:
         browser=getattr(pw,name).launch(executable_path=shutil.which('chromium') if name=='chromium' else pw.webkit.executable_path)
         origin='http://127.0.0.1:'+str(s.server_port)
         ctx=browser.new_context(service_workers='block',locale='ko-KR')
-        ctx.route('**/*',lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+        # Only intercept off-origin traffic. A page reload can cancel an
+        # intercepted local /live read before WebKit resumes the request.
+        ctx.route(re.compile(r'^(?!'+re.escape(origin+'/')+r')'),lambda r:r.abort())
         p=ctx.new_page()
         errors=[]
         p.on('pageerror',lambda e:errors.append(str(e)))

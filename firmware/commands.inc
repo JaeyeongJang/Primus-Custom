@@ -9,8 +9,8 @@
     }
     unsigned extra = fields.seen & ~(FIELD(K_PL) | FIELD(K_V) | FIELD(K_CMD));
     const ctrl_status_t *st = ctrl_status();
-    if (ui_naoken_web_screen()!=1 || ui_naoken_web_sleep() || st->act!=ACT_NONE ||
-        ctrl_steam_running() || st->err || !st->link_ok || ctrl_machine_off_now() ||
+    if (ui_naoken_web_screen()!=1 || ui_naoken_web_sleep() ||
+        (!tare_request && (st->act!=ACT_NONE || ctrl_steam_running())) || st->err || !st->link_ok || ctrl_machine_off_now() ||
         update_status()->st!=UPD_IDLE || (ui_naoken_touch_ms && now-ui_naoken_touch_ms<3000u)) {
         Q.kind=R_CTL_DENY; strcpy(Q.c_code,"busy"); return;
     }

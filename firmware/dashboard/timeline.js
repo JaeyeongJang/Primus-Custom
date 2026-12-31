@@ -490,17 +490,16 @@ class StageTimeline{
   const x=t=>left+width*t/span,y=v=>bottom-(bottom-top)*Math.min(limit,Math.max(0,v||0))/limit
   const tone=k?'#327895':'#a85833'
   const key=[k,w,h,span,limit].join('/')
-  const label=(xx,yy,t,color='var(--secondary)')=>'<text x="'+xx+'" y="'+yy+'" text-anchor="middle" fill="'+color+'">'+t+'</text>'
   if(key!==this.frameKey){
    valueOnly=false
    this.frameKey=key
    this.plot.parentElement.style.setProperty('--series',tone)
-   let grid=label(16,20,unit(k),tone)
-   const inc=Math.max(1,Math.ceil(limit*(w<640?10:12)/(bottom-top)))
+   const labelEvery=Math.max(1,Math.ceil(Math.min(20,limit)*12/(bottom-top)))
+   let grid=valueScale({key:k?'targetFlow':'targetPressure',unit:unit(k),color:tone,
+    x:16,rail:left-2,range:[0,limit],top,bottom,labelEvery})
    for(let n=0;n<=limit;n++){
-    const major=n%inc===0||n===limit
-    if(major&&(n===limit||limit-n>=inc))grid+=label(16,y(n)+4,n,tone)
-    grid+='<path d="M'+(left-3)+' '+y(n)+'H'+(n%(limit>10?3:2)===0||n===limit?right:left)+'" stroke="'+(n?'var(--line)':'#bcb9ae')+'"/>'
+    if(n%(limit>10?3:2)===0||n===limit)
+     grid+='<path d="M'+left+' '+y(n)+'H'+right+'" stroke="'+(n?'var(--line)':'#bcb9ae')+'"/>'
    }
    this.tick=[.5,1,2,5,10,15,20,30,60,120].find(t=>t*width/span>=47)||Math.ceil(span/4)
    if(measured.length){
@@ -530,8 +529,8 @@ class StageTimeline{
    if(this.drag.point)chart+='<path d="M'+left+' '+yy+'H'+right+'" stroke="'+tone+'" stroke-dasharray="3 4" opacity=".6"/>'
   }
   // The axis and its labels stay fixed as the bars move.
-  for(let n=0;x(n)<=right-42;n+=this.tick)chart+=label(x(n),h-7,n+'s')
-  chart+=label(right,h-7,span+'s',tone)
+  for(let n=0;x(n)<=right-42;n+=this.tick)chart+=timeTick(x(n),bottom,n+'s')
+  chart+=timeTick(right,bottom,span+'s',tone)
   const heads=stageHeads(ends.map(x),left,right,i)
   for(const [j,row] of this.rows.entries()){
    const {button,v}=row,xx=x(ends[j]),active=j===i

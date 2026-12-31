@@ -63,6 +63,7 @@ def parts(source, replace):
                 Q.pump_cmd=s->pump_out;
                 if(Q.scr==3)pl_brew_snapshot(&Q.brief);
                 ctrl_web_aux(&Q.aux);
+                if(Q.aux.op==8)ctrl_web_water_aux(&Q.water_aux);
                 Q.ops=Q.ctl_ok?pl_operations():0;
                 Q.pairing=bound;
                 Q.paused=nk_mirror_paused();

@@ -8,6 +8,9 @@ fields = (root/'firmware/local_web/fields.inc').read_text()
 assert fields in src
 gate = (root/'firmware/commands.inc').read_text()
 assert gate in src
+tare_check = next(line for line in src.splitlines() if 'const bool tare_request=' in line)
+profiles = (root/'firmware/local_web/profiles.inc').read_text()
+writable = profiles[profiles.index('static bool pl_action_writable('):profiles.index('static bool pl_writable(')]
 post = src[src.index('void fw_mirror_take_post'):].split('\n}',1)[0]
 assert 'ui_naoken_remote(' not in src and 'rm_do(' not in src
 assert post.count('pl_save_') == 2
@@ -21,14 +24,20 @@ test.write_text(r'''
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
-enum {ACT_NONE, R_CTL, R_CTL_BAD, R_CTL_DENY, UI_RM_PSET, UI_RM_BSET};
-typedef struct {int act,err,link_ok;} ctrl_status_t;
+enum {ACT_NONE, ACT_BREW, ACT_FLUSH, ACT_HOTWATER, MS_STANDBY, R_CTL, R_CTL_BAD, R_CTL_DENY, UI_RM_PSET, UI_RM_BSET};
+typedef struct {int act,err,link_ok,state;} ctrl_status_t;
 ctrl_status_t machine={0,0,1};
 #define ctrl_status() (&machine)
 int screen=1,receipt,dispatch;
 #define ui_naoken_web_screen() screen
 #define ui_naoken_web_sleep() 0
-#define ctrl_steam_running() 0
+int steaming,zeroing,bw_st;
+#define ctrl_steam_running() steaming
+#define ctrl_auto_zero_wait() zeroing
+#define pl_screen_reason() NULL
+#define cur screen
+#define M_HOME 1
+#define hal_touch_count() 0
 #define ctrl_machine_off_now() 0
 struct {int st;} update;
 #define update_status() (&update)
@@ -38,7 +47,9 @@ bool pl_unchanged(bool espresso,int slot,const char *p){
     return slot==(espresso?3:2) && !strncmp(p,"000000aa",8);
 }
 void pl_show_receipt(int v){receipt=v;}
+''' + writable + r'''
 const char *pl_local_action(const char *cmd,int slot,const char **why){
+    if(!pl_action_writable(why,!strcmp(cmd,"tare") && slot==0))return "locked";
     dispatch++;
     if (!strcmp(cmd,"tare")) return slot==0?NULL:"bad";
     if (!strcmp(cmd,"atare")) return slot==0||slot==1?NULL:"bad";
@@ -52,7 +63,7 @@ struct {int kind,c_ok,c_v;char c_cmd[8],c_code[16],c_msg[96];} Q;
 void test(const char *body){
     bool printable=true;
     memset(&Q,0,sizeof Q);receipt=dispatch=0;
-''' + gate + r'''
+''' + tare_check + '\n' + gate + r'''
     dispatch=espresso?UI_RM_PSET:UI_RM_BSET;
 }
 int main(void){
@@ -95,6 +106,16 @@ int main(void){
     test("{\"pl\":12,\"cmd\":\"atare\",\"v\":-1}");assert(!dispatch);
     test("{\"pl\":9,\"cmd\":\"atare\",\"v\":1}");assert(!dispatch);
     test("{\"pl\":12,\"cmd\":\"atare\",\"v\":1,\"rev\":\"000000aa\"}");assert(!dispatch);
+    steaming=1;
+    test(tare);assert(dispatch==1&&Q.c_ok);
+    for(int i=ACT_FLUSH;i<=ACT_HOTWATER;i++){
+        machine.act=i;
+        test(tare);assert(dispatch==1&&Q.c_ok);
+        test(automatic);assert(!dispatch);
+        test(probe);assert(!receipt&&!dispatch);
+    }
+    zeroing=1;test(tare);assert(!dispatch);
+    zeroing=steaming=0;
     machine.act=1;test(automatic);assert(!dispatch);
     machine.act=1;test(tare);assert(!dispatch);
     machine.act=1;test(probe);assert(!receipt&&!dispatch);

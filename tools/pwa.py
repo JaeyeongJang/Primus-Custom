@@ -34,7 +34,7 @@ def info_schema():
 
 def assets():
     page=(D/'index.html').read_text(encoding='utf8')
-    for file in ['style.css','traces.css','timeline.css','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','reliability.js','backup.js','ondo.js','sync.js']:
+    for file in ['style.css','traces.css','timeline.css','insights.css','insights.js','app.js','steam.js','traces.js','analysis.js','timeline.js','editor.js','control.js','collection.js','replay.js','records.js','reliability.js','backup.js','ondo.js','sync.js']:
         token='/*'+file+'*/'
         assert page.count(token)==1
         page=page.replace(token,(D/file).read_text(encoding='utf8'))

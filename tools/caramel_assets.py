@@ -55,7 +55,7 @@ RASTER = r"""async ({paths,sizes,icons})=>{
         const path=new Path2D(paths[key])
         if(!paths[key])throw new Error(key)
         c.clearRect(0,0,R*2,R*2);c.save()
-        c.translate(R-size/2,R-size/2);c.scale(size/24,size/24);c.lineWidth=1.9
+        c.translate(R-size/2,R-size/2);c.scale(size/24,size/24);c.lineWidth=key==='hotWater'?1.7:1.9
         if(key==='play'||key==='stop'||key==='cleanstop')c.fill(path);else c.stroke(path)
         c.restore()
         return [key,...mask(size,0)]
@@ -116,7 +116,7 @@ def generate(ui):
     icons={name:41 if name.startswith('clean') else 21 for name in paths}
     icons.update(smallminus=17,smallplus=17,smallnext=16,cleannext=34,pause=34,repeat=25)
     icons.update(confirm=34,heat=18,steam=18,pressure=18,flow=18,weight=18,scale=22,
-                 back=25,cup=25,settings=24,flush=25,play=34,stop=34,home=34,
+                 back=25,cup=25,hotWater=25,settings=24,flush=25,play=34,stop=34,home=34,
                  power=20,lock=14,edit=16,more=18,minus=23,plus=23,next=25,prev=25)
     ascii_set=''.join(chr(i) for i in range(32,127))+'°·—–…★'
     ko=''.join(re.findall('[가-힣]',src+(ROOT/'firmware/lcd/font.py').read_text()+

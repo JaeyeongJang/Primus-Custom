@@ -228,7 +228,7 @@ function graphFrame(large=false){
 }
 // Both profile previews and recorded samples use the same numbered scale.
 // A plan has no moving indicator. Its ticks describe the target only.
-function valueScale({key,color,unit,range,x,rail,top,bottom,meter}){
+function valueScale({key,color,unit,range,x,rail,top,bottom,meter,labelEvery=1}){
  const span=range[1]-range[0]
  // Pressure and flow use one label per unit. Bound the work for outliers
  // in old recordings. Other units get one midpoint per grid interval.
@@ -242,17 +242,21 @@ function valueScale({key,color,unit,range,x,rail,top,bottom,meter}){
  for(let j=0;j<=divisions;j++){
   const y=bottom-(bottom-top)*j/divisions,tick=range[0]+span*j/divisions
   const minor=j*4%divisions!==0
-  if(minor)ticks+=`M0 ${y}h${side*3}`
+  ticks+=`M0 ${y}h${side*3}`
   // A fractional midpoint keeps its tick, never a rounded duplicate label.
   if(minor&&!Number.isInteger(tick))continue
-  svg+=`<g data-axis="${key}"${minor?' class="minor"':''}><text x="${x}" y="${y+4}">${tick}</text></g>`
+  if(j!==divisions&&(j%labelEvery||divisions-j<labelEvery))continue
+  svg+=`<g data-axis="${key}"><text x="${x}" y="${y+4}">${tick}</text></g>`
  }
  svg+=`<g transform="translate(${rail} 0)" stroke="currentColor" stroke-linecap="round">
    <path d="M0 ${top}V${bottom}" stroke-width="2" opacity=".20"/>
-   <path d="${ticks}" stroke-width="1.4" opacity=".38"/>`
+   <path class="axisTicks" d="${ticks}" stroke-width="1.4" opacity=".55"/>`
  if(meter!=null)svg+=`<g data-meter="${meter}" data-series="${key}" visibility="hidden">
    <line y1="${bottom}" stroke-width="2"/><circle r="3.4" stroke="var(--paper)" stroke-width="1.2"/></g>`
  return svg+'</g></g>'
+}
+function timeTick(x,bottom,label,color='var(--secondary)'){
+ return `<g class="timeTick" fill="${color}"><path d="M${x} ${bottom}v3" stroke="${color}" stroke-width="1.4" opacity=".55" stroke-linecap="round"/><text x="${x}" y="${bottom+19}" text-anchor="middle">${esc(label)}</text></g>`
 }
 const showTraces=(()=>{
  const defs=[
@@ -477,7 +481,7 @@ const showTraces=(()=>{
   svg+='<g class="timeTicks">'
   for(let j=Math.ceil((from-.0001)/tick);j*tick<=to+.0001;j++){
    const t=j*tick
-   svg+=label(x(t),bottom+19,t>=0&&to>=120&&tick>=1?clock(t):seconds(t))
+   svg+=timeTick(x(t),bottom,t>=0&&to>=120&&tick>=1?clock(t):seconds(t))
   }
   svg+=`</g><g clip-path="url(#${clip})">`
   if(from<0)svg+='<path d="M'+x(0)+' '+top+'V'+bottom+'" stroke="#938d81" stroke-dasharray="3 3"/>'
@@ -672,14 +676,22 @@ const showTraces=(()=>{
    // Keep a reference by identity while background history pages arrive.
    // Avoid rebuilding an open native picker on every live tick.
    const options=r?.mode==='wand'?[]:[...history,...cloud].filter(v=>v!==r&&(v.points?.length||graphHeads.get(v)?.n)&&kind(v)===kind(r))
-   const listChanged=changed||options.length!==this.choices?.length||options.some((v,j)=>v!==this.choices[j]||v.name!==this.choiceNames[j])
+   const pin=referenceFor(r)
+   if(pin){
+    for(let i=options.length-1;i>=0;i--)if(sameShotKey(options[i],pin))options.splice(i,1)
+    options.unshift(pin)
+   }
+   const pinChanged=this.pin!==pin
+   if(this.owner.id==='liveTraces'&&pin&&(changed||pinChanged))this.ref=pin
+   this.pin=pin
+   const listChanged=changed||pinChanged||options.length!==this.choices?.length||options.some((v,j)=>v!==this.choices[j]||v.name!==this.choiceNames[j])
    if(listChanged){
     this.choiceNames=options.map(v=>v.name)
     this.choices=options
     this.options=new Map(options.map((row,j)=>[String(j),row]))
     const name=options.length?'이전 기록과 비교':'비교할 기록 없음'
     this.picker.innerHTML='<option value="">'+name+'</option>'+options.map((v,j)=>
-     '<option value="'+j+'">'+esc(v.name+' · '+title(v)+' · '+timeLabel(end(v)))+'</option>').join('')
+     '<option value="'+j+'">'+esc((v===pin?'★ 기준 · ':'')+v.name+' · '+title(v)+' · '+timeLabel(end(v)))+'</option>').join('')
     this.picker.disabled=!options.length
     const i=options.indexOf(this.ref)
     if(i<0)this.ref=null
@@ -692,6 +704,7 @@ const showTraces=(()=>{
   }
   draw(){
    const r=this.r,ref=r&&this.ref,large=this.content.parentElement===$('wideView')
+   this.owner._comparison=ref
    const width=Math.max(200,this.content.clientWidth)
    const v=this.view=makeView(r,ref,width,large)
    const hasData=!!r?.points.length

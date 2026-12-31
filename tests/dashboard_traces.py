@@ -145,6 +145,21 @@ def exercise(pw, engine, out):
         assert labels("weight") == list(map(str,range(0,41,5)))
         assert labels("boiler") == list(map(str,range(90,95)))
         assert labels("steam") == list(map(str,range(170,179)))
+        # Each labelled value, including the two endpoints, gets a mark.
+        assert live.evaluate("""root=>{
+          const scales=[...root.querySelectorAll('.valueScale')]
+          return scales.length>=5 && scales.every(scale=>{
+            const ticks=scale.querySelector('.axisTicks').getAttribute('d')
+            const fonts=new Set()
+            for(const label of scale.querySelectorAll('[data-axis] text')){
+              const font=getComputedStyle(label)
+              fonts.add([font.fontFamily,font.fontSize,font.fontWeight].join('/'))
+              const y=Number(label.getAttribute('y'))-4
+              if(!ticks.includes('M0 '+y+'h'))return false
+            }
+            return fonts.size===1
+          }) && root.querySelectorAll('.timeTick path').length>0
+        }""")
         normal = plot_height(live)
         assert page.evaluate("""height=>{
           const box=document.createElement('div')

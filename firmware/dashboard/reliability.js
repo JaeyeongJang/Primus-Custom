@@ -77,6 +77,7 @@ function captureLink(r,sample){
  if(!sample)return
  let stats=shotLinks.get(r)
  if(!stats){stats=newLink();shotLinks.set(r,stats)}
+ if(num(sample.ms))stats.max_response_ms=Math.max(stats.max_response_ms||0,sample.ms)
  observeLink(stats,sample,sample.reconnected)
  r.connection=linkSummary(stats)
 }

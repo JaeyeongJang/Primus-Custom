@@ -164,9 +164,18 @@ def exercise(engine):
     page.click('nav [data-tab=device]')
     wait("$('ondoNotice').textContent.includes('전송 대기 중')")
     queued(1)
+    wait("ondo.status(history[0])==='retry'")
     phase['answer']='ok'
     page.click('#ondoRetry')
     queued(0)
+    wait("ondo.status(history[0])==='sent'")
+    page.click('nav [data-tab=history]')
+    wait("$('ondoSend')?.disabled&&$('ondoSend').textContent.includes('전송 완료')")
+    page.click('#shotFilter summary')
+    page.select_option('#syncFilter','sent')
+    assert page.locator('#records button').count()==1
+    page.click('#clearFilters')
+    page.click('nav [data-tab=device]')
     assert len(received)==2 and received[0]==received[1]
     received.clear()
     phase['answer']='fail'
@@ -215,6 +224,7 @@ def exercise(engine):
     queued(0)
     wait("$('ondoState').textContent.includes('최근 전송')")
     assert received[0]==received[1]
+    assert page.evaluate("history.filter(r=>ondo.status(r)==='sent').length===2")
     print('PASS',engine.name,'stable weight, no credentials, 503, reload and retry')
     page.evaluate("""async()=>{
      const item={slot:1,name:'A',revision:33,seq:2,duration:25,final:36,points:[[1,6,2,null,9,null]],flags:[0],
@@ -254,6 +264,21 @@ def exercise(engine):
     idx=page.evaluate("history.findIndex(r=>r.driveId===42&&r.steamBoot===175)")
     page.click('[data-record="'+str(idx)+'"]')
     wait("$('record')._record?.driveId===42")
+    page.click('#backups summary')
+    for w in (320,390,768,781,820,1024):
+        page.set_viewport_size({'width':w,'height':1180})
+        assert page.evaluate("""()=>{
+          const row=buttons=>buttons.every(b=>b.offsetTop===buttons[0].offsetTop&&
+            b.offsetHeight===buttons[0].offsetHeight&&b.scrollWidth<=b.clientWidth+1)
+          const edits=[$('renameRecord'),$('deleteRecord')]
+          const footer=[...$('record').querySelectorAll('.detailActions button')]
+          return row(edits)&&edits[0].offsetTop<$('record').querySelector('h2').offsetTop&&
+            row([$('backupDownload'),$('backupChoose')])&&footer.length===3&&
+            footer[0].hasAttribute('data-from-shot')&&footer[1].dataset.save==='json'&&footer[2].id==='ondoSend'&&
+            row(innerWidth<=530?footer.slice(1):footer)&&document.documentElement.scrollWidth<=innerWidth
+        }"""),(engine.name,w)
+    page.set_viewport_size({'width':820,'height':1180})
+    page.click('#backups summary')
     page.click('#renameRecord')
     page.fill('#recordName','   ')
     page.click('#saveRecord')
@@ -420,6 +445,7 @@ def exercise(engine):
     phase['answer']='reject-one'
     add_shot(201)
     wait("$('ondoNotice').textContent.includes('전송할 수 없는 기록')||$('ondoNotice').textContent.includes('일부 기록')")
+    wait("ondo.status(history[0])==='blocked'")
     n=len(edits)
     page.evaluate("async()=>editRecord(history[0],ondo.editTarget(),'업로드 후 변경')")
     queued(2)

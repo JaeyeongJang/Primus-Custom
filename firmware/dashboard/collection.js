@@ -41,10 +41,10 @@ function profilePage(b){
  </div>
  <div class="split">
   <div>
-   <div class="seg"><button id="machine${k}">머신</button><button id="mine${k}">내 보관함</button></div>
    <label class="search">${icon('search')}<input type="search" id="find${k}" aria-label="${label} 프로필 검색" placeholder="프로필 이름 검색" autocomplete="off"></label>
-   <p class="sub listNote" id="${b?'bcount':'ecount'}"></p>
+   <div class="seg"><button id="machine${k}">머신</button><button id="mine${k}">내 보관함</button></div>
    <div class="list" id="${b?'presets':'profiles'}"></div>
+   <p class="sub listNote" id="${b?'bcount':'ecount'}"></p>
   </div>
   <article class="detailBox" id="sheet${k}">
    <div id="${b?'preset':'detail'}">저장된 프로필을 확인하고 있습니다.</div>
@@ -172,7 +172,6 @@ function profileGraph(points,width,duration,grid,flow){
  const span=Math.max(1,duration)
  const x=t=>left+t/span*(right-left),y=v=>bottom-Math.max(0,v)/high*(bottom-top)
  const color=flow?'#327895':'#a85833'
- const label=(a,b,t)=>`<text x="${a}" y="${b}" text-anchor="middle" fill="#746e63" font-size="11">${esc(t)}</text>`
  let svg=`<svg class="chart" height="${height}" viewBox="0 0 ${w} ${height}" preserveAspectRatio="none" role="img" aria-label="시간별 목표 ${flow?'유량':'압력'}">`
  svg+=valueScale({key:flow?'targetFlow':'targetPressure',unit:unit(flow),color,
   x:(left-7)/2,rail:left-7,range:[0,high],top,bottom})
@@ -183,7 +182,7 @@ function profileGraph(points,width,duration,grid,flow){
  const tick=[.2,.5,1,2,5,10,15,20,30,60,90,120,180,300,600,900,1800].find(s=>s>=span/(w<320?4:6))||Math.ceil(span/5)
  for(let j=0;j*tick<=span;j++){
   const t=j*tick
-  svg+=label(x(t),bottom+19,span>=120?clock(t):Number(t.toFixed(1))+'s')
+  svg+=timeTick(x(t),bottom,span>=120?clock(t):Number(t.toFixed(1))+'s')
  }
  for(const t of grid)if(t>0&&t<span)svg+=`<path d="M${x(t)} ${top} V${bottom}" stroke="#cbc5b8" stroke-dasharray="3 4"/>`
  const line=points.map(([t,v])=>x(t).toFixed(2)+' '+y(v).toFixed(2)).join('L')

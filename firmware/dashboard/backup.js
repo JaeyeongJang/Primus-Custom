@@ -22,7 +22,7 @@ function settingText(v,i){
  return v/([6,22].includes(i)?2:[7,20].includes(i)?10:1)+units[i]
 }
 function backupIdle(){
- return dbAvailable()&&!run&&!sending&&!motionPending&&!guard&&!erasing&&!unsavedGraphs.size&&
+ return dbAvailable()&&!run&&!sending&&!motionPending&&!guards.size&&!erasing&&!unsavedGraphs.size&&
   !machineActivity().active&&result?.outcome?.status!=='pending'
 }
 function ensureBackupIdle(){

@@ -48,19 +48,22 @@ static void pl_local_activity(void)
     lv_display_trigger_activity(NULL);
 }
 
-static bool pl_writable(const char **why)
+static bool pl_action_writable(const char **why, bool tare)
 {
     *why = pl_screen_reason();
     if (*why) return false;
     const ctrl_status_t *s = ctrl_status();
     if (cur != M_HOME || ui_naoken_web_sleep() || hal_touch_count() ||
-        s->act != ACT_NONE || ctrl_steam_running() || !s->link_ok || s->err ||
+        (s->act != ACT_NONE && !(tare && (s->act==ACT_FLUSH || s->act==ACT_HOTWATER))) ||
+        (!tare && ctrl_steam_running()) || ctrl_auto_zero_wait() || !s->link_ok || s->err ||
         s->state == MS_STANDBY || bw_st == 1) {
         *why = "머신 홈 화면과 대기 상태를 확인하세요.";
         return false;
     }
     return true;
 }
+
+static bool pl_writable(const char **why){return pl_action_writable(why,false);}
 
 static bool pl_has_profile(int slot)
 {

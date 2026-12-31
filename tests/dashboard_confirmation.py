@@ -19,6 +19,8 @@ def exercise(browser):
     def wait(expr):
         page.wait_for_function('()=>!!('+expr+')')
     def key(name):
+        if name=='stop':
+            return page.locator('#stopDock [data-stop=stop]')
         return page.locator('[data-motion='+name+']')
     def snap(name,selector):
         if os.getenv("SHOTS"):
@@ -48,6 +50,7 @@ def exercise(browser):
     key('steam').click()
     wait("controlCheck?.confirmed&&live.ops&16")
     expect(page.locator('#controlSummary')).to_contain_text("시작 확인")
+    page.click("nav [data-tab=espresso]")
     page.evaluate("window.holdLive=true")
     wait("window.releaseLive")
     page.evaluate("window.holdPost=true")
@@ -69,11 +72,13 @@ def exercise(browser):
     expect(page.locator('#stopDock')).to_be_hidden()
     assert page.evaluate("live.heat&&live.steam&&logCommands.join()==='steam,stop'")
     wait("Date.now()>=cooldown")
+    page.click('nav [data-tab=home]')
     snap('confirmed','.machineBox')
     # Accepted stop, but none of the new board frames arrived on time.
     # No new action (including partial replacement) may hide this warning.
     page.click('#demoSteam')
     wait('machineActivity().steam')
+    page.click('nav [data-tab=espresso]')
     page.evaluate("window.holdLive=true")
     wait("window.releaseLive")
     key('stop').click()
@@ -131,6 +136,8 @@ def exercise(browser):
        !check('stop',{drive:{running:1}})&&!check('stop',{ops:2})&&
        !check('stop',{act:0,scr:3,brief:{st:1}})&&!check('stop',{steam_elapsed_s:0})&&
        !check('stop',{wand:{boot:22}})&&check('soff',{act:1,ops:2})&&
+       check('brewoff',{act:4,ops:18,pump_cmd:0})&&!check('brewoff',{act:1})&&
+       !check('brewoff',{pump_cmd:15})&&!check('brewoff',{scr:3,brief:{st:1}})&&
        check('endpurge',{act:1,ops:2})&&check('endflush',{})&&check('endhot',{})&&
        check('heat',{heat:1})&&check('hoff',{heat:0})&&check('sheat',{steam:1})&&check('shoff',{steam:0})
     }""")
@@ -145,6 +152,7 @@ def exercise(browser):
     wait("connected&&live.ctl&&live.ops&4")
     page.click('#demoSteam')
     wait("machineActivity().steam")
+    page.click("nav [data-tab=espresso]")
     page.evaluate("""()=>{
       const send=window.fetch
       window.fetch=(url,init)=>url==='/ctl'?Promise.reject(Error('lost')):send(url,init)

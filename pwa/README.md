@@ -1,6 +1,13 @@
-# Primus Local 0.17–0.30 · KD360X
+# Primus Local 0.17–0.31 · KD360X
 
-[0.30](../firmware/v0.30/README.md), [0.29](../firmware/v0.29/README.md), [0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+[0.31](../firmware/v0.31/README.md), [0.30](../firmware/v0.30/README.md), [0.29](../firmware/v0.29/README.md), [0.28](../firmware/v0.28/README.md), [0.27](../firmware/v0.27/README.md), [0.26](../firmware/v0.26/README.md), [0.25](../firmware/v0.25/README.md), [0.24](../firmware/v0.24/README.md), [0.23](../firmware/v0.23/README.md), [0.22](../firmware/v0.22/README.md), [0.21](../firmware/v0.21/README.md), [0.20](../firmware/v0.20/README.md), [0.19](../firmware/v0.19/README.md), [0.18](../firmware/v0.18/README.md), [0.17](../firmware/v0.17/README.md)의 공통 안내입니다. 실물 KD360X와 아이폰에서는 검증 전입니다. 기존 0.16에는 머신 자체 HTTPS와 인증서 메뉴가 없습니다.
+
+## 0.31 · 추출 화면과 동시 조작
+
+- 홈의 **추출 화면**을 누르면 iPad 가로·세로에서 실시간 그래프 옆에 머신 제어와 저울이 표시됩니다. **기본 화면**으로 돌아가면 이전 기록 비교와 그래프 전체화면을 사용할 수 있습니다.
+- 스팀 또는 짧은 스팀 중에도 추출, 물흘리기, 온수 중 하나를 시작할 수 있습니다. 시작 순서를 바꿔도 됩니다. 예열과 머신 준비 조건을 충족해야 합니다.
+- 작동 중인 버튼을 다시 누르면 그 동작만 정지합니다. 짧은 스팀과 출수가 겹치면 각 버튼에서 진행 상황을 확인하세요. 영점 조절은 스팀과 출수 중에도 가능합니다. 추출과 브루잉 중에는 사용할 수 없습니다.
+- 추출 기록에서 에스프레소와 브루잉별로 **기준 지정**을 누르면 기준 추출과 비교할 수 있습니다. 상세 화면에서 추출 분석과 기록 품질을 확인하세요.
 
 ## 0.30 · 오프라인 화면과 추출 기록 편집
 

@@ -99,7 +99,7 @@ function shotExportInfo(r){
  const analysis=smartAnalysis(r)
  const methods=shotMethods(r)
  return {source:r.seq==null?'browser':'machine',firmware:r.firmware||null,local_version:r.local_version||null,
-  methods,profile_revisions:r.profile_revisions||[],
+  methods,extraction_analysis:shotStats(r),quality:qualityReport(r),runoff_review:tailReport(r),profile_revisions:r.profile_revisions||[],
   ...(analysis?{smart_analysis:analysis,smart_review:smartReview(r,analysis)}:{})}
 }
 

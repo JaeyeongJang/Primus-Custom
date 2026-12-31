@@ -131,6 +131,7 @@
  const shots=records.map((name,i)=>{
   const seconds=[28,32,24][i],pi=[6,4,0][i]
   return {name,time:Date.now()-1000*(180+i*86400),mode:'espresso',temp:93-i,end:'목표 무게 도달',
+   ...(i<2?{profile_revisions:[{observed_ms:0,slot:i,revision:'00000001',name}]}:{}),
    ...(i===2?{smart:true,firmware:'Primus 미리보기',preview:true,end:'예측 정지',drop_ms:4700,
     outcome:{target_s:25,target_g:36,stop_ms:24000,stop_g:34,predicted_extra_g:1.85,
      settled_g:36.2,status:'stable',runoff:[[200,34.8],[600,35.5],[1200,36],[3100,36.2],[3900,36.2]]}}:{}),
@@ -249,9 +250,8 @@
   if(water===(hot?3:2))return waterEnd()
   if(machineOps()&(hot?64:32)){waterStart(hot);wake()}
  }
- function doseData(){
-  const purge=timed&&wandTimer&&!closedAt
-  if(!water&&!purge)return
+ function doseData(purge){
+  if(purge?!(timed&&wandTimer&&!closedAt):!water)return
   const hot=water===3,ms=Date.now()-(purge?openAt:waterStartMs)
   return {kind:purge?'purge':hot?'hot':'flush',id:(purge?session:waterId).toString(16).padStart(8,'0'),
    ms,limit:purge?purgeDs*100:hot?0:info().flush_s*1000,
@@ -286,15 +286,15 @@
  const purgeDs=15
  function machineOps(){
   const steaming=wandTimer&&!closedAt
-  let bits=(active==='running'?2:0)|(steaming?18:0)
-  if(water)return 2
-  if(!steaming&&!active){
+  let bits=(active==='running'?(2|2048):0)|(steaming?18:0)
+  if(water)bits|=2
+  if(!steaming&&!active&&!water){
    if(!boilerOn)return 128
    bits|=512|(steamOn?1024:256)
   }
-  if(!warmStart&&!boilerStart&&!steaming&&boilerOn){
-   if(steamOn&&!steamStart&&!zeroing()&&(!active||!brewMode))bits|=12
-   if(!active)bits|=1|32|64
+  if(!warmStart&&!boilerStart&&boilerOn){
+   if(!steaming&&steamOn&&!steamStart&&!zeroing()&&(!active||!brewMode))bits|=12
+   if(!active&&!water)bits|=1|32|64
   }
   return bits
  }
@@ -312,7 +312,7 @@
  }
  el('demoSteam').onclick=()=>toggleWand(false)
  function toggleWand(short){
-  if(!online||water||!steamOn||steamStart||boilerStart)return
+  if(!online||!steamOn||steamStart||boilerStart)return
   if(wandTimer&&!closedAt)sampleWand(true)
   else{
    if(wandTimer){clearInterval(wandTimer);sampleWand();steamRows.at(-1)[7]=5}
@@ -327,7 +327,9 @@
  function steamData(l,q){
   const from=+q.get('wb')===boot?+q.get('wi'):0
   warmState(l)
-  l.aux=doseData()
+  const purge=doseData(true),waterRun=doseData(false)
+  l.aux=purge||waterRun
+  if(purge&&waterRun)l.water_aux=waterRun
   l.board_ms=l.uptime_ms;l.pump_cmd=l.act===1?35:0
   if(pendingCode&&Date.now()>=expires)deviceList()
   l.client=state.client;l.pair=pendingCode||undefined
@@ -371,7 +373,7 @@
  }
  function command(req){
   const {cmd,v}=req
-  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg,applied_ms:code==='accepted'?1450000+Date.now()-uptime:undefined,aux:['purge','flush','hot'].includes(cmd)?doseData():undefined})
+  const ok=(code='ok',msg='')=>json({cmd,v,ok:true,code,msg,applied_ms:code==='accepted'?1450000+Date.now()-uptime:undefined,aux:['purge','flush','hot'].includes(cmd)?doseData(cmd==='purge'):undefined})
   const bad=()=>json({ok:false,code:'conflict',msg:'가상 머신의 프로필을 확인하세요.'})
   if(req.pl===24&&cmd==='pair'&&!state.client&&!pendingCode){
    pendingCode=1000+Math.floor(Math.random()*9000)
@@ -383,10 +385,12 @@
   if(req.pl===23){
    const bits=machineOps()
    if(cmd.startsWith('end')){
-    const dose=doseData()
+    const dose=doseData(cmd==='endpurge')
     if(!dose||cmd!=='end'+dose.kind||req.rev!==dose.id)return json({ok:false,code:'changed'})
     if(dose.kind==='purge')sampleWand(true)
     else waterEnd()
+   }else if(cmd==='brewoff'){
+    if(active==='running')start()
    }else if(cmd==='stop'||cmd==='soff'){
     if(wandTimer&&!closedAt)sampleWand(true)
     if(cmd==='stop'&&water)waterEnd()
@@ -405,7 +409,7 @@
    else return bad()
    wake();return ok('accepted')
   }
-  if(active)return bad()
+  if(active||cmd!=='tare'&&(water||wandTimer&&!closedAt))return bad()
   if(cmd==='probe')return ok('rx',req.key)
   if(cmd==='tare'){weight=0;tare=++frames;return ok('sent')}
   const b=['preset','bsend','bset'].includes(cmd)

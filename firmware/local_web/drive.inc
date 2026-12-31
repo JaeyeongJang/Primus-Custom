@@ -47,13 +47,17 @@ static void pl_write_drive(wb_t *b)
     put(b,"}");
 }
 
+static void pl_aux_field(wb_t *b,const char *name,const pl_aux_t *a)
+{
+    if(!a->op)return;
+    put(b,",\"%s\":{\"kind\":\"%s\",\"id\":\"%08lx\",\"ms\":%lu,\"limit\":%lu,\"ml\":%u,\"target\":%u}",
+        name,a->op==8?"purge":a->op==32?"flush":"hot",(unsigned long)a->id,
+        (unsigned long)a->elapsed_ms,(unsigned long)a->limit_ms,a->ml,a->target_ml);
+}
 static void pl_write_aux(wb_t *b)
 {
-    const pl_aux_t *a=&Q.aux;
-    if(!a->op)return;
-    put(b,",\"aux\":{\"kind\":\"%s\",\"id\":\"%08lx\",\"ms\":%lu,\"limit\":%lu,\"ml\":%u,\"target\":%u}",
-        a->op==8?"purge":a->op==32?"flush":"hot",(unsigned long)a->id,
-        (unsigned long)a->elapsed_ms,(unsigned long)a->limit_ms,a->ml,a->target_ml);
+    pl_aux_field(b,"aux",&Q.aux);
+    pl_aux_field(b,"water_aux",&Q.water_aux);
 }
 static void pl_write_wand(wb_t *b)
 {
